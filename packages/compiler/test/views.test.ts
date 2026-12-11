@@ -95,7 +95,7 @@ describe("typesView", () => {
         loadedMembers: [{ name: "owner", optional: false, key: "owner", type: "$todo$Todo$Loaded | null" }],
       },
       // The loaded types name `Pick` as `$Pick`, from `$globals.ts`: no entity name can hide it.
-      globals: { typeOnly: true, keyword: "import type", names: "$Pick", fromLiteral: '"../../$globals"' },
+      globals: { typeOnly: true, keyword: "import type", names: "$Pick", fromLiteral: '"../../$globals"', libraryTypes: [] },
     });
   });
 
@@ -209,7 +209,7 @@ describe("typesView", () => {
     const view = types(document, "Date");
     expect(view.record.name).toBe("Date");
     expect(view.record.members.find((m) => m.name === "at")!.type).toBe("$Date");
-    expect(view.globals).toEqual({ typeOnly: true, keyword: "import type", names: "$Date, $Pick", fromLiteral: '"../../$globals"' });
+    expect(view.globals).toEqual({ typeOnly: true, keyword: "import type", names: "$Date, $Pick", fromLiteral: '"../../$globals"', libraryTypes: [] });
   });
 });
 
