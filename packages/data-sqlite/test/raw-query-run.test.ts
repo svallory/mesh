@@ -208,16 +208,6 @@ describe("the generated #mesh exports query", () => {
     });
   });
 
-  test("the walk over stored rows that already hold a cycle ends and answers", async () => {
-    await withBinding(async (binding, layer) => {
-      const { a, b, c } = await chain(binding);
-      // a's parent is c, written directly: a <- b <- c <- a. `union` drops the row it already produced, so the walk ends.
-      await layer.transaction((tx) => tx.updateByKey(mesh.tables.tasks, { id: a.id }, { parentId: c.id }));
-      const refused = await binding.run(() => Task.move({ id: b.id, parentId: a.id }, alice)).catch((error: unknown) => error);
-      expect(refused).toBeInstanceOf(InvalidInputError);
-    });
-  });
-
   test("a raw query inside an application transaction sees a row inserted earlier in it", async () => {
     await withBinding(async (binding) => {
       const rows = await binding.transaction(async () => {

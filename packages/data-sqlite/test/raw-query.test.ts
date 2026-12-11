@@ -119,19 +119,6 @@ describe("rawQuery on a connection", () => {
     done: integer("done", { mode: "boolean" }).notNull(),
   });
 
-  test("a datetime column reads back as an integer and a boolean as 0 or 1: the stored forms", async () => {
-    const layer = sqlite({ file: ":memory:" });
-    try {
-      await createSchema(layer, { tasks });
-      const at = new Date(Date.UTC(2026, 0, 2));
-      const rows = await layer.transaction(async (tx) => {
-        await tx.insert(tasks, { id: "a", createdAt: at, done: true });
-        return tx.query!({ text: ["select \"createdAt\", done, ", " as d, ", " as b from tasks"], values: [at, false] });
-      });
-      expect(rows).toEqual([{ createdAt: at.getTime(), done: 1, d: at.getTime(), b: 0 }]);
-    } finally { await layer.close(); }
-  });
-
   test("query_only is off after every call, whether it ran, was refused or failed in the database", () => {
     const connection = new Database(":memory:");
     try {

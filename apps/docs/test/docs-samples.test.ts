@@ -7,9 +7,11 @@
 // identifier it never declares, or passes a field the entity does not accept, fails
 // here instead of in a reader's editor.
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join, dirname } from "node:path";
+import { promisify } from "node:util";
 
 const docs = new URL("../docs/docs/", import.meta.url).pathname;
 const app = new URL("../", import.meta.url).pathname;
@@ -124,11 +126,13 @@ function samples(): Sample[] {
   return found;
 }
 
-test("every TypeScript sample on the Docs pages type-checks against the proposed API", () => {
+test("every TypeScript sample on the Docs pages type-checks against the proposed API", async () => {
   const found = samples();
   expect(found.length).toBeGreaterThan(15);
   const dir = mkdtempSync(join(app, ".scratch-samples-"));
   const failures: string[] = [];
+  // One tsc per sample (each is its own project: a sample may bring its own `declare module` context), run several at a time.
+  const checks: { sample: Sample; caseDir: string }[] = [];
   let excerpts = 0;
   try {
     for (const [index, sample] of found.entries()) {
@@ -166,14 +170,22 @@ test("every TypeScript sample on the Docs pages type-checks against the proposed
         files.push("mesh.config.ts");
       }
       writeFileSync(join(caseDir, "tsconfig.json"), JSON.stringify({ ...tsconfig, files: [...files, "../../samples/mesh-api.d.ts"] }));
-      let out = "";
-      try {
-        execFileSync(tsc, ["-p", caseDir], { encoding: "utf8", stdio: "pipe" });
-      } catch (error) {
-        out = `${(error as { stdout?: string }).stdout ?? ""}${(error as { stderr?: string }).stderr ?? ""}`.trim();
-      }
-      if (out) failures.push(`${sample.page}:${sample.line} (${sample.title})\n${out}`);
+      checks.push({ sample, caseDir });
     }
+    const run = promisify(execFile);
+    const outputs = new Array<string>(checks.length).fill("");
+    let next = 0;
+    const worker = async () => {
+      for (let at = next++; at < checks.length; at = next++) {
+        try {
+          await run(tsc, ["-p", checks[at]!.caseDir], { encoding: "utf8" });
+        } catch (error) {
+          outputs[at] = `${(error as { stdout?: string }).stdout ?? ""}${(error as { stderr?: string }).stderr ?? ""}`.trim() || String(error);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(availableParallelism(), checks.length) }, worker));
+    checks.forEach(({ sample }, at) => { if (outputs[at]) failures.push(`${sample.page}:${sample.line} (${sample.title})\n${outputs[at]}`); });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
