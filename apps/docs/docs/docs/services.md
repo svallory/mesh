@@ -13,7 +13,7 @@ A **service** holds domain logic that spans entities: work that belongs to no si
 
 ## A service file
 
-A service file sits in the module folder of the entities it works on, beside them, and its root line is `service :Name`. It declares one or more **operations**. Each operation lists the entities it reaches with one `uses` line per entity, naming the actions of that entity it may call; takes an optional `input` of typed fields, as an action's arguments are written; and has one `run` body, plain TypeScript, as an action's `run` step is.
+A service file sits in the module folder of the entities it works on, beside them, and its root line is `service :Name`. It declares one or more **operations**. Each operation lists the entities it reaches with one `uses` line per entity, naming the actions of that entity it may call; takes an optional `input` of typed fields, as an action's arguments are written; and has one `run` body, plain TypeScript, as an action's `run` step is. The body may read the same globals as any function you write ([Entities: globals a function may read](./entities.md#globals-a-function-may-read)).
 
 ```mx "src/domain/todo/lists.mesh.mx"
 import { List } from "./list.mesh.mx"
