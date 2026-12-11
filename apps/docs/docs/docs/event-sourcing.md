@@ -138,7 +138,7 @@ Upcasting changes a payload, never a name. A row stored under a name the project
 |:--|:--|:--|:--|
 | `HandlerHistoryError` | `MESH_HANDLER_HISTORY` | `false` | A project handler that starts from the beginning of history would build its read model from part of it; see [The history rule](#the-history-rule) |
 | `HandlerOptionError` | `MESH_HANDLER_OPTION` | `false` | A project handler has a `from` other than `"beginning"` or `"now"`, asks for `onFailure: "skip"`, or starts from the beginning on a bus without `replay` |
-| `FrameworkError` | `framework` | `false` | A project handler's body, or an action it or a seam started while it ran, published or dispatched |
-| `FrameworkError` | `framework` | `false` | The events module's `upcast` threw, returned no object or returned a promise, or an `upcaster` step returned no object (naming the event, the step and the row's position); `upcasters` lists one event twice or is given something `upcaster` did not make; `upcaster` is given no event class or a step that is no function; the events module exports an `upcast` that is no function |
+| `FrameworkError` | `MESH_FRAMEWORK` | `false` | A project handler's body, or an action it or a seam started while it ran, published or dispatched |
+| `FrameworkError` | `MESH_FRAMEWORK` | `false` | The events module's `upcast` threw, returned no object or returned a promise, or an `upcaster` step returned no object (naming the event, the step and the row's position); `upcasters` lists one event twice or is given something `upcaster` did not make; `upcaster` is given no event class or a step that is no function; the events module exports an `upcast` that is no function |
 
 `HandlerHistoryError` is exported by `@meshfw/event-sourcing`, the others by `@meshfw/runtime`. The other errors of delivery are under [Events](./events.md#failures-and-retries).

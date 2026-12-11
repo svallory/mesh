@@ -137,7 +137,7 @@ await serve({
 
 ```text
 {"jsonrpc":"2.0","id":1,"method":"todos.read","params":{"filter":{"listId":{"eq":"x"}}}}
-{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"invalid_input","data":{"issues":[{"code":"not_exposed","path":["filter","listId"],…}]}}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"MESH_INVALID_INPUT","data":{"issues":[{"code":"not_exposed","path":["filter","listId"],…}]}}}
 ```
 
 No method has a `params` schema: the action casts its own input, so a bad input, or a filter by a field the line does not list, is the action's `InvalidInputError`, which your `error` function maps like any other. An action the line does not list has no method and is answered `-32601`. To match an existing protocol, pass `name`: `` surfaceMethods(surface, { name: (exposed, action) => `${action}_${exposed}` }) ``. Two actions that get one name, or a name that starts with `rpc.` (which JSON-RPC 2.0 reserves, so `expose :rpc` needs a `name`), make `surfaceMethods` throw `FrameworkError` when the table is built. The table is plain data, so you can add methods of your own beside it: `methods: { ...surfaceMethods(surface), ping: { run: () => "pong" } }`.

@@ -475,7 +475,7 @@ describe("a contributed kind's call chain is quiet until the handler call settle
       try {
         const end = Date.now() + 3000;
         while (stops.length === 0 && Date.now() < end) await new Promise((done) => setTimeout(done, 5));
-        expect((stops[0]!.stopped[0]!.cause as { code?: string }).code).toBe("forbidden");
+        expect((stops[0]!.stopped[0]!.cause as { code?: string }).code).toBe("MESH_FORBIDDEN");
         context = SYSTEM;
         const { resumeHandler } = await import("@meshfw/runtime");
         await resumeHandler(binding as never, "totals");

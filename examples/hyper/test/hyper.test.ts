@@ -133,7 +133,7 @@ describe("one row of every entity round-trips through its generated functions", 
         const other = await Task.create({ title: "Release" }, as(alice));
         expect(await Task.move({ id: task.id, parent: other.id }, context)).toMatchObject({ parentId: other.id });
         expect(await Collaborator.update({ id: alice.id, name: "Alicia" }, context)).toMatchObject({ name: "Alicia", kind: "human" });
-        await expect(Task.setPriority({ id: "00000000-0000-4000-8000-0000000000ff", priority: 1 }, context)).rejects.toMatchObject({ code: "not_found" });
+        await expect(Task.setPriority({ id: "00000000-0000-4000-8000-0000000000ff", priority: 1 }, context)).rejects.toMatchObject({ code: "MESH_NOT_FOUND" });
       });
     } finally { await db.close(); }
   });

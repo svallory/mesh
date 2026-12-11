@@ -534,17 +534,17 @@ declare module "@meshfw/runtime" {
   }
 
   export class InvalidInputError extends MeshError {
-    /** Always `invalid_input`: each failing `check` declares its own code on its issue. */
-    override code: "invalid_input";
+    /** Always `MESH_INVALID_INPUT`: each failing `check` declares its own lowercase code on its issue. */
+    override code: "MESH_INVALID_INPUT";
     issues: Issue[];
   }
 
   export class NotFoundError extends MeshError {
-    override code: "not_found";
+    override code: "MESH_NOT_FOUND";
   }
 
   export class ForbiddenError extends MeshError {
-    override code: "forbidden";
+    override code: "MESH_FORBIDDEN";
     /** The entity's fully qualified name, `todo.Todo`. */
     entity: string;
     action: string;
@@ -556,7 +556,7 @@ declare module "@meshfw/runtime" {
   }
 
   export class FrameworkError extends MeshError {
-    override code: "framework";
+    override code: "MESH_FRAMEWORK";
   }
 
   /** Why a database call was given up. */

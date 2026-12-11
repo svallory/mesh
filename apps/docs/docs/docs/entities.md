@@ -519,7 +519,7 @@ The atom after `check` names the rule and is the label the caller sees. Name wha
 | `when=` | Apply this check only when the condition holds |
 | `details=` | A function returning data the caller receives on the issue, such as the reasons a task is not ready |
 
-A failed check throws `InvalidInputError`, whose own code is always `invalid_input`. Each failure has its own entry in `error.issues`, with the label, code, message, `details` (when the check declares them) and source position of the check. Several checks may fail in one call.
+A failed check throws `InvalidInputError`, whose own code is always `MESH_INVALID_INPUT`. Each failure has its own entry in `error.issues`, with the label, code, message, `details` (when the check declares them) and source position of the check. Several checks may fail in one call.
 
 **An unknown result.** A comparison with a null is neither true nor false but unknown ([ADR-0012](../architecture/decisions/0012-expression-semantics.md)). An unknown `that` fails the check, so a rule never passes because a value was missing; an unknown `when` skips the check, so a condition that cannot be decided does not apply the rule, and an unknown `when` line skips every check under it. Write `?? value` or an explicit null test when you want the other outcome.
 

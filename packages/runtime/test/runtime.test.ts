@@ -7,10 +7,10 @@ import { issueOf } from "../src/input.ts";
 const cause = new Error("original");
 const issue = (path: (string | number)[], message: string): Issue => ({ path, message, label: null, code: null, source: null, details: null });
 test.each([
-  [new FrameworkError("misconfigured", { cause }), "FrameworkError", "framework", "misconfigured"],
-  [new InvalidInputError([issue(["items", 0, "name"], "required"), issue([], "bad input")], { cause }), "InvalidInputError", "invalid_input", "items.0.name: required\n(input): bad input"],
-  [new NotFoundError("work.Task", { tenant: "one", id: 2 }, { cause }), "NotFoundError", "not_found", 'Entity work.Task not found for {"tenant":"one","id":2}'],
-  [new ForbiddenError({ entity: "blog.Post", action: "publish", policies: ["owner"], breakdown: [] }, { cause }), "ForbiddenError", "forbidden", "blog.Post#publish is forbidden by policy :owner"],
+  [new FrameworkError("misconfigured", { cause }), "FrameworkError", "MESH_FRAMEWORK", "misconfigured"],
+  [new InvalidInputError([issue(["items", 0, "name"], "required"), issue([], "bad input")], { cause }), "InvalidInputError", "MESH_INVALID_INPUT", "items.0.name: required\n(input): bad input"],
+  [new NotFoundError("work.Task", { tenant: "one", id: 2 }, { cause }), "NotFoundError", "MESH_NOT_FOUND", 'Entity work.Task not found for {"tenant":"one","id":2}'],
+  [new ForbiddenError({ entity: "blog.Post", action: "publish", policies: ["owner"], breakdown: [] }, { cause }), "ForbiddenError", "MESH_FORBIDDEN", "blog.Post#publish is forbidden by policy :owner"],
   [new DatabaseBusyError("/data/app.db", 5000, { cause }), "DatabaseBusyError", "MESH_DATABASE_BUSY", 'The database file "/data/app.db" stayed locked by another connection for 5000 ms, so the call gave up'],
 ] as const)("errors preserve name, code, message, cause and inheritance: %s", (error, name, code, message) => {
   expect(error.name).toBe(name);
@@ -235,7 +235,7 @@ describe("issueOf", () => {
         { message: "must be at least 1 character", path: ["title"], label: null, code: "too_short", source, details: null },
         issue(["slug"], "Invalid input: expected string"),
       ]);
-      expect((error as InvalidInputError).code).toBe("invalid_input");
+      expect((error as InvalidInputError).code).toBe("MESH_INVALID_INPUT");
     }
   });
 });

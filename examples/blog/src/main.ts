@@ -17,7 +17,7 @@ try {
   await Post.publish({ id: post.id }, { actor: { id: author.id } });
 } catch (error) {
   // Every Mesh error carries a `code`, so the program needs no import beyond the generated ones to tell them apart.
-  if (!(error instanceof Error && "code" in error && error.code === "not_found")) throw error;
+  if (!(error instanceof Error && "code" in error && error.code === "MESH_NOT_FOUND")) throw error;
   console.log(error.code);
 }
 

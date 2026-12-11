@@ -203,7 +203,7 @@ describe("served", () => {
     await start(surface);
     const { error } = await ask("tasks.read", { filter: { body: { eq: "x" } } });
     expect(error.code).toBe(codes.invalidParams);
-    expect(error.message).toBe("invalid_input");
+    expect(error.message).toBe("MESH_INVALID_INPUT");
     expect(error.data.issues.map(({ code, path }: { code: string; path: unknown }) => ({ code, path }))).toEqual([
       { code: "not_exposed", path: ["filter", "body"] },
     ]);
