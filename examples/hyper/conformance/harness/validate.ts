@@ -1,7 +1,7 @@
 /** Validates engine responses against the protocol schemas (schemas/protocol.ts). */
 import { FormatRegistry, type TSchema } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { Event, EventPayloads, type EventType, type MethodName, Methods } from "../schemas/protocol.ts";
+import { EndedNotification, Event, EventNotification, EventPayloads, type EventType, type MethodName, Methods } from "../schemas/protocol.ts";
 
 if (!FormatRegistry.Has("date-time")) {
   FormatRegistry.Set("date-time", (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v) && !Number.isNaN(Date.parse(v)));
@@ -29,4 +29,12 @@ export function checkEvent(ev: unknown): string[] {
 
 export function checkParams(method: MethodName, params: unknown): string[] {
   return schemaErrors(Methods[method].params, params);
+}
+
+/** Returns schema violations of a server notification: `events.event` (with its event) or `events.ended`. */
+export function checkNotification(method: string, params: unknown): string[] {
+  const message = { jsonrpc: "2.0", method, params };
+  if (method === "events.event") return [...schemaErrors(EventNotification, message), ...checkEvent((params as { event?: unknown })?.event)];
+  if (method === "events.ended") return schemaErrors(EndedNotification, message);
+  return [`unknown notification method ${JSON.stringify(method)}`];
 }

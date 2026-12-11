@@ -1,9 +1,11 @@
 // `events.read`, `events.subscribe` and `events.unsubscribe` (PROTOCOL.md §5, §8). A read pages the outbox through
 // `readEvents`; a subscription is a Mesh subscription (`subscribe` of `#mesh`) under a fresh name, whose callback
-// notifies the connection that opened it (`events.event { subscriptionId, event }`). The spec's filters are applied
+// notifies the connection that opened it (`events.event { subscriptionId, event }`). A stream Mesh ends on its own is
+// reported with `events.ended { subscriptionId, reason }` and the connection stays open. The spec's filters are applied
 // here: `types` become event FQNs for Mesh's `names`, and `taskSubtree` keeps the events whose `taskId` is that Task
 // or one of its descendants at the time the event is read or delivered.
 import type { Connection } from "@meshfw/jsonrpc";
+import { DelivererLostError, SubscriptionOverflowError } from "@meshfw/runtime";
 import { Mesh } from "meshfw";
 import { forgetSubscription, readEvents, subscribe, type Subscription } from "#mesh";
 import { Task } from "#mesh/domain/work";
@@ -94,13 +96,28 @@ export interface SubscribeParams {
   readonly types?: readonly string[];
 }
 
+/** Why a stream Mesh ended on its own is reported to the client (`events.ended`'s `reason`, PROTOCOL.md §8). */
+export type EndReason = "overflow" | "unavailable" | "error";
+
+/**
+ * The `reason` for the error that ended a stream: its queue passed `maxQueue` (`overflow`), this process lost the claim to
+ * deliver the database's events (`unavailable`: another process delivers now), or anything else, such as the callback
+ * throwing or an undeclared event in the log (`error`).
+ */
+export function endReasonOf(error: unknown): EndReason {
+  if (error instanceof SubscriptionOverflowError) return "overflow";
+  if (error instanceof DelivererLostError) return "unavailable";
+  return "error";
+}
+
 /**
  * `events.subscribe` (PROTOCOL.md §8): opens a subscription from the cursor `after` and returns its id. Every matching
  * event is then sent as an `events.event` notification on this connection, in seq order, each once. Notifications wait
  * until the response is written, so the client always learns the id first. The subscription ends on
- * `events.unsubscribe` or when the connection closes. PROTOCOL.md defines no per-subscription end signal: an
- * autonomous stream failure closes the connection, ending its other subscriptions and pending requests too. The
- * client reconnects and subscribes from its last processed cursors; no invented final notification is sent.
+ * `events.unsubscribe`, when the connection closes, or when Mesh ends the stream on its own (the callback throws, the
+ * queue overflows or another process takes delivery over). In the last case the client gets one
+ * `events.ended { subscriptionId, reason }` after the subscription's last `events.event`, and the connection, its other
+ * subscriptions and its pending requests carry on; the client subscribes again from its last processed cursor.
  */
 export async function openSubscription(params: SubscribeParams, connection: Connection): Promise<{ subscriptionId: string }> {
   const subscriptionId = crypto.randomUUID();
@@ -117,21 +134,26 @@ export async function openSubscription(params: SubscribeParams, connection: Conn
       const event = toWire(record, workspaceId);
       return params.taskSubtree === undefined || (await inSubtree(event.taskId, params.taskSubtree)) ? event : undefined;
     });
-    if (wire !== undefined) connection.notify("events.event", { subscriptionId, event: wire });
+    // A subscription that ended meanwhile (unsubscribed, or ended by Mesh while this event was read) sends nothing more:
+    // `events.ended` is its last notification.
+    if (wire !== undefined && served.has(subscriptionId)) connection.notify("events.event", { subscriptionId, event: wire });
   });
   const entry: Open = { subscription, unwatch: () => {} };
   served.set(subscriptionId, entry);
   // A late listener runs at once too: a connection lost while `subscribe` awaited its row leaves no open stream.
   entry.unwatch = connection.onClose(() => end(subscriptionId));
   // Mesh ends a stream on its own when the callback throws, the queue overflows or another process takes the database.
-  // Wait for the response gate even on failure, so the client learns the subscription id before the connection ends.
+  // Wait for the response gate even on failure, so the client learns the subscription id before `events.ended`. The
+  // entry leaves `served` before the notification, so an event the callback is still reading is not sent after it.
   void subscription.done.then(async (error) => {
     if (error === null) return;
     await gate;
     if (!served.has(subscriptionId)) return;
     console.error(`subscription ${subscriptionId} ended on its own`, error);
-    connection.close();
-  }).catch((error: unknown) => console.error(`could not close subscription ${subscriptionId}`, error));
+    const ended = end(subscriptionId);
+    connection.notify("events.ended", { subscriptionId, reason: endReasonOf(error) });
+    await ended;
+  }).catch((error: unknown) => console.error(`could not end subscription ${subscriptionId}`, error));
   setImmediate(release);
   return { subscriptionId };
 }

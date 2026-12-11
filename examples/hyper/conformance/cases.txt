@@ -118,6 +118,7 @@
 08.2 subscriptions [domain/core/event.md#subscriptions, architecture/persistence-and-events.md#subscriptions] > case 11: a subscriber that disconnects and resubscribes from its cursor misses no event
 08.2 subscriptions [domain/core/event.md#subscriptions, architecture/persistence-and-events.md#subscriptions] > a subtree subscription picks up children created after it started
 08.2 subscriptions [domain/core/event.md#subscriptions, architecture/persistence-and-events.md#subscriptions] > events.unsubscribe stops notifications
+08.2 subscriptions [domain/core/event.md#subscriptions, architecture/persistence-and-events.md#subscriptions] > events.ended: an unsubscribed or a healthy subscription never gets it, and every notification validates
 08.2 subscriptions [domain/core/event.md#subscriptions, architecture/persistence-and-events.md#subscriptions] > two subscriptions on one connection are delivered independently
 09.1 case 1: the lead-and-swarm journey [overview/heart.md, acceptance-cases.md#heart] > a lead decomposes, delegates, waits, returns one result, accepts both and hands the parent back for review
 09.2 solo — case 10 [domain/scenarios.md#solo, domain/core/index.md#rules rule 9] > one person creates, completes and reopens Tasks with no assignment, parent, dependency or review; history shows every step

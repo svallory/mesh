@@ -6,7 +6,7 @@
  */
 import { expect, test } from "bun:test";
 import type { Event } from "../schemas/protocol.ts";
-import { checkEvent } from "../harness/validate.ts";
+import { checkEvent, checkNotification } from "../harness/validate.ts";
 import { claimAndSubmit, leadWithChild, suite, types, until, useWorld } from "./_setup.ts";
 import type { Actor } from "./_setup.ts";
 
@@ -169,6 +169,28 @@ suite("08.2 subscriptions [domain/core/event.md#subscriptions, architecture/pers
     await Bun.sleep(200);
     expect(types(s.events)).toEqual(["task.created"]);
     expect(s.events[0]!.payload).toMatchObject({ title: "seen" });
+  });
+
+  test("events.ended: an unsubscribed or a healthy subscription never gets it, and every notification validates", async () => {
+    const o = w().owner;
+    const conn = await o.reconnect();
+    const seen: { method: string; params: any }[] = [];
+    const off = conn.client.onNotification((method, params) => seen.push({ method, params }));
+    const kept = await subscribe(conn, { after: await w().head() });
+    const dropped = await subscribe(conn, { after: await w().head() });
+    await o.create("both see this");
+    await until(async () => kept.events.length >= 1 && dropped.events.length >= 1);
+    await conn.client.request("events.unsubscribe", { subscriptionId: dropped.id });
+    await o.create("only the kept one sees this");
+    await until(async () => kept.events.length >= 2);
+    await Bun.sleep(200);
+    off();
+    // PROTOCOL.md#subscriptions: events.ended is only for a subscription the engine ends on its own.
+    expect(seen.filter((n) => n.method === "events.ended")).toEqual([]);
+    for (const n of seen) expect(checkNotification(n.method, n.params)).toEqual([]);
+    expect(dropped.events.map((e) => e.payload)).toEqual([expect.objectContaining({ title: "both see this" })]);
+    // The connection stays usable after an unsubscribe.
+    expect((await conn.query("events.read", { after: 0, limit: 1 })).events).toHaveLength(1);
   });
 
   test("two subscriptions on one connection are delivered independently", async () => {
