@@ -293,6 +293,132 @@ describe("the generated service type-checks", () => {
     expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
   }, 60_000);
 
+  // Bead mesh-3sqv (D70 follow-up): an authored body may name any type of the TypeScript library, not only the ones
+  // `GLOBAL_ALIASES` lists. Each one it names is bound inside the function to `$lib$<name>`, which `$globals.ts` exports
+  // only because some function binds it, with the library types its parameters name (`ArrayBufferLike`). The module holds
+  // an entity named `Record`: a body that does not import it reads the library's `Record`, one that does reads the entity.
+  test("a body that names library types outside GLOBAL_ALIASES binds each, beside an entity named Record", async () => {
+    const root = await mkdtemp(resolve(import.meta.dir, "../.scratch-mesh-services-library-"));
+    disposers.push(() => rm(root, { recursive: true, force: true }));
+    const named = (name: string) => `entity :${name}\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n${OPEN}`;
+    const sources: Files = {
+      "src/domain/shapes/task.mesh.mx": [
+        "entity :Task table=\"tasks\"",
+        "  attributes",
+        "    uuid :id primary-key",
+        "    string :title",
+        "  actions auto=[:read]",
+        "    update :close",
+        "      do",
+        "        run [after=:write] ({ self }) {",
+        "          const words: ReadonlyArray<string> = self.title.split(\" \")",
+        "          const seen: Record<string, true> = {}",
+        "          for (const word of words) seen[word] = true",
+        "          const it: Iterable<string> = words",
+        "          return [...it].length",
+        "        }",
+        OPEN,
+      ].join("\n"),
+      "src/domain/shapes/record.mesh.mx": named("Record"),
+      "src/domain/shapes/tally.mesh.mx": [
+        'import { Task } from "./task.mesh.mx"',
+        "",
+        "service :Tally",
+        "  operation :collect",
+        "    uses entity=Task actions=[:read]",
+        "    input",
+        "      string :words",
+        "    run({ input }) {",
+        '      const words: ReadonlyArray<string> = input.words.split(" ")',
+        "      const counts: Record<string, number> = {}",
+        "      for (const word of words) counts[word] = (counts[word] ?? 0) + 1",
+        "      const pairs: ReadonlyMap<string, number> = new Map(Object.entries(counts))",
+        "      const bytes: Uint8Array | null = null",
+        "      const later: Awaited<PromiseLike<number>> = await Promise.resolve(bytes === null ? words.length : 0)",
+        "      const partial: Partial<Readonly<{ max: number }>> = { max: later }",
+        "      const keys: Array<keyof typeof counts> = Object.keys(counts)",
+        "      return { counts, size: pairs.size, max: partial.max ?? 0, keys }",
+        "    }",
+        OPEN,
+      ].join("\n"),
+      "src/domain/shapes/records.mesh.mx": [
+        'import { Record } from "./record.mesh.mx"',
+        "",
+        "service :Records",
+        "  operation :count",
+        "    uses entity=Record actions=[:read]",
+        "    run({ context }) {",
+        "      const rows: ReadonlyArray<Record> = await Record.read({}, context)",
+        "      return rows.length",
+        "    }",
+        OPEN,
+      ].join("\n"),
+    };
+    for (const [file, source] of Object.entries(sources)) await Bun.write(join(root, file), source);
+    const config = configOf(root, ".mesh");
+    const files = await generateFiles({ document: documentOf(root, sources), config });
+    await writeGeneratedFiles(files, config);
+    await writeFile(join(root, ".mesh/schema.ts"), "export const tables: any = {};\n");
+    await writeFile(join(root, "mesh.config.ts"), "export default { data: { kind: \"data-adapter\", name: \"memory\", build: \"./none\", options: {} } };\n");
+    // Whitespace runs as one space: the formatter wraps a long binding.
+    const contents = (path: string) => files.find((file) => file.path === path)!.contents.replace(/\s+/g, " ");
+
+    const tally = contents(".mesh/domain/shapes/tally.service.ts");
+    for (const binding of [
+      "type ReadonlyArray<T> = $lib$ReadonlyArray<T>;",
+      "type Record<K extends keyof any, T> = $lib$Record<K, T>;",
+      "type ReadonlyMap<K, V> = $lib$ReadonlyMap<K, V>;",
+      "type Uint8Array<TArrayBuffer extends $lib$ArrayBufferLike = $lib$ArrayBufferLike> = $lib$Uint8Array<TArrayBuffer>;",
+      "type Awaited<T> = $lib$Awaited<T>;",
+      "type PromiseLike<T> = $lib$PromiseLike<T>;",
+      "type Readonly<T> = $lib$Readonly<T>;",
+      // The listed globals keep their own aliases.
+      "type Partial<T> = $Partial<T>;",
+      "type Array<T> = $Array<T>;",
+    ]) expect(tally).toContain(binding);
+    expect(tally).not.toMatch(/\$shapes\$Record\$/);
+    const globalsImport = tally.match(/import \{([^}]*)\} from "\.\.\/\.\.\/\$globals";/)?.[1]?.split(",").map((name) => name.trim()).filter(Boolean);
+    expect(globalsImport).toEqual(expect.arrayContaining(["type $lib$ArrayBufferLike", "type $lib$Awaited", "type $lib$PromiseLike", "type $lib$Readonly", "type $lib$ReadonlyArray", "type $lib$ReadonlyMap", "type $lib$Record", "type $lib$Uint8Array"]));
+
+    // Here `Record` is the imported entity; `ReadonlyArray` is still the library's.
+    const records = contents(".mesh/domain/shapes/records.service.ts");
+    expect(records).toContain("type Record = $shapes$Record$Record;");
+    expect(records).toContain("type ReadonlyArray<T> = $lib$ReadonlyArray<T>;");
+    expect(records).not.toContain("$lib$Record");
+
+    // An entity's plain step binds them the same way, in its expressions file.
+    const expressions = contents(".mesh/domain/shapes/task.expressions.ts");
+    for (const binding of ["type ReadonlyArray<T> = $lib$ReadonlyArray<T>;", "type Record<K extends keyof any, T> = $lib$Record<K, T>;", "type Iterable<T, TReturn = any, TNext = any> = $lib$Iterable<T, TReturn, TNext>;"])
+      expect(expressions).toContain(binding);
+
+    // `$globals.ts` exports each library alias some function binds, and no other.
+    const globals = contents(".mesh/$globals.ts");
+    for (const alias of [
+      "export type $lib$Record<K extends keyof any, T> = Record<K, T>;",
+      "export type $lib$ArrayBufferLike = ArrayBufferLike;",
+      "export type $lib$Uint8Array<TArrayBuffer extends ArrayBufferLike = ArrayBufferLike> = Uint8Array<TArrayBuffer>;",
+      "export type $lib$Iterable<T, TReturn = any, TNext = any> = Iterable<T, TReturn, TNext>;",
+    ]) expect(globals).toContain(alias);
+    expect(globals.match(/\$lib\$\w+(?=[<\s=])/g)?.filter((name, i, all) => all.indexOf(name) === i).sort()).toEqual([
+      "$lib$ArrayBufferLike", "$lib$Awaited", "$lib$Iterable", "$lib$PromiseLike", "$lib$Readonly", "$lib$ReadonlyArray", "$lib$ReadonlyMap", "$lib$Record", "$lib$Uint8Array",
+    ]);
+
+    await writeFile(join(root, "use.ts"), [
+      'import { Records, Tally } from "./.mesh/domain/shapes/index";',
+      "export async function use() {",
+      '  const { counts, size, max, keys } = await Tally.collect({ words: "a b a" });',
+      "  const n: number = counts.a! + size + max + keys.length;",
+      "  const rows: number = await Records.count({});",
+      "  return n + rows;",
+      "}",
+      "",
+    ].join("\n"));
+    const generated = files.filter((file) => file.path.endsWith(".ts")).map((file) => join(root, file.path));
+    expect(await checkTypes(root, [...generated, join(root, "mesh.config.ts"), join(root, "use.ts")])).toEqual({ code: 0, output: "" });
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { noEmit: true, strict: true, module: "esnext", moduleResolution: "bundler", target: "es2022", skipLibCheck: true, allowImportingTsExtensions: true, types: [] }, include: [".mesh/**/*.ts"] }));
+    expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
+  }, 60_000);
+
   // Design section 8's edge cases: a service in the domain root module, and operations named like a reserved word or an
   // `Object.prototype` member. Such a key once took its contextual type from Object, so the policy kinds widened to string.
   test("a service in the domain root module with operations `toString`, `constructor` and `delete`: the root barrel exports it, and each method has its body's result", async () => {

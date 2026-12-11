@@ -669,6 +669,6 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     conditions,
     // Only the scope types: the functions' code is authored, and a `$Omit` in a string there is no reference. The globals
     // the functions bind come from what the front end and `typeNames` found (`boundGlobals`).
-    globals: globalsImport(`${entityPath(entity)}.expressions`, { checkScope, newScope, createScope, computedScope }, [...(publishes ? ["Promise" as const] : []), ...bound.fixed], false, bound.values),
+    globals: globalsImport(`${entityPath(entity)}.expressions`, { checkScope, newScope, createScope, computedScope }, [...(publishes ? ["Promise" as const] : []), ...bound.fixed], false, bound.values, bound.library),
   };
 }
