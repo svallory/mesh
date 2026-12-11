@@ -1,5 +1,6 @@
 // Writes `src/typescript/library-types.ts` and `src/library-values.ts`. The first holds every type the TypeScript library declares at the top level of its
-// ECMAScript files (`lib.es5.d.ts` to `lib.esnext.*.d.ts`, and the decorator files), with its type parameters. An
+// ECMAScript files (`lib.es5.d.ts` to `lib.esnext.*.d.ts`, and the decorator files), and every type the files of
+// `bun-types` declare globally (`TextEncoder`, `URLSearchParams`, `Headers`; bead mesh-fmat), with its type parameters. An
 // authored plain function that names one (`Record<string, number>`, `ReadonlyArray<T>`) binds it to an alias in
 // `$globals.ts`, which needs the parameters to restate (ruling D70, bead mesh-3sqv). The table is generated, not
 // written by hand, so it follows the installed TypeScript: run `bun scripts/library-types.ts` from packages/compiler
@@ -19,7 +20,7 @@ type Node = { type: string; range: [number, number]; [key: string]: any };
 export interface LibraryTypeEntry {
   name: string;
   /**
-   * The oldest library file that declares it (`lib.es5.d.ts`, `lib.es2025.float16.d.ts`), so the build can tell a type
+   * The oldest file that declares it (`lib.es5.d.ts`, `lib.es2025.float16.d.ts`, `bun-types/globals.d.ts`), so the build can tell a type
    * newer than the project's `lib` (`project-lib.ts`, bead mesh-g46u).
    */
   lib: string;
@@ -51,30 +52,63 @@ const children = (n: Node): unknown[] => Object.entries(n).flatMap(([key, child]
 /** One type parameter as some declaration writes it: its node and the text of that declaration's file. */
 interface Parameter { node: Node; text: string }
 
+const TYPE_DECLARATIONS: ReadonlySet<string> = new Set(["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "ClassDeclaration", "TSEnumDeclaration"]);
+
 /**
- * Every top-level type declaration of the files, by name. Merged declarations of an interface must agree on their
- * parameters' names and constraints, but only one of them gives a parameter its default (`Uint8Array<TArrayBuffer
- * extends ArrayBufferLike = ArrayBufferLike>` in `lib.es5.d.ts`, without the default elsewhere), so each parameter is
- * taken from a declaration that gives it a default when one does.
+ * The global type declarations of a parsed declaration file. A script's top-level statements are global; a module's
+ * (one that imports or exports) are its own, so only what its `declare global` blocks hold counts, as for a script.
  */
-export function libraryTypes(dir: string): LibraryTypeEntry[] {
+function globalTypeDeclarations(program: Node): Node[] {
+  const statements = program.body as Node[];
+  const isModule = statements.some((s) => s.type.startsWith("Import") || s.type.startsWith("Export"));
+  const found: Node[] = [];
+  const visit = (list: readonly Node[], global: boolean): void => {
+    for (const s of list) {
+      const d = s.type === "ExportNamedDeclaration" && s.declaration ? s.declaration : s;
+      if (global && TYPE_DECLARATIONS.has(d.type) && d.id) found.push(d);
+      else if (d.type === "TSModuleDeclaration" && d.kind === "global") visit(d.body?.body ?? [], true);
+    }
+  };
+  visit(statements, !isModule);
+  return found;
+}
+
+/**
+ * Every global type declaration of the files, by name: the ECMAScript files of the TypeScript library in `libDir`, then
+ * the files of `bun-types` in `bunDir` that its `index.d.ts` loads (`bunTypeFiles`; `TextEncoder`, `Headers`,
+ * `ReadableStream`, bead mesh-fmat). Merged declarations of an interface must agree on their parameters' names and
+ * constraints, but only one of them gives a parameter its default (`Uint8Array<TArrayBuffer extends ArrayBufferLike =
+ * ArrayBufferLike>` in `lib.es5.d.ts`, without the default elsewhere), so each parameter is taken from a declaration
+ * that gives it a default when one does. Bun's augmentations of a library interface declare no parameter
+ * (`interface Uint8Array { toBase64(...) }`), and TypeScript merges them with the library's: such a declaration adds
+ * nothing to the parameters.
+ *
+ * Each entry's `lib` is the file a project loads it from under the oldest `lib` (`libEdition`, as for the values): a
+ * type only `bun-types` declares is tagged with its file, which `"types": ["bun"]` loads whatever the `lib`, and so is a
+ * library type newer than `lib.es5.d.ts` that `bun-types` declares too (`ErrorOptions`); one that `lib.es5.d.ts`
+ * declares keeps that tag (`Uint8Array`, `Error`).
+ */
+export function libraryTypes(libDir: string, bunDir: string): LibraryTypeEntry[] {
   const declared = new Map<string, Parameter[]>();
   const oldest = new Map<string, string>();
-  for (const file of readdirSync(dir).filter(isEcmaScriptLib).sort()) {
-    const text = readFileSync(join(dir, file), "utf8");
+  const read = (path: string, label: string): void => {
+    const text = readFileSync(path, "utf8");
     const program = parsers.typescript.parse(text, {} as never) as Node;
-    for (const statement of program.body as Node[]) {
-      if (!["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "ClassDeclaration", "TSEnumDeclaration"].includes(statement.type) || !statement.id) continue;
+    for (const statement of globalTypeDeclarations(program)) {
       const name: string = statement.id.name;
       const first = oldest.get(name);
-      if (first === undefined || libEdition(file) < libEdition(first)) oldest.set(name, file);
+      if (first === undefined || (libEdition(label) < libEdition(first) && !(label.startsWith("bun-types/") && libEdition(first) <= libEdition("lib.es5.d.ts"))))
+        oldest.set(name, label);
       const params: Parameter[] = (statement.typeParameters?.params ?? []).map((node: Node) => ({ node, text }));
       const known = declared.get(name);
       if (!known) { declared.set(name, params); continue; }
+      if (params.length === 0 && label.startsWith("bun-types/")) continue;
       if (known.length !== params.length) throw new Error(`The declarations of ${name} differ in their number of type parameters`);
       params.forEach((p, i) => { if (p.node.default && !known[i]!.node.default) known[i] = p; });
     }
-  }
+  };
+  for (const file of readdirSync(libDir).filter(isEcmaScriptLib).sort()) read(join(libDir, file), file);
+  for (const file of bunTypeFiles(bunDir)) read(join(bunDir, file), `bun-types/${file}`);
   const names = new Set(declared.keys());
   const nameOf = (p: Node): string => (typeof p.name === "string" ? p.name : p.name.name);
   const flat = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -208,11 +242,14 @@ export function libraryValuesModule(values: readonly [string, string][]): string
 export function libraryTypesModule(entries: readonly LibraryTypeEntry[]): string {
   const lines = entries.map((e) => `  [${JSON.stringify(e.name)}, { lib: ${JSON.stringify(e.lib)}, params: ${JSON.stringify(e.params)}, bound: ${JSON.stringify(e.bound)}, args: ${JSON.stringify(e.args)}, deps: ${JSON.stringify(e.deps)} }],`);
   return [
-    "// Generated by `bun scripts/library-types.ts` from the installed TypeScript library: do not edit by hand.",
+    "// Generated by `bun scripts/library-types.ts` from the installed TypeScript library and Bun types: do not edit by hand.",
     "",
-    "/** A type the TypeScript library declares, with its type parameters (`scripts/library-types.ts`). */",
+    "/** A global type the TypeScript library or `bun-types` declares, with its type parameters (`scripts/library-types.ts`). */",
     "export interface LibraryType {",
-    "  /** The oldest library file that declares it (`lib.es5.d.ts`): a project whose `lib` does not load it cannot name it. */",
+    "  /**",
+    "   * The oldest file that declares it (`lib.es5.d.ts`, `bun-types/globals.d.ts`): a project whose `lib` does not load it",
+    "   * cannot name it; a project with `\"types\": [\"bun\"]` loads every file of `bun-types`.",
+    "   */",
     "  readonly lib: string;",
     "  /** The parameters as declared (`<K extends keyof any, T>`), or the empty string. */",
     "  readonly params: string;",
@@ -224,7 +261,7 @@ export function libraryTypesModule(entries: readonly LibraryTypeEntry[]): string
     "  readonly deps: readonly string[];",
     "}",
     "",
-    "/** Every type the ECMAScript files of the TypeScript library declare at the top level, by name. */",
+    "/** Every global type the ECMAScript files of the TypeScript library and the files of `bun-types` declare, by name. */",
     "export const LIBRARY_TYPES: ReadonlyMap<string, LibraryType> = new Map<string, LibraryType>([",
     ...lines,
     "]);",
@@ -234,7 +271,7 @@ export function libraryTypesModule(entries: readonly LibraryTypeEntry[]): string
 
 if (import.meta.main) {
   const target = join(import.meta.dir, "../src/typescript/library-types.ts");
-  await Bun.write(target, libraryTypesModule(libraryTypes(libraryDirectory())));
+  await Bun.write(target, libraryTypesModule(libraryTypes(libraryDirectory(), bunTypesDirectory())));
   console.log(`wrote ${target}`);
   const values = join(import.meta.dir, "../src/library-values.ts");
   await Bun.write(values, libraryValuesModule(libraryValues(libraryDirectory(), bunTypesDirectory())));
