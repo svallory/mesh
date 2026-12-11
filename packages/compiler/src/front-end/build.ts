@@ -2501,7 +2501,17 @@ export function parseEntitySource(source: string, file: string, extraTags?: Read
     dialect: MESH_DIALECT,
     ...(Object.keys(customTags).length > 0 ? { customTags } : {}),
   });
-  return { ...lowered, scanDiagnostics: scan.diagnostics ?? [] };
+  return { ...lowered, diagnostics: lowered.diagnostics.map(duplicateOptionIsAnError), scanDiagnostics: scan.diagnostics ?? [] };
+}
+
+/**
+ * An option given twice on one line, a second spaced name (`string :a :b`) included, is an error in Mesh (D55, operator
+ * 2026-12-11). MX reports it as a warning (`MX_DUPLICATE_ATTRIBUTE`, which the dialect renames `MESH_DUPLICATE_OPTION`)
+ * and keeps the later one, and a dialect cannot change a core code's severity, so Mesh raises it here, once, for every
+ * caller of `lowerSource`. The IR MX returned is kept, so the rest of the file is still checked.
+ */
+function duplicateOptionIsAnError<D extends { readonly severity: "error" | "warning"; readonly code?: string }>(d: D): D {
+  return d.code === "MESH_DUPLICATE_OPTION" && d.severity !== "error" ? { ...d, severity: "error" } : d;
 }
 
 /** One diagnostic MX's `lowerSource` reports (`IrDiagnostic`), as Mesh's own. */

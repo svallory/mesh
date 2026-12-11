@@ -113,7 +113,7 @@ Mesh's dialect renames every MX code a Mesh file can produce to a `MESH_*` code 
 | MX code | Mesh code | Why |
 |---|---|---|
 | `MX_INVALID_ATTRIBUTE_VALUE` | `MESH_OPTION_VALUE` | The code of Mesh's own option value checks. |
-| `MX_DUPLICATE_ATTRIBUTE` | `MESH_DUPLICATE_OPTION` | A repeated option; MX warns and keeps the last (3.5). |
+| `MX_DUPLICATE_ATTRIBUTE` | `MESH_DUPLICATE_OPTION` | A repeated option; MX warns and keeps the last (3.5), and Mesh's build makes it an error. |
 | `MX_DUPLICATE_DECLARATION` | `MESH_DUPLICATE_IMPORT` | In an entity file every module binding is an import. MX does not check module scope under `tagRules: "none"` (3.5), so for an import Mesh's own check reports it. Since alpha.37 one case of MX's code reaches a Mesh file, where nothing is imported: a namespace that holds a value followed by an enum of its name, inside a function's body (3.16). |
 | `MX_INVALID_BOUND_ATTRIBUTE`, `MX_INVALID_TAG_VAR`, `MX_INVALID_TRIGGER_USE` | `MESH_SYNTAX` | Mesh's syntax rows and contracts already refuse `:=`, a tag variable and a misplaced `&x` or `%.x` as `MESH_SYNTAX`. |
 | `MX_NOT_IN_DATA_FILE` | `MESH_NOT_IN_ENTITY_FILE` | Mesh calls the file an entity file. |
@@ -150,7 +150,7 @@ A caller's option overrides the dialect's, which is why Mesh passes none (2.3).
 **Result.** `LowerSourceResult` is `{ ir: SpannedIr | undefined; diagnostics: IrDiagnostic[]; partial?: true }`.
 
 - Any error means `ir: undefined`. Since alpha.36 a caller that passes `partial: true` may get a spanned IR with the failed subtrees left out, marked `partial: true`, when recovery can build one; a parse failure with no lowered tree, an unresolved dialect or a reserved-name refusal still gives `ir: undefined`. Mesh passes no option, so it never gets a partial IR.
-- Warnings come back with the IR: a duplicate option returns the IR and a `MESH_DUPLICATE_OPTION` warning.
+- Warnings come back with the IR: a duplicate option returns the IR and a `MESH_DUPLICATE_OPTION` warning, which `parseEntitySource` raises to an error (operator ruling D55, 2026-12-11), keeping the IR so the rest of the file is still checked. A dialect cannot change the severity of a core code, so an editor that runs MX's language tools on Mesh's dialect still shows it as a warning.
 - The IR is the caller's own copy, and every span in it is checked before it is returned.
 
 **Every independent error is reported.** All diagnostics are positioned, sorted by position, with a cause placed before its cascade. A file with three independent mistakes gives three diagnostics in one run:
@@ -256,7 +256,7 @@ A contract, `CustomTag`, has `defaultTag`, `parseOptions`, `attributes`, `attrib
 - **Reserved core names**, which no contract can define: `if`, `else`, `else-if`, `for`, `const`, `define`, `return`, `import`, `export`, `static` and `try`.
 - **A `for` or `if` under a closed parent is reported as the construct**, in every authored form (3.1, 3.12): under `structural: "reject"` it is `MX_STRUCTURAL_CONSTRUCT`, at the construct, and what it holds is not checked until it is removed.
 - **A closed vocabulary.** Under `unknownTags: "reject"`, any tag without a contract is `MX_UNKNOWN_TAG`, or the error the dialect's `explainUnknownTag` gives. An unknown tag inside a closed parent reports only the unknown-tag error: the `MX_TAG_NOT_ALLOWED` for the same tag is dropped.
-- **Duplicate options.** The last one wins, with an `MX_DUPLICATE_ATTRIBUTE` warning at each dropped one; never an error.
+- **Duplicate options.** The last one wins, with an `MX_DUPLICATE_ATTRIBUTE` warning at each dropped one; never an error in MX. Mesh's build raises it to an error (`MESH_DUPLICATE_OPTION`, D55).
 - **Module scope under `none`.** Duplicate import bindings are not checked under `tagRules: "none"` (under `"html"` they are `MX_DUPLICATE_DECLARATION`). Mesh checks imports itself. Since alpha.37 MX raises that code under `none` in one case, which is not an import: a namespace that holds a value followed by an enum of its name, in one block inside a function's body (3.16).
 
 ### 3.6 Diagnostics and codes
@@ -429,7 +429,7 @@ The release is large (46 entries in core's changelog); this section lists what r
 | Unknown tags under `unknownTags: "reject"`; the dialect's `explainUnknownTag` replaces core's error | MX | `checkIr` |
 | A name written against its kind (`uuid:id`) is `MESH_UNSPACED_NAME` | Mesh's hook, run by MX | `explainUnknownTag` in `src/front-end/dialect.ts` |
 | Structural constructs under `structural: "reject"` (`MESH_STRUCTURAL_CONSTRUCT`) | MX | `checkIr` |
-| Duplicate options: the last wins, with a warning (`MESH_DUPLICATE_OPTION`) | MX | `resolveDuplicateAttrs` |
+| Duplicate options (`MESH_DUPLICATE_OPTION`): MX warns and keeps the last; Mesh makes it an error | MX, then Mesh | `resolveDuplicateAttrs`, then `parseEntitySource` in `src/front-end/build.ts` |
 | Duplicate import bindings (`MESH_DUPLICATE_IMPORT`) | Mesh. MX: no, under `none` | `buildModel` in `src/front-end/build.ts` |
 | Conditional rules: entity references (`MESH_ENTITY_REFERENCE`), rollup `of=` paths (`MESH_ROLLUP_PATH`), a check's `message=`, function options written as functions | Mesh's hook, run by MX | the `analyze` hooks in `src/front-end/contracts.ts` |
 | Every diagnostic a Mesh hook raises names a `MESH_*` code | Mesh | `checkHookFailCodes`, run by `test/architecture.test.ts` |
