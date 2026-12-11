@@ -1542,8 +1542,7 @@ export async function subscribe(binding: Binding, query: SubscribeQuery, callbac
   placeholder.opening = true;
   db.subscriptions.set(name, placeholder);
   try {
-    const position = await layer.transaction(async (tx) => {
-      if (multiProcess) return openOwned(multiOperations(tx), name, filter, after, renamed);
+    const position = multiProcess ? await openOwned(layer, name, filter, after, renamed) : await layer.transaction(async (tx) => {
       const ops = operations(tx);
       const state = await ops.readDeliveryState();
       if (state.claim !== null && state.claim.runId !== RUN_ID && !lapsed(state.claim, state.now))
