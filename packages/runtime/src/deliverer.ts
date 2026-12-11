@@ -39,9 +39,12 @@ const DEFAULT_TIMING = Object.freeze({
   batch: 500,
   /** The default `maxQueue` of a subscription. */
   maxQueue: 10_000,
+  /**
+   * How long a renewal that met a transient error other than a lock wait waits before its next try (after one at once);
+   * also the longest pause between tries of a multi-process registration transaction.
+   */
+  renewRetryMs: 500,
 });
-/** How long a renewal that met a transient error other than a lock wait waits before its next try (after one at once). */
-export const RENEW_RETRY_MS = 500;
 export type DeliveryTiming = { -readonly [K in keyof typeof DEFAULT_TIMING]: number };
 /** The numbers in force; the multi-process strategy (`multi-process.ts`) reads them too. */
 export const timing: DeliveryTiming = { ...DEFAULT_TIMING };
@@ -1082,7 +1085,7 @@ class SingleClaim implements ClaimStrategy {
           deliverer.lose(`a renewal of the claim kept failing (${error.reason}) until the claim lapsed`);
           return;
         }
-        if (attempt > 0) await new Promise<void>((resolve) => { this.#renewal = setTimeout(resolve, Math.min(RENEW_RETRY_MS, left)); });
+        if (attempt > 0) await new Promise<void>((resolve) => { this.#renewal = setTimeout(resolve, Math.min(timing.renewRetryMs, left)); });
         if (!deliverer.holding || deliverer.lost || this.generation !== generation) return;
       }
     }

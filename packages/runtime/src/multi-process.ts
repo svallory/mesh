@@ -4,7 +4,7 @@ import type {
   MultiProcessOperations, OutboxRow, SubscriptionFilter, SubscriptionOwnerRow, SubscriptionProgressRow, TransactionOptions,
 } from "./data-layer.ts";
 import {
-  NIL_RUN_ID, PID, RENEW_RETRY_MS, RUN_ID, STARTED_AT, filterTakes, handlerStart, holderOf, lapsed, moveFailures, operations, registrationOf, renamedFilter, timing,
+  NIL_RUN_ID, PID, RUN_ID, STARTED_AT, filterTakes, handlerStart, holderOf, lapsed, moveFailures, operations, registrationOf, renamedFilter, timing,
   type ClaimStrategy, type DatabaseState, type DeclaredHandler, type Deliverer, type Forgotten,
 } from "./deliverer.ts";
 import { holeError } from "./events.ts";
@@ -86,7 +86,7 @@ class UndeclaredBelow extends Error {
 /**
  * Runs `attempt` (one transaction) again while it fails with a serialization failure or a deadlock
  * (`DatabaseBusyError`, reason `serialization` or `deadlock`: on Postgres at `SERIALIZABLE`, whenever another process's
- * transaction touched the same rows), after 0, 10, 20, 40 ... ms up to `RENEW_RETRY_MS`, for at most `withinMs`; then,
+ * transaction touched the same rows), after 0, 10, 20, 40 ... ms up to `timing.renewRetryMs`, for at most `withinMs`; then,
  * and for any other failure, rejects as the attempt did. A registration has to win against the other processes'
  * handler transactions and ticks, which run all the time; a lock wait (`locked`, `lock-timeout`) is not retried.
  */
@@ -97,7 +97,7 @@ async function serializable<T>(withinMs: number, attempt: () => Promise<T>): Pro
     catch (error) {
       const transient = error instanceof DatabaseBusyError && (error.reason === "serialization" || error.reason === "deadlock");
       if (!transient || Date.now() >= deadline) throw error;
-      const pause = tries === 0 ? 0 : Math.min(RENEW_RETRY_MS, 10 * 2 ** (tries - 1), Math.max(0, deadline - Date.now()));
+      const pause = tries === 0 ? 0 : Math.min(timing.renewRetryMs, 10 * 2 ** (tries - 1), Math.max(0, deadline - Date.now()));
       await new Promise<void>((resolve) => { setTimeout(resolve, pause); });
     }
   }
@@ -342,7 +342,7 @@ export class MultiClaim implements ClaimStrategy {
           deliverer.lose(`a renewal of this process's row kept failing (${error.reason}) until the row lapsed`);
           return;
         }
-        if (attempt > 0) await new Promise<void>((resolve) => { this.#renewal = setTimeout(resolve, Math.min(RENEW_RETRY_MS, left)); });
+        if (attempt > 0) await new Promise<void>((resolve) => { this.#renewal = setTimeout(resolve, Math.min(timing.renewRetryMs, left)); });
         if (!deliverer.holding || !this.#active()) return;
       }
     }
