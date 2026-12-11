@@ -117,6 +117,15 @@ describe("a concept use resolves to the nearest concept, and builds a concept me
     expect(said(r)).toEqual([expected]);
   });
 
+  test("a name written as a string gets the atom as its fix, from MX's range (D64, mesh-z9am)", () => {
+    const line = '    Money name="p"\n';
+    const r = build({ [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}a.mesh.mx`]: ENTITY("A", line) });
+    const [d] = r.diagnostics;
+    const source = ENTITY("A", line);
+    expect(d?.code).toBe("MESH_OPTION_VALUE");
+    expect(d?.fixes).toEqual([{ title: "Write `:p`", edits: [{ offset: source.indexOf("name="), end: source.indexOf("name=") + 'name="p"'.length, newText: ":p" }] }]);
+  });
+
   test("where a use may stand and what it takes is the contract's", () => {
     const r = (lines: string) => codes(build({ [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}a.mesh.mx`]: lines }));
     expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  relationships\n    Money :m\n")).toEqual(["a.mesh.mx:5 MESH_TAG_NOT_ALLOWED"]);
