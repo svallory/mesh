@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { busConformance, claimRenewalConformance, testBus } from "@meshfw/runtime/testing";
 import type { PostgresLayer } from "../src/layer.ts";
 import { MULTI_CAPABILITIES, WAIT_MS, eventTables } from "./event-tables.ts";
-import { spawnWorker } from "./spawn-worker.ts";
+import { spawnWorker } from "../../data-sqlite/test/spawn-worker.ts";
 import { describeServer, testDatabase } from "./support.ts";
 
 const { tables, remove } = await eventTables();
