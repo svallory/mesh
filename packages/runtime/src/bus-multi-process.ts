@@ -103,6 +103,56 @@ async function rejection(run: () => Promise<unknown>): Promise<unknown> {
   return undefined;
 }
 
+/**
+ * The state a failed check of the group ends in, for its message: the delivery-process rows (age by the database's
+ * clock, live or lapsed), each handler's progress row and the process its lease names, the claims this process lost,
+ * what this process's handlers ran, and each worker's output. Read once, with a short lock wait and a 2 s bound, so a
+ * broken layer adds a line instead of hanging the failure (mesh-7wop: a CI timeout said nothing of why the position
+ * never moved).
+ */
+async function explain(parts: {
+  readonly layer: DataLayer; readonly workers: readonly MultiProcessWorker[]; readonly lost: readonly string[];
+  readonly seen: ReadonlyMap<string, readonly number[]>; readonly began: number; readonly lapseMs: number;
+}): Promise<string> {
+  const { layer, workers, lost, seen, began, lapseMs } = parts;
+  const lines = [`State when the check failed, ${Date.now() - began} ms after it began (this process is pid ${PID}):`];
+  const owner = (pid: number | null, host: string | null) =>
+    pid === PID && host !== "elsewhere" ? "this process" : workers.some((worker) => worker.pid === pid) ? `the worker, pid ${pid}` : `pid ${pid ?? "unknown"} on ${host ?? "unknown"}`;
+  try {
+    const read = layer.transaction(async (tx) => ({
+      state: await ops(tx).readDeliveryStateUnlocked(), processes: await ops(tx).readProcesses(), leases: await ops(tx).readHandlerLeases(),
+    }), { waitMs: 500 });
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => { bound = setTimeout(() => { reject(new Error("no answer within 2 s")); }, 2000); });
+    // A read still running at the bound is awaited a little longer, so the check's cleanup does not close the layer under it.
+    const { state, processes, leases } = await Promise.race([read, timeout]).finally(async () => {
+      clearTimeout(bound);
+      await Promise.race([read.catch(() => undefined), sleep(3000)]);
+    });
+    const now = state.now.getTime();
+    const claim = state.claim;
+    lines.push(`  claim: ${claim === null ? "none" : `run ${claim.runId}, generation ${state.generation}`}; deleted through ${state.deletedThrough}, highest ${state.highest}`);
+    lines.push(`  mesh_delivery_process (${processes.length} rows):`);
+    for (const row of processes) {
+      const age = now - row.renewedAt.getTime();
+      lines.push(`    run ${row.runId}: ${owner(row.pid, row.host)}, renewed ${age} ms ago (${age >= lapseMs ? `lapsed at the check's ${lapseMs} ms` : "live"}), handlers ${JSON.stringify(Object.keys(row.handlers))}`);
+    }
+    lines.push(`  mesh_handler_progress (${leases.length} rows):`);
+    for (const lease of leases) {
+      const holder = lease.runId === null ? "no holder" : processes.find((row) => row.runId === lease.runId);
+      const named = typeof holder === "string" ? holder : holder ? `held by ${owner(holder.pid, holder.host)}` : `held by run ${lease.runId}, which has no process row`;
+      lines.push(`    ${lease.name} (${lease.kind}): position ${lease.position}, generation ${lease.generation}, ${named}, events ${JSON.stringify(lease.events)}`);
+    }
+  } catch (error) {
+    lines.push(`  (the delivery tables could not be read: ${error instanceof Error ? error.message : String(error)})`);
+  }
+  lines.push(`  claims this process lost: ${lost.length === 0 ? "none" : ""}`, ...lost.map((line) => `    ${line}`));
+  lines.push(`  positions this process's handlers ran: ${JSON.stringify(Object.fromEntries(seen))}`);
+  for (const worker of workers)
+    lines.push(`  worker pid ${worker.pid}${worker.stopped() ? " (stopped)" : ""} printed: ${JSON.stringify(worker.output())}`);
+  return lines.join("\n");
+}
+
 /** A process handler that publishes one `Echo` per event it handles, in its own transaction: the record that it ran. */
 function echoing(layer: DataLayer, events: readonly EventType[], extra: Partial<Handler<object>> = {}): Handler<object> {
   return {
@@ -246,7 +296,10 @@ export function multiProcessChecks(
       const stops: (() => Promise<void>)[] = [];
       const seen = new Map<string, number[]>();
       const frame = fixture.frame();
-      const underTest = bus();
+      const began = Date.now();
+      /** Every claim this process lost during the check, by any binding on `ctx.bus`: no bus reports one, so a failure names them. */
+      const lost: string[] = [];
+      const underTest = watched(bus(), (core) => { core.onClaimLost((error) => { lost.push(`at ${Date.now() - began} ms: ${error.message}`); }); });
       setDeliveryTiming(options.timing ?? { renewMs: 50, lapseMs: 300 });
       const ctx: Ctx = {
         layer, file, frame, seen, bus: underTest,
@@ -315,6 +368,10 @@ export function multiProcessChecks(
       };
       try {
         await run(ctx);
+      } catch (error) {
+        // Read before the cleanup below kills the workers and stops delivery: the state the check failed in.
+        const state = await explain({ layer, workers, lost, seen, began, lapseMs: (options.timing ?? { lapseMs: 300 }).lapseMs });
+        throw new Error(`${error instanceof Error ? error.message : String(error)}\n${state}`, { cause: error });
       } finally {
         for (const worker of workers) { worker.kill("SIGCONT"); worker.kill("SIGKILL"); }
         await Promise.all(workers.map((worker) => worker.done.catch(() => undefined)));
