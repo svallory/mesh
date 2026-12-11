@@ -108,6 +108,8 @@ interface Response {
 /** A client that sends one request per line and matches each response to its request by id. */
 async function connect(socket: string) {
   const pending = new Map<number, (response: Response) => void>();
+  /** Every server notification received, in order. */
+  const notifications: { readonly method: string; readonly params: any }[] = [];
   const decoder = new TextDecoder();
   let buffer = "";
   const connection = await Bun.connect({
@@ -116,8 +118,9 @@ async function connect(socket: string) {
       data(_socket, chunk) {
         buffer += decoder.decode(chunk, { stream: true });
         for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
-          const response = JSON.parse(buffer.slice(0, end)) as Response;
+          const response = JSON.parse(buffer.slice(0, end)) as Response & { readonly method?: string; readonly params?: any };
           buffer = buffer.slice(end + 1);
+          if (response.id === undefined && response.method !== undefined) notifications.push({ method: response.method, params: response.params });
           pending.get(response.id)?.(response);
           pending.delete(response.id);
         }
@@ -132,6 +135,7 @@ async function connect(socket: string) {
       connection.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
       return answered;
     },
+    notifications,
     close: () => connection.end(),
   };
 }
@@ -561,7 +565,7 @@ describe("event delivery in the daemon", () => {
     expect(subscriptionRows(db)).toEqual([]);
   }, TIMEOUT_MS);
 
-  test("a subscription Mesh ends on its own (its queue overflows) is logged and its row dropped", async () => {
+  test("a subscription Mesh ends on its own (its queue overflows) gets events.ended, is logged and its row dropped; the connection stays open", async () => {
     const { socket, db } = scratch();
     // Bootstrap's three events are more than a queue of one holds, so the backlog overflows it at once.
     const engine = launch([TEST_DAEMON, socket, db], { MESH_TEST_DELIVERY_TIMING: JSON.stringify({ maxQueue: 1 }) });
@@ -572,6 +576,10 @@ describe("event delivery in the daemon", () => {
     await engine.logged(`subscription ${subscriptionId} ended on its own`);
     expect(engine.err()).toContain("MESH_SUBSCRIPTION_OVERFLOW");
     await eventually(() => subscriptionRows(db).length === 0, "the overflowed subscription's row is gone");
+    await eventually(() => client.notifications.some((n) => n.method === "events.ended"), "events.ended arrived");
+    expect(client.notifications.filter((n) => n.params.subscriptionId === subscriptionId)).toEqual([{ method: "events.ended", params: { subscriptionId, reason: "overflow" } }]);
+    // The same connection still answers.
+    expect((await client.call("workspace.get", {})).result!.owners[0].id).toBe(owner);
     client.close();
     expect((await engine.stop()).code).toBe(0);
   }, TIMEOUT_MS);

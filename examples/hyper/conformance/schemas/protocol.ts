@@ -720,6 +720,23 @@ export const EventNotification = T.Object({
   params: T.Object({ subscriptionId: Id, event: Event }),
 });
 
+/**
+ * Why the engine ended a subscription on its own (PROTOCOL.md#subscriptions). `overflow`: the subscriber fell too far
+ * behind, so the engine ended the stream rather than skip events. `unavailable`: this engine no longer delivers events
+ * (another process took delivery over, or it is stopping). `error`: delivering failed in the engine.
+ */
+export const SubscriptionEndReason = T.Union([T.Literal("overflow"), T.Literal("unavailable"), T.Literal("error")]);
+
+/**
+ * Notification the engine sends once when it ends a subscription on its own: after the last `events.event` of that
+ * subscription, and never after `events.unsubscribe` or a connection close. The connection stays open.
+ */
+export const EndedNotification = T.Object({
+  jsonrpc: T.Literal("2.0"),
+  method: T.Literal("events.ended"),
+  params: T.Object({ subscriptionId: Id, reason: SubscriptionEndReason }),
+});
+
 // ---------------------------------------------------------------------------
 // Errors
 // ---------------------------------------------------------------------------
@@ -805,6 +822,7 @@ export type Completion = Static<typeof Completion>;
 export type LateResult = Static<typeof LateResult>;
 export type EvidenceReference = Static<typeof EvidenceReference>;
 export type Event = Static<typeof Event>;
+export type SubscriptionEndReason = Static<typeof SubscriptionEndReason>;
 export type ErrorData = Static<typeof ErrorData>;
 export type RpcError = Static<typeof RpcError>;
 export type HookFailure = Static<typeof HookFailure>;

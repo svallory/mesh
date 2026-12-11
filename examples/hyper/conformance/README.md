@@ -13,8 +13,8 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 | `harness/engine.ts` | `harness/engine.ts` | whole |
 | `harness/rpc.ts` | `harness/rpc.ts` | whole |
 | `harness/world.ts` | `harness/world.ts` | whole |
-| `harness/validate.ts` | `harness/validate.ts` | whole |
-| `schemas/protocol.ts` | `schemas/protocol.ts` | whole |
+| `harness/validate.ts` | `harness/validate.ts` | edited |
+| `schemas/protocol.ts` | `schemas/protocol.ts` | edited |
 | `cases/_setup.ts` | `conformance/_setup.ts` | whole |
 | `cases/01-bootstrap-transport.test.ts` | `conformance/01-bootstrap-transport.test.ts` | whole |
 | `cases/02-permissions.test.ts` | `conformance/02-permissions.test.ts` | whole |
@@ -23,12 +23,13 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 | `cases/05-claims.test.ts` | `conformance/05-claims.test.ts` | whole |
 | `cases/06-review-completion.test.ts` | `conformance/06-review-completion.test.ts` | whole |
 | `cases/07-idempotency-versions.test.ts` | `conformance/07-idempotency-versions.test.ts` | whole |
-| `cases/08-events-subscriptions.test.ts` | `conformance/08-events-subscriptions.test.ts` | whole |
+| `cases/08-events-subscriptions.test.ts` | `conformance/08-events-subscriptions.test.ts` | edited |
 | `cases/09-scenarios.test.ts` | `conformance/09-scenarios.test.ts` | whole |
 | `tsconfig.json` | `tsconfig.json` | edited |
 
-The source's `conformance/` folder is `cases/` here, and `harness/` and `schemas/` keep their places beside it, so every relative import is the source's. A whole copy is the source file byte for byte: every case of groups 01 to 09 is here, 119 in all, and every one passes.
+The source's `conformance/` folder is `cases/` here, and `harness/` and `schemas/` keep their places beside it, so every relative import is the source's. A whole copy is the source file byte for byte: every case of groups 01 to 09 is here, 120 in all (the source's 119 and one added below), and every one passes.
 
+- `schemas/protocol.ts`, `harness/validate.ts` and `cases/08-events-subscriptions.test.ts` add the `events.ended` notification, which ends one subscription the engine ends on its own (operator ruling D61, 2026-12-11; bead `mesh-rc17`): the `SubscriptionEndReason` and `EndedNotification` schemas, a `checkNotification` validator, and the 08.2 case "events.ended: an unsubscribed or a healthy subscription never gets it, and every notification validates". The same change is proposed to the specification (svallory/hyper-engine-spec, branch `feat/events-ended`), whose `PROTOCOL.md` §1 and §8 gain the rule.
 - `tsconfig.json` drops the `paths` entry for `@hyper/plugin-sdk`, which no copied file imports. `bun run typecheck` checks this folder with it (`tsc --noEmit -p conformance`), under the specification's own compiler options.
 
 Until the event log (Mesh's M6) the files of groups 01 to 07 were edited copies that removed the cases reading the events a command returns or the event log, and the cases of command-id idempotency (`07.1`); groups 08 and 09 were not copied. The Hyper port on domain events (M6 PR 6) copied all nine files whole.

@@ -1,14 +1,17 @@
-// PROTOCOL.md §8: connection lifetime owns streams; autonomous failure is a disconnect, not a new notification.
+// PROTOCOL.md §8: connection lifetime owns streams; a stream Mesh ends on its own is reported with `events.ended` and
+// the connection stays open.
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { Value } from "@sinclair/typebox/value";
 import { createSchema, sqlite } from "@meshfw/data-sqlite";
 import { serve, type Call, type Connection, type Server } from "@meshfw/jsonrpc";
-import { CursorAheadError, type BusCore, type Delivery, type DeliveryOperations, type EventBus } from "@meshfw/runtime";
+import { CursorAheadError, DelivererLostError, SubscriptionOverflowError, type BusCore, type Delivery, type DeliveryOperations, type EventBus } from "@meshfw/runtime";
 import { bind, tables } from "#mesh";
+import { EndedNotification } from "../conformance/schemas/protocol";
 import { Client, gate, socketDir } from "../../../packages/jsonrpc/test/client.ts";
 import { bootstrap } from "../src/daemon/bootstrap";
 import { wireError } from "../src/rpc/errors";
 import { attachEventLog } from "../src/rpc/event-log";
-import { closeAll, closeSubscription, openSubscription } from "../src/rpc/subscriptions";
+import { closeAll, closeSubscription, endReasonOf, openSubscription } from "../src/rpc/subscriptions";
 import { events } from "./world";
 
 let dir: Awaited<ReturnType<typeof socketDir>>;
@@ -89,32 +92,111 @@ test("connection close ends its subscription in the close hook, without waiting 
   expect((await rows()).map((row) => row.name)).not.toContain(id);
 });
 
-test("one overflowing stream disconnects the client, ends both subscriptions, and both cursors can resume", async () => {
+/** Reads lines until `events.ended` for `id`, returning it and the lines before it. */
+async function untilEnded(client: Client, id: string) {
+  const before: any[] = [];
+  for (;;) {
+    const line = await client.next();
+    if (line.method === "events.ended" && line.params.subscriptionId === id) return { ended: line, before };
+    before.push(line);
+  }
+}
+
+/** Every stream ended on its own is logged; the tests silence and check that log. */
+function quietLog() {
+  return spyOn(console, "error").mockImplementation(() => {});
+}
+
+test("one overflowing stream gets events.ended overflow; the connection and its other subscription carry on", async () => {
   const client = await connect();
   const first = await subscribe(client, 0);
   const second = await subscribe(client, 1, 2);
   expect(core.subscriptions()).toHaveLength(2);
-  const log = spyOn(console, "error").mockImplementation(() => {});
+  const log = quietLog();
   try {
     const stream = core.subscriptions().find((entry) => entry.name === first)!;
     await stream.feed(await core.rows(0, 10), { maxQueue: 1 });
-    await client.closed();
-    expect(connection.closed).toBe(true);
-    expect(core.subscriptions()).toHaveLength(0);
-    await closeAll();
-    expect((await rows()).filter((row) => row.name === first || row.name === second)).toEqual([]);
-    expect(log.mock.calls.some((call) => String(call[0]).includes("ended on its own"))).toBe(true);
-
-    const resumed = await connect();
-    const a = await subscribe(resumed, 0);
-    const b = await subscribe(resumed, 1, 4);
-    for (const stream of core.subscriptions()) await stream.feed(await core.rows(stream.cursor, 10));
-    const notifications = [await resumed.next(), await resumed.next(), await resumed.next(), await resumed.next(), await resumed.next()];
-    expect(notifications.every((line) => line.method === "events.event" && !("id" in line))).toBe(true);
-    expect(notifications.filter((line) => line.params.subscriptionId === a).map((line) => line.params.event.seq)).toEqual([1, 2, 3]);
-    expect(notifications.filter((line) => line.params.subscriptionId === b).map((line) => line.params.event.seq)).toEqual([2, 3]);
+    const { ended, before } = await untilEnded(client, first);
+    expect(ended).toEqual({ jsonrpc: "2.0", method: "events.ended", params: { subscriptionId: first, reason: "overflow" } });
+    expect(Value.Check(EndedNotification, ended)).toBe(true);
+    // Overflow ends the stream before its queue drains: no event of the first subscription was sent.
+    expect(before.filter((line) => line.params?.subscriptionId === first)).toEqual([]);
     expect(connection.closed).toBe(false);
+    expect(core.subscriptions().map((entry) => entry.name)).toEqual([second]);
+    await closeSubscription(first); // already over: answered the same
+    expect(log.mock.calls.some((call) => String(call[0]).includes(`subscription ${first} ended on its own`))).toBe(true);
+
+    // The other subscription still delivers on the same connection.
+    const other = core.subscriptions().find((entry) => entry.name === second)!;
+    await other.feed(await core.rows(other.cursor, 10));
+    const delivered = [await client.next(), await client.next()];
+    expect(delivered.map((line) => [line.method, line.params.subscriptionId, line.params.event.seq])).toEqual([["events.event", second, 2], ["events.event", second, 3]]);
+
+    // The ended subscription's row is gone; the client resumes it from its cursor on the same connection.
+    await closeAll();
+    expect((await rows()).map((row) => row.name)).not.toContain(first);
+    const resumed = await subscribe(client, 0, 3);
+    const stream2 = core.subscriptions().find((entry) => entry.name === resumed)!;
+    await stream2.feed(await core.rows(0, 10));
+    const again = [await client.next(), await client.next(), await client.next()];
+    expect(again.map((line) => line.params.event.seq)).toEqual([1, 2, 3]);
+    expect(again.every((line) => line.method === "events.event" && line.params.subscriptionId === resumed && !("id" in line))).toBe(true);
   } finally { log.mockRestore(); }
+});
+
+test("a lost delivery claim ends the stream with events.ended unavailable and keeps the connection", async () => {
+  const client = await connect();
+  const id = await subscribe(client, 3);
+  const log = quietLog();
+  try {
+    core.subscriptions().find((entry) => entry.name === id)!.end(new DelivererLostError("test", "another process took it over"));
+    const { ended } = await untilEnded(client, id);
+    expect(ended.params).toEqual({ subscriptionId: id, reason: "unavailable" });
+    expect(connection.closed).toBe(false);
+    // The connection still answers requests.
+    client.send({ jsonrpc: "2.0", id: 9, method: "unsubscribe", params: { subscriptionId: id } });
+    expect(await client.next()).toEqual({ jsonrpc: "2.0", id: 9, result: { ok: true } });
+  } finally { log.mockRestore(); }
+});
+
+test("a callback that throws ends the stream with events.ended error, sent once and after nothing else of it", async () => {
+  const client = await connect();
+  const failing = await subscribe(client, 0);
+  const live = await subscribe(client, 0, 2);
+  const log = quietLog();
+  // The callback reads each event inside the event log's binding: make its next run throw, as a failed read would.
+  const run = spyOn(binding, "run").mockImplementationOnce(() => { throw new Error("read failed"); });
+  try {
+    const stream = core.subscriptions().find((entry) => entry.name === failing)!;
+    await stream.feed(await core.rows(0, 10));
+    const { ended, before } = await untilEnded(client, failing);
+    expect(ended.params).toEqual({ subscriptionId: failing, reason: "error" });
+    expect(before).toEqual([]);
+    expect(connection.closed).toBe(false);
+    expect(core.subscriptions().map((entry) => entry.name)).toEqual([live]);
+    // Nothing more for the ended subscription: the next lines are the live one's events.
+    const other = core.subscriptions()[0]!;
+    await other.feed(await core.rows(other.cursor, 10));
+    const next = [await client.next(), await client.next(), await client.next()];
+    expect(next.map((line) => [line.method, line.params.subscriptionId])).toEqual(Array(3).fill(["events.event", live]));
+  } finally { run.mockRestore(); log.mockRestore(); }
+});
+
+test("endReasonOf maps overflow, a lost claim and anything else", () => {
+  expect(endReasonOf(new SubscriptionOverflowError("s", 1))).toBe("overflow");
+  expect(endReasonOf(new DelivererLostError("db", "taken"))).toBe("unavailable");
+  expect(endReasonOf(new Error("boom"))).toBe("error");
+  expect(endReasonOf("not an error")).toBe("error");
+});
+
+test("events.unsubscribe sends no events.ended", async () => {
+  const client = await connect();
+  const id = await subscribe(client, 3);
+  client.send({ jsonrpc: "2.0", id: 2, method: "unsubscribe", params: { subscriptionId: id } });
+  expect(await client.next()).toEqual({ jsonrpc: "2.0", id: 2, result: { ok: true } });
+  client.send({ jsonrpc: "2.0", id: 3, method: "unsubscribe", params: { subscriptionId: id } });
+  // The very next line is the second answer: no notification came between.
+  expect(await client.next()).toEqual({ jsonrpc: "2.0", id: 3, result: { ok: true } });
 });
 
 test("teardown still closes the stream when the event log was detached", async () => {
