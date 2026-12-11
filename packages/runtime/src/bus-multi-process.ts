@@ -150,7 +150,7 @@ async function explain(parts: {
   lines.push(`  claims this process lost: ${lost.length === 0 ? "none" : ""}`, ...lost.map((line) => `    ${line}`));
   lines.push(`  positions this process's handlers ran: ${JSON.stringify(Object.fromEntries(seen))}`);
   for (const worker of workers)
-    lines.push(`  worker pid ${worker.pid}${worker.stopped() ? " (stopped)" : ""} printed: ${JSON.stringify(worker.output())}`);
+    lines.push(`  worker pid ${worker.pid}${(await worker.stopped()) ? " (stopped)" : ""} printed: ${JSON.stringify(worker.output())}`);
   return lines.join("\n");
 }
 
