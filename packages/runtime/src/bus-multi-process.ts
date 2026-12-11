@@ -68,6 +68,22 @@ const WITHOUT_BETA = Object.freeze({ Alpha, Echo });
 const WITH_GONE = Object.freeze({ Alpha, Beta, Echo, Gone });
 
 const CLOCK = () => new Date();
+/**
+ * The timing of the checks with a worker process (`file: true`), in the worker and in this process alike: every process
+ * judges a peer's row lapsed by its own `lapseMs`, so the two must agree. A renewal every 50 ms with a lapse at 1 s leaves
+ * 950 ms for one renewal to land. A 300 ms lapse (250 ms of slack) was too tight for a shared CI runner: there a process
+ * stalled, or a renewal waited for SQLite's write lock, a little longer than 250 ms now and then, and both processes lost
+ * their rows with nobody left to deliver (mesh-7wop). Production renews every 5 s with a lapse at 15 s, 10 s of slack.
+ */
+const TWO_PROCESSES = Object.freeze({ renewMs: 50, lapseMs: 1000 });
+/**
+ * How long the "slow-listen" body runs. The check that pauses the worker inside it needs the pause to land before the
+ * body ends: on a loaded machine `pause` took longer than the 400 ms the body once ran, the body finished and moved the
+ * position, and there was nothing left for this process to run again (mesh-7wop).
+ */
+const SLOW_BODY_MS = 2000;
+/** The timing of the checks without a worker, unless a check names its own. */
+const ONE_PROCESS = Object.freeze({ renewMs: 50, lapseMs: 300 });
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 type Ops = DataOperations & DeliveryOperations & MultiProcessOperations & FailureOperations;
 const ops = (tx: DataOperations) => tx as Ops;
@@ -173,7 +189,7 @@ function scenario(name: string, layer: DataLayer, print: (line: string) => void)
     // Two handlers of the same build: one that writes in its transaction, one that runs outside any.
     case "basic": return { domain: FULL, module: { handlers: { process: { count: echoing(layer, [Alpha]) }, listen: { log: listen("log", [Alpha]) } } } };
     // A listen body that takes long enough for the test to pause the process inside it.
-    case "slow-listen": return { domain: FULL, module: { handlers: { listen: { slow: listen("slow", [Alpha], async (event) => { print(`BODY ${event.position}`); await sleep(400); print(`DONE ${event.position}`); }) } } } };
+    case "slow-listen": return { domain: FULL, module: { handlers: { listen: { slow: listen("slow", [Alpha], async (event) => { print(`BODY ${event.position}`); await sleep(SLOW_BODY_MS); print(`DONE ${event.position}`); }) } } } };
     // An older build of the handler h, which lists Alpha only.
     case "old-list": return { domain: FULL, module: { handlers: { process: { h: echoing(layer, [Alpha]) } } } };
     case "new-list": return { domain: FULL, module: { handlers: { process: { h: echoing(layer, [Alpha, Beta]) } } } };
@@ -229,9 +245,10 @@ export interface MultiProcessWorkerParts {
 
 /**
  * The body of a worker process of the multi-process group: binds the scenario's handlers with the bus on the layer and
- * starts delivery with the group's timing (renewal every 50 ms, lapse at 300 ms); it prints lines for what it sees
- * (`SEEN <handler> <position>`, `BODY`, `DONE`, `LOST <code>`, `SUBSCRIBED`) to stdout. Resolves once it has registered,
- * with `stop()`, which closes its subscription, stops delivery and closes the layer. The script then installs its
+ * starts delivery with the timing of the group's checks with a worker (`TWO_PROCESSES`: renewal every 50 ms, lapse at
+ * 1 s); it prints lines for what it sees (`SEEN <handler> <position>`, `BODY`, `DONE`, `LOST <code> <message>`,
+ * `SUBSCRIBED`) to stdout, the message saying why the claim was lost, for a failed check's state. Resolves once it has
+ * registered, with `stop()`, which closes its subscription, stops delivery and closes the layer. The script then installs its
  * `SIGTERM` handler, which calls `stop()`, prints `STOPPED` and exits, and only then prints `READY <pid>`, since the
  * group may signal it as soon as it reads that line. Flags in `args`: `--keep=all`, `--single`
  * (the bus without `multi-process`), `--subscribe=<name>`.
@@ -239,9 +256,9 @@ export interface MultiProcessWorkerParts {
 export async function runMultiProcessWorker(name: string, args: readonly string[], parts: MultiProcessWorkerParts): Promise<{ stop(): Promise<void> }> {
   const { bus, layer, frame } = parts;
   const print = (line: string) => { console.log(line); };
-  setDeliveryTiming({ renewMs: 50, lapseMs: 300 });
+  setDeliveryTiming(TWO_PROCESSES);
   const keep = args.includes("--keep=all") ? "all" as const : "until-delivered" as const;
-  const used = watched(args.includes("--single") ? singleMode(bus) : bus, (core) => { core.onClaimLost((error) => print(`LOST ${(error as { code?: string }).code ?? "?"}`)); });
+  const used = watched(args.includes("--single") ? singleMode(bus) : bus, (core) => { core.onClaimLost((error) => print(`LOST ${(error as { code?: string }).code ?? "?"} ${error instanceof Error ? error.message : String(error)}`)); });
   const { domain, module } = scenario(name, layer, print);
   const binding = bindDomain(domain, layer, { events: { bus: used, keep, load: async () => module } }, frame);
   const delivery = await binding.startDelivery();
@@ -301,7 +318,8 @@ export function multiProcessChecks(
       /** Every claim this process lost during the check, by any binding on `ctx.bus`: no bus reports one, so a failure names them. */
       const lost: string[] = [];
       const underTest = watched(bus(), (core) => { core.onClaimLost((error) => { lost.push(`at ${Date.now() - began} ms: ${error.message}`); }); });
-      setDeliveryTiming(options.timing ?? { renewMs: 50, lapseMs: 300 });
+      const timing = options.timing ?? (options.file ? TWO_PROCESSES : ONE_PROCESS);
+      setDeliveryTiming(timing);
       const ctx: Ctx = {
         layer, file, frame, seen, bus: underTest,
         bind(domain, module, bindOptions = {}) {
@@ -371,7 +389,7 @@ export function multiProcessChecks(
         await run(ctx);
       } catch (error) {
         // Read before the cleanup below kills the workers and stops delivery: the state the check failed in.
-        const state = await explain({ layer, workers, lost, seen, began, lapseMs: (options.timing ?? { lapseMs: 300 }).lapseMs });
+        const state = await explain({ layer, workers, lost, seen, began, lapseMs: timing.lapseMs });
         throw new Error(`${error instanceof Error ? error.message : String(error)}\n${state}`, { cause: error });
       } finally {
         for (const worker of workers) { worker.kill("SIGCONT"); worker.kill("SIGKILL"); }
@@ -386,9 +404,10 @@ export function multiProcessChecks(
   const OTHER = "00000000-0000-4000-8000-0000000000e1";
   const IN_PROCESS = { renewMs: 30, lapseMs: 1500 };
   /**
-   * The longest one try of `pause` keeps the worker stopped before it resumes it: half the group's 300 ms lapse. A worker
-   * stopped holding a lock blocks this process's renewal (every 50 ms) for at most this long, which leaves it time to
-   * renew before its own row lapses; a worker stopped holding none passes both probes in a few tens of milliseconds.
+   * The longest one try of `pause` keeps the worker stopped before it resumes it: well within the 1 s lapse of the checks
+   * with a worker (`TWO_PROCESSES`). A worker stopped holding a lock blocks this process's renewal (every 50 ms) for at
+   * most this long, which leaves it time to renew before its own row lapses; a worker stopped holding none passes both
+   * probes in a few tens of milliseconds.
    */
   const PAUSE_TRY_MS = 150;
   /**
@@ -1169,10 +1188,12 @@ export function multiProcessChecks(
       const [p1] = await ctx.publish(binding, [Alpha, 1]);
       await until(() => worker.output().includes(`BODY ${p1}`), "the worker entered the body");
       await pause(ctx, worker);
+      assert(!worker.output().includes(`DONE ${p1}`), `the worker ended the body before the pause landed: the check needs a longer body than ${SLOW_BODY_MS} ms`);
       await until(() => (ctx.seen.get("slow") ?? []).includes(p1!), "this process took the handler over and ran the body again", 8000);
       worker.kill("SIGCONT");
       await until(async () => ((await ctx.lease("slow"))?.position ?? -1) >= p1!, "the position moved once, by this process");
-      await sleep(600);
+      // The woken worker finishes the rest of its body and tries its closing transaction, which must move nothing.
+      await sleep(SLOW_BODY_MS + 200);
       const lease = (await ctx.lease("slow"))!;
       assert(await pidOf(ctx, lease.runId) === PID && lease.generation === 2, `the lease is this process's, got ${JSON.stringify(lease)}`);
     });
@@ -1244,7 +1265,7 @@ export function multiProcessChecks(
   }
 
   add("subscriptions open in both processes; one name in two is refused; a killed owner's row reopens; neither reports the other's open subscription", { file: true }, async (ctx) => {
-    setDeliveryTiming({ renewMs: 50, lapseMs: 300, orphanAgeMs: 0, orphanReportMs: 0 });
+    setDeliveryTiming({ ...TWO_PROCESSES, orphanAgeMs: 0, orphanReportMs: 0 });
     const worker = await ctx.spawn("empty", ["--subscribe=feed-w"]);
     const binding = ctx.scenario("empty");
     await ctx.start(binding);
@@ -1261,7 +1282,7 @@ export function multiProcessChecks(
     assert(!warnings.some((line) => line.includes("has not been open")), `an open subscription was reported as an orphan: ${warnings.join("\n")}`);
     worker.kill("SIGKILL");
     await worker.done;
-    await sleep(400);
+    await sleep(TWO_PROCESSES.lapseMs + 100);
     const reopened = await subscribe(binding, { name: "feed-w" }, () => {});
     await reopened.close();
     await mine.close();
@@ -1286,7 +1307,7 @@ export function multiProcessChecks(
     const last = await ctx.spawn("basic");
     last.kill("SIGKILL");
     await last.done;
-    await sleep(500);
+    await sleep(TWO_PROCESSES.lapseMs + 200);
     const refused = await rejection(() => again(() => ctx.scenario("basic", { bus: singleMode(ctx.bus) }).deliver()));
     assert(refused instanceof DelivererTakenError && refused.holder.multiProcess, `got ${String(refused)}`);
   });
