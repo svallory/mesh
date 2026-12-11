@@ -151,7 +151,7 @@ entity :Invoice
       authorize-if=() => true
 ```
 
-An action with `on=` and no name is named after the command: the command's class name with its first letter in lower case, whatever name the file binds. `update on=PayInvoice` is the action `payInvoice`, so `Invoice.payInvoice({ id, paidAt }, context)` works as for any action; so does `on=Pay` after `import { PayInvoice as Pay }`. Write a name to choose another: `update :pay on=PayInvoice` is `Invoice.pay`. A file that imports the command's file as a namespace writes `on=billing.PayInvoice`, as `entity=billing.Invoice` names an entity.
+An action with `on=` and no name is named after the command: the command's class name with its leading capitals in lower case, whatever name the file binds. `update on=PayInvoice` is the action `payInvoice`, and `update on=URLImport` is `urlImport` (a run of capitals is lowered, except its last one when a lowercase letter follows it), so `Invoice.payInvoice({ id, paidAt }, context)` works as for any action; so does `on=Pay` after `import { PayInvoice as Pay }`. Write a name to choose another: `update :pay on=PayInvoice` is `Invoice.pay`. A file that imports the command's file as a namespace writes `on=billing.PayInvoice`, as `entity=billing.Invoice` names an entity.
 
 The command and the action describe one request, so they must agree:
 

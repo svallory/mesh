@@ -78,7 +78,7 @@ import { checkCommands } from "../model/commands.ts";
 import { checkLockRelate } from "../model/lock-relate.ts";
 import { checkPublishSteps } from "../model/publish-steps.ts";
 import { aggregatesOf, resolveAggregates } from "../model/aggregates.ts";
-import { classNameOf, isClassName } from "../model/class-name.ts";
+import { camelNameOf, classNameOf, isClassName } from "../model/class-name.ts";
 import { computeNeeds } from "../model/needs.ts";
 import { resolveSurfaces, type PendingExposure, type PendingSurface } from "../model/surfaces.ts";
 import { checkServices } from "../model/services.ts";
@@ -1675,8 +1675,9 @@ function buildEntity(
           continue;
         }
         const kind = tag.name as ActionType;
-        // `on=` answers a command and, with no name written, names the action: the command's class name with its first letter
-        // in lower case, whatever name this file binds (`notes/spec/events-and-commands.md`, "Answering a command").
+        // `on=` answers a command and, with no name written, names the action: the command's class name with its leading run
+        // of capitals lowered (`camelNameOf`, ruling D75: `PayInvoice` names `payInvoice`, `URLImport` names `urlImport`),
+        // whatever name this file binds (`notes/spec/events-and-commands.md`, "Answering a command").
         const onAttr = attr(tag, "on");
         const written = onAttr ? writtenReference(nodeOf(onAttr)) : undefined;
         const answered = written ? resolveReference(written, commandReferences, commandKind) : undefined;
@@ -1685,7 +1686,7 @@ function buildEntity(
         const commandClass = answered?.ok && declaredFile(answered.from) ? answered.declared : undefined;
         const writtenName = attr(tag, "name") ? declaredName(tag) : undefined;
         // A name and no `on=` is the one case a contract leaves nothing to say about; with neither, `MESH_NAME` has been reported.
-        const actionName = writtenName ?? (commandClass ? commandClass.charAt(0).toLowerCase() + commandClass.slice(1) : written ? written.name.charAt(0).toLowerCase() + written.name.slice(1) : undefined);
+        const actionName = writtenName ?? (commandClass ? camelNameOf(commandClass) : written ? camelNameOf(written.name) : undefined);
         if (actionName === undefined) continue;
         const command: Action["command"] = written && onAttr
           ? { identifier: referenceText(written), from: answered?.ok ? answered.from : "", fqn: "", position: at(attrOffset(onAttr)) }

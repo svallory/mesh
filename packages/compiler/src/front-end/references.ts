@@ -1,5 +1,6 @@
 import type { DiagnosticFix, Import, SourcePosition } from "@meshfw/model";
 import type { Fixes } from "../model/diagnostics.ts";
+import { camelNameOf } from "../model/class-name.ts";
 import { nearestName } from "./nearest-name.ts";
 import type { SyntaxNode } from "./tree.ts";
 
@@ -150,7 +151,7 @@ export function resolveReference(written: WrittenReference, scope: ReferenceScop
   if (!imported.namespace)
     return kind.declares(imported.from)
       ? fail(
-        `${identifier} is not an imported ${kind.noun}: ${qualifier.name} is imported by name, as the ${kind.noun} itself; a member access reads a namespace import (\`import * as ${qualifier.name.charAt(0).toLowerCase()}${qualifier.name.slice(1)} from "${imported.from}"\`)`,
+        `${identifier} is not an imported ${kind.noun}: ${qualifier.name} is imported by name, as the ${kind.noun} itself; a member access reads a namespace import (\`import * as ${camelNameOf(qualifier.name)} from "${imported.from}"\`)`,
         qualifier.offset,
         `write \`${qualifier.name}\``,
       )

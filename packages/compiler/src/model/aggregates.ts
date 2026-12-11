@@ -1,9 +1,9 @@
 import { dirname, resolve } from "node:path";
+import { camelNameOf } from "./class-name.ts";
 import { didYouMean, type Fixes } from "./diagnostics.ts";
 import type { Aggregate, AggregatePart, Diagnostic, Entity, EntityRef, ModelDocument, Relationship, SourcePosition } from "@meshfw/model";
 import { entitiesByFile } from "./key-holder.ts";
 
-const lowerCamel = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
 
 /** The entity an aggregate's root or part line names, by its file; undefined for a line that resolved to none (it is reported where written). */
 const entityOf = (byFile: ReadonlyMap<string, Entity>, aggregate: Aggregate, ref: EntityRef): Entity | undefined =>
@@ -77,7 +77,7 @@ export function resolveAggregates(
       }
       if (candidates.length === 0) {
         if (belongsTo.some((relation) => !targetOf(relation))) continue;
-        const back = lowerCamel(root.name);
+        const back = camelNameOf(root.name);
         fail("MESH_AGGREGATE_PART", `${entity.fqn} has no belongs-to to ${root.fqn}, the root of ${aggregate.fqn}`, part.position,
           `add \`belongs-to :${back} entity=${root.name}\` to ${entity.fqn}`);
         continue;

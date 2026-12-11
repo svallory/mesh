@@ -9,6 +9,7 @@ import {
   type ModelDocument,
   type SourcePosition,
 } from "@meshfw/model";
+import { camelNameOf } from "../../model/class-name.ts";
 import { inputOptional } from "../../model/input-optional.ts";
 import { derivedInputs, type RelateStep } from "../../model/derived-input.ts";
 import { entitiesByFile, keyHolderOf } from "../../model/key-holder.ts";
@@ -177,9 +178,9 @@ export interface PlannedInput {
   fields: PlannedField[];
 }
 /**
- * The name of the validator (a Zod schema) of a generated type: the type's name with the first letter after any leading
- * underscores in lower case, then `Schema` (`CreateUserInput` gives `createUserInputSchema`, `UserFilter` gives
- * `userFilterSchema`). Every validator is named this way, so it ends in `InputSchema`, `FilterSchema` or `SortSchema`, even
+ * The name of the validator (a Zod schema) of a generated type: the type's name after any leading underscores with its
+ * leading run of capitals lowered (`camelNameOf`, ruling D75), then `Schema` (`CreateUserInput` gives
+ * `createUserInputSchema`, `UserFilter` gives `userFilterSchema`, `URLFilter` gives `urlFilterSchema`). Every validator is named this way, so it ends in `InputSchema`, `FilterSchema` or `SortSchema`, even
  * where the first letter has no lower case (`_1stItemInput` gives `_1stItemInputSchema`). No other plain name in a
  * generated file ends that way: Mesh's own names end in other words (`Input`, `Filter`, `Sort`, `With`, `LoadNames`,
  * `LoadArg`, `Loadable`, `Shape`, `Reads`), other entities' names come in under `$` aliases, and an entity's own name
@@ -188,7 +189,7 @@ export interface PlannedInput {
  */
 export function schemaName(type: string): string {
   const leading = /^_*/.exec(type)![0].length;
-  return `${type.slice(0, leading)}${type.charAt(leading).toLowerCase()}${type.slice(leading + 1)}Schema`;
+  return `${type.slice(0, leading)}${camelNameOf(type.slice(leading))}Schema`;
 }
 /**
  * The two names an action's input gives the generated files: its type, the action's name in PascalCase, the entity's and
@@ -414,20 +415,9 @@ function relatedItems(entity: Entity, document: ModelDocument, step: RelateStep)
     self: target === entity,
   };
 }
-/**
- * The base name of the files generated from a class name (ruling D75): the leading run of capitals is lowered, except
- * the run's last capital when a lowercase letter follows it, since that capital starts the next word. `Task` is `task`,
- * `URL` is `url`, `HTTPRequest` is `httpRequest`, `V2Task` is `v2Task`, `InvoiceLine` is `invoiceLine`. A name with
- * one leading capital keeps the name every earlier build gave it: only the first letter changes.
- */
-export function fileBaseName(name: string): string {
-  const run = /^\p{Lu}+/u.exec(name)?.[0] ?? "";
-  const keep = run.length > 1 && /^\p{Ll}/u.test(name.slice(run.length)) ? run.length - 1 : run.length;
-  return name.slice(0, keep).toLowerCase() + name.slice(keep);
-}
-/** The one segment every generated file of an entity, event, command, concept or service is named by (`fileBaseName`). */
+/** The one segment every generated file of an entity, event, command, concept or service is named by (`camelNameOf`, ruling D75). */
 export function entitySegment(entity: Pick<Entity, "name" | "position">): string {
-  return pathSegment({ value: fileBaseName(entity.name), position: entity.position });
+  return pathSegment({ value: camelNameOf(entity.name), position: entity.position });
 }
 /**
  * The folder under the output directory that holds everything generated from the domain: one folder per module,

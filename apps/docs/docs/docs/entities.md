@@ -300,7 +300,7 @@ Add `nullable` to a `belongs-to` when a related row is optional. A caller sets t
 
 ### Choosing the key a has-many follows
 
-A `has-many` (or `has-one`) follows the key the other entity holds back to this one: one of the other entity's `belongs-to` that points at this entity. Mesh finds it without help in two cases. With one `belongs-to` back, that one is followed. With several, the one named after this entity in lower camel case is followed: a `Collaborator` with `has-many :memberships entity=Membership` follows `belongs-to :collaborator` of `Membership`, even when `Membership` also has `belongs-to :grantedBy entity=Collaborator`.
+A `has-many` (or `has-one`) follows the key the other entity holds back to this one: one of the other entity's `belongs-to` that points at this entity. Mesh finds it without help in two cases. With one `belongs-to` back, that one is followed. With several, the one named after this entity in lower camel case is followed: a `Collaborator` with `has-many :memberships entity=Membership` follows `belongs-to :collaborator` of `Membership`, even when `Membership` also has `belongs-to :grantedBy entity=Collaborator`. Lower camel case lowers the whole leading run of capitals, keeping the last one when a lowercase letter follows it: for an entity `URL` the name is `url`, for `HTTPRequest` it is `httpRequest`.
 
 When Mesh cannot guess, say which one with `inverse=`, an atom naming the other entity's `belongs-to`:
 

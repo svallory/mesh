@@ -1,13 +1,13 @@
 // Ruling D75 (bead mesh-1lzs): a generated file's base name lowers the leading run of capitals of the class name it comes
 // from, keeping the run's last capital when a lowercase letter follows it (`URL` is `url`, `HTTPRequest` is `httpRequest`,
-// `Task` is `task`). One function, `fileBaseName`, names every file generated from an entity, event, command, concept or
+// `Task` is `task`). One function, `camelNameOf` (`model/class-name.ts`), names every file generated from an entity, event, command, concept or
 // service, so each file, each barrel and each relative import between generated files agree: the tree type-checks.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { buildModel } from "../src/front-end/build.ts";
 import { EmitError, generateFiles, writeGeneratedFiles } from "../src/typescript/emit.ts";
-import { fileBaseName } from "../src/typescript/views/inputs.ts";
+import { camelNameOf } from "../src/model/class-name.ts";
 import { closeTypeServer } from "./type-server.ts";
 import { checkTypes, configOf } from "./generated.ts";
 import { buildDialect, conceptProject } from "./helpers.ts";
@@ -19,7 +19,7 @@ afterAll(async () => {
   await closeTypeServer();
 });
 
-describe("fileBaseName", () => {
+describe("camelNameOf", () => {
   test.each([
     // One leading capital: only the first letter changes, as in every earlier build.
     ["Task", "task"],
@@ -47,7 +47,7 @@ describe("fileBaseName", () => {
     ["task", "task"],
     ["", ""],
   ])("%s is %s", (name, file) => {
-    expect(fileBaseName(name)).toBe(file);
+    expect(camelNameOf(name)).toBe(file);
   });
 });
 
