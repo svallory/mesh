@@ -760,20 +760,28 @@ export function declarerOf(db: DatabaseState, event: string): string | undefined
 // ---- subscriptions and forgetting, outside the deliverer -------------------------------------------------------
 
 /**
+ * One transaction of a call made outside the delivery loop (opening a subscription, forgetting, adopting, setting the
+ * keep) that locks `mesh_outbox_state` first, run again past a serialization failure or a deadlock, as a registration
+ * is (`serializable`, up to the lapse). Beside a live process such a call meets that process's tick, which writes the
+ * nil claim on `mesh_outbox_state` every renewal, and on Postgres at `SERIALIZABLE` a transaction whose lock of that row
+ * waited on such a write fails with 40001. That is not a race the caller made, and it comes back every few seconds, so
+ * the call repeats it rather than hand the caller a `DatabaseBusyError` it can do nothing with but repeat. A lock wait
+ * (`locked`, `lock-timeout`) and every refusal reject on the first try.
+ */
+function stateTransaction<T>(layer: DataLayer, run: (ops: MultiOps) => Promise<T>): Promise<T> {
+  return serializable(timing.lapseMs, () => layer.transaction((tx) => run(multiOperations(tx))));
+}
+
+/**
  * `subscribe`'s transaction in multi mode (rules S1, S2): `mesh_outbox_state` locked first, so an open is serialised
  * against other opens and deletion batches; a row open under another live process row is refused; the row is written
  * with this process as its owner. Resolves with the position the subscription starts from.
- *
- * The transaction is run again past a serialization failure or a deadlock, as a registration is (`serializable`, up to
- * the lapse): beside a live process it meets that process's tick, which writes the nil claim on `mesh_outbox_state`
- * every renewal, and on Postgres at `SERIALIZABLE` an open whose lock of that row waited on such a write fails with
- * 40001. That is not a race the application made, and it comes back every few seconds, so the open repeats it rather
- * than hand the caller a `DatabaseBusyError` it can do nothing with but repeat. A lock wait is not repeated.
+ * Repeated past a serialization failure or a deadlock (`stateTransaction`).
  */
 export async function openOwned(
   layer: DataLayer, name: string, filter: SubscriptionFilter, after: number | undefined, renamed: ReadonlyMap<string, string> = NO_RENAMES,
 ): Promise<number> {
-  return serializable(timing.lapseMs, () => layer.transaction((tx) => openOwnedIn(multiOperations(tx), name, filter, after, renamed)));
+  return stateTransaction(layer, (ops) => openOwnedIn(ops, name, filter, after, renamed));
 }
 
 async function openOwnedIn(
@@ -825,13 +833,13 @@ function canonicalJson(value: unknown): string {
 /**
  * `forgetHandler`, `forgetSubscription` and `forgetByName` in multi mode (rules K5, S2, M6): `mesh_outbox_state` locked
  * first; a handler a live process row registers and a subscription open under a live process row are refused, naming
- * the process; a row of a lapsed or absent process is a crash's leftover and is dropped.
+ * the process; a row of a lapsed or absent process is a crash's leftover and is dropped. Repeated past a serialization
+ * failure or a deadlock (`stateTransaction`).
  */
 export async function forgetOwned(layer: DataLayer, name: string, kind: "handler" | "subscription" | "either", what: string): Promise<Forgotten> {
   const prefix = what === "mesh events forget" ? "" : `${what}: `;
   const cap = (text: string) => prefix === "" ? text[0]!.toUpperCase() + text.slice(1) : prefix + text;
-  return layer.transaction(async (tx) => {
-    const ops = multiOperations(tx);
+  return stateTransaction(layer, async (ops) => {
     const state = await ops.lockDeliveryState();
     const processes = live(await ops.readProcesses(), state.now);
     const handler = kind === "subscription" ? undefined : (await ops.readHandlerLeases()).find((each) => each.name === name);
@@ -877,13 +885,13 @@ export interface Adopted {
  * Shrink a handler's registered union (rule R5), in one transaction that locks `mesh_outbox_state`, then the handler's
  * progress row: it keeps every event a live process lists for the handler, and every other event unless it is named in
  * `drop`. A handler no live process registers, and a `drop` of an event that a live process lists or that the union
- * lacks, are refused. `what` names the caller in messages (`mesh events adopt`, `adoptHandler`).
+ * lacks, are refused. `what` names the caller in messages (`mesh events adopt`, `adoptHandler`). Repeated past a
+ * serialization failure or a deadlock (`stateTransaction`).
  */
 export async function adoptOwned(layer: DataLayer, name: string, drop: readonly string[], what: string): Promise<Adopted> {
   const prefix = what === "mesh events adopt" ? "" : `${what}: `;
   const cap = (text: string) => prefix === "" ? text[0]!.toUpperCase() + text.slice(1) : prefix + text;
-  return layer.transaction(async (tx) => {
-    const ops = multiOperations(tx);
+  return stateTransaction(layer, async (ops) => {
     const state = await ops.lockDeliveryState();
     const registrants = live(await ops.readProcesses(), state.now).filter((row) => Object.hasOwn(row.handlers, name));
     if (registrants.length === 0)
@@ -914,11 +922,11 @@ export interface KeepChange {
 
 /**
  * Set the recorded `keep` (rule K4), in one transaction that locks `mesh_outbox_state`. Setting it back to
- * `"until-delivered"` is refused while a live process row was registered with `keep: "all"`, naming it.
+ * `"until-delivered"` is refused while a live process row was registered with `keep: "all"`, naming it. Repeated past a
+ * serialization failure or a deadlock (`stateTransaction`).
  */
 export async function keepOwned(layer: DataLayer, keep: "until-delivered" | "all"): Promise<KeepChange> {
-  return layer.transaction(async (tx) => {
-    const ops = multiOperations(tx);
+  return stateTransaction(layer, async (ops) => {
     const state = await ops.lockDeliveryState();
     if (keep === "until-delivered") {
       const keeper = live(await ops.readProcesses(), state.now).find((row) => row.keep === "all");
