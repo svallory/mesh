@@ -30,7 +30,7 @@ let root: string;
 beforeAll(async () => {
   root = await project();
   // Three of the functions are plain only because of a computed member or a method call, which Mesh warns about.
-  const built = mesh(root, "build");
+  const built = await mesh(root, "build");
   expect({ code: built.code, stdout: built.stdout }).toEqual({ code: 0, stdout: "" });
   expect(built.stderr.split("\n").filter((line) => line.includes(" warning ")).map((line) => line.split(" ")[0])).toEqual([
     "domain/shop/box.mesh.mx:10:32", "domain/shop/box.mesh.mx:12:33", "domain/shop/box.mesh.mx:19:34",
@@ -111,7 +111,7 @@ describe("&name, %.now and %.today in plain code read Mesh's own names, which no
     const file = join(broken, "domain/shop/item.mesh.mx");
     const steps = ["    update :tag", "      do", "        run () { console.log(%.now`x`) }", "        run () { console.log((0, %.now)()) }", ""].join("\n");
     await writeFile(file, (await readFile(file, "utf8")).replace("  policies\n", `${steps}  policies\n`));
-    const result = mesh(broken, "build");
+    const result = await mesh(broken, "build");
     expect(result.code).toBe(1);
     // Each at its `%`: line 16 is the tagged template's step and line 17 the sequence's.
     const errors = result.stderr.split("\n").filter((line) => line.startsWith("domain/shop/item.mesh.mx"));

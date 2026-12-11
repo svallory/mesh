@@ -15,7 +15,7 @@ const fixture = join(import.meta.dir, "fixtures/relate-step");
 let root: string;
 beforeAll(async () => {
   root = await project({ prefix: "relate-step-", name: "relate-step", domain: join(fixture, "domain"), files: { "context.ts": await readFile(join(fixture, "context.ts"), "utf8"), "tsconfig.json": `${JSON.stringify(TSCONFIG, null, 2)}\n` } });
-  expect(mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+  expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
 }, 30_000);
 afterAll(removeProjects);
 afterAll(closeTypeServer);

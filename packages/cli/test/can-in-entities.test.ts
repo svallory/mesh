@@ -40,7 +40,7 @@ beforeAll(async () => {
   root = await project();
   // `Ledger`'s read policy `:looking` hides the question from the build in a helper it calls: one expression, which
   // reads no record, so Mesh evaluates it in memory before the query (where SQL is required, a block body is an error).
-  expect(mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+  expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
 }, 30_000);
 afterAll(removeProjects);
 

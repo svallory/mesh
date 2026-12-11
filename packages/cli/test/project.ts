@@ -1,9 +1,10 @@
 // The temporary projects the CLI's end-to-end tests build: a directory outside the repo with a domain, a
-// `mesh.config.ts`, a `package.json` and the workspace packages linked into its `node_modules`, and the real `mesh`
+// `mesh.config.ts`, a `package.json` and the workspace packages linked into its `node_modules`, and the `mesh`
 // command run in it. One copy, shared by every test file that builds such a project.
 import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runCli } from "../src/cli.ts";
 
 export const repo = resolve(import.meta.dir, "../../..");
 
@@ -43,7 +44,8 @@ const projects: string[] = [];
 
 /** A project outside the repo with the given domain, the SQLite adapter and the packages linked in. */
 export async function project(options: ProjectOptions): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), options.prefix));
+  // The real path: macOS's temp dir is a symlink, and a module imported by both spellings would load twice.
+  const root = await realpath(await mkdtemp(join(tmpdir(), options.prefix)));
   projects.push(root);
   await cp(options.domain, join(root, "domain"), { recursive: true });
   await writeFile(join(root, "mesh.config.ts"), options.config ?? SQLITE_CONFIG);
@@ -71,8 +73,26 @@ export async function removeProjects(): Promise<void> {
   for (const dir of projects.splice(0)) await rm(dir, { recursive: true, force: true });
 }
 
-/** The real `mesh` command, in its own process, run in `root`. */
-export function mesh(root: string, ...args: string[]) {
+/**
+ * The `mesh` command run in `root`, in this process: `runCli`, the entry the binary runs, with its streams captured. A
+ * config may hold cwd-relative paths, so the call runs with the project as the working directory. The binary itself
+ * is run in a real process by `cli.test.ts`, `events.test.ts` and `example-guard.test.ts`.
+ */
+export async function mesh(root: string, ...args: string[]) {
+  let stdout = "", stderr = "";
+  const cwd = process.cwd();
+  process.chdir(root);
+  try {
+    const code = await runCli(args, root, {
+      stdout: (text) => { stdout += text; },
+      stderr: (text) => { stderr += text; },
+    });
+    return { code, stdout, stderr };
+  } finally { process.chdir(cwd); }
+}
+
+/** The real `mesh` binary, in its own process, run in `root`: for the tests that cover the thin wrapper `src/bin.ts`. */
+export function meshProcess(root: string, ...args: string[]) {
   const child = Bun.spawnSync([process.execPath, join(repo, "packages/cli/src/bin.ts"), ...args], { cwd: root });
   return { code: child.exitCode, stdout: child.stdout.toString(), stderr: child.stderr.toString() };
 }

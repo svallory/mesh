@@ -96,7 +96,7 @@ const outcome = (work: Promise<unknown>): Promise<Outcome> => work.then((value) 
 let root: string;
 beforeAll(async () => {
   root = await project();
-  const built = mesh(root, "build");
+  const built = await mesh(root, "build");
   // The one warning is the tutorial's: its `label` concatenates strings, which runs as plain TypeScript.
   expect(built).toMatchObject({ code: 0, stdout: "" });
   expect(built.stderr).toStartWith("domain/todo/todo.mesh.mx:17:14 warning MESH_EXPR_PLAIN this expression runs as plain TypeScript");
@@ -107,8 +107,8 @@ afterAll(removeProjects);
 const OWNER = "({ actor }) => &list.ownerId === actor.id";
 
 describe("Mesh.checkPolicies and Mesh.can from application code", () => {
-  test("mesh explain reads the SQLite adapter's capabilities: List#destroy is one guarded delete", () => {
-    const explained = mesh(root, "explain", "todo.List", "destroy");
+  test("mesh explain reads the SQLite adapter's capabilities: List#destroy is one guarded delete", async () => {
+    const explained = await mesh(root, "explain", "todo.List", "destroy");
     expect(explained.code).toBe(0);
     const strategy = explained.stdout.split("\n").find((line) => line.startsWith("  strategy"));
     expect(strategy?.replace(/^  strategy\s+/, "")).toStartWith("one delete by key with the policies in the statement: the checks that read the record (:ownerOnly)");
