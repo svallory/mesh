@@ -7,7 +7,7 @@ import { emittedNothing, printExpression, type EntityLocals, type NamedInTypes }
 import { typeNames } from "../type-names.ts";
 import { classLocal, className, declarationPath, declarationsOf, type Declaration } from "./declarations.ts";
 import type { HelperImport } from "./expressions.ts";
-import { globalsImport, type GlobalsImport } from "./globals.ts";
+import { boundGlobals, globalsImport, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
 import { entityLocal, entityPath, typeName } from "./inputs.ts";
 import { entityFileComment } from "./types.ts";
 
@@ -150,7 +150,11 @@ export function handlersView({ document }: EmitInput, owner: HandlerOwner, gener
   const namespaceTypes = new Set<string>();
   const meshValues = new Set<string>(handlers.flatMap(({ run }) => run.plain?.mesh ?? []));
   const meshTypes = new Set<string>();
-  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals]);
+  // A global named in a type (`Set<string>`) is bound to its alias unless the file names something else so.
+  const named = new Set<string>([...helperFrom.keys(), ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals]);
+  const typedGlobals = TYPED_GLOBALS.filter((name) => !named.has(name));
+  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals, ...typedGlobals]);
+  const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   // The classes the file imports: each listed event's as a value (`events: [...]`), and each one a body names.
   const classFrom = new Map<string, { local: string; exported: string; value: boolean }>();
   const classOf = (target: Declaration, asValue: boolean) => {
@@ -182,11 +186,13 @@ export function handlersView({ document }: EmitInput, owner: HandlerOwner, gener
       roots: ROOTS.filter((name) => values.has(name)),
       values: [...values].filter((name) => (targets.has(name) || namespaceTargets.has(name) || eventTargets.has(name) || eventNamespaces.has(name)) && !(ROOTS as readonly string[]).includes(name) && !helperFrom.has(name)).sort(),
       types: [...types].filter((name) => (targets.has(name) || eventTargets.has(name)) && !helperFrom.has(name)).sort(),
+      globals: typedGlobals.filter((name) => types.has(name)),
     };
+    globalReads.push({ values: handler.run.plain?.globals ?? [], types: inTypes.globals! });
     for (const name of types) if ((namespaceTargets.has(name) || eventNamespaces.has(name)) && !helperFrom.has(name)) namespaceTypes.add(name);
     for (const name of values) if (meshLocals.has(name) && !(ROOTS as readonly string[]).includes(name)) meshTypes.add(name);
     for (const name of [...types, ...[...values].filter((name) => !(ROOTS as readonly string[]).includes(name))]) if (unread.has(name)) typed.add(name);
-    if (inTypes.roots.length || inTypes.values.length || inTypes.types.length) {
+    if (inTypes.roots.length || inTypes.values.length || inTypes.types.length || inTypes.globals!.length) {
       inTypes.values.forEach((name) => valued.add(name));
       inTypes.types.forEach((name) => recordTypes.add(name));
       code = print(inTypes);
@@ -280,5 +286,6 @@ export function handlersView({ document }: EmitInput, owner: HandlerOwner, gener
     processHandlers,
     listenHandlers,
   };
-  return { ...view, globals: globalsImport(handlersPath(owner), { processHandlers, listenHandlers }) };
+  const bound = boundGlobals(globalReads);
+  return { ...view, globals: globalsImport(handlersPath(owner), { processHandlers, listenHandlers }, bound.fixed, false, bound.values) };
 }

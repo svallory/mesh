@@ -33197,7 +33197,6 @@
           "helper": true,
           "identifiers": [
             "blockReasonsOf",
-            "found",
             "staleClaimWithLapsed"
           ],
           "position": {
@@ -33217,7 +33216,7 @@
             "column": 0,
             "file": "src/domain/work/work.mesh.mx",
             "line": 21,
-            "offset": 1459
+            "offset": 1452
           }
         }
       ],
@@ -33234,7 +33233,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 36,
-                "offset": 2266
+                "offset": 2259
               },
               "type": "uuid"
             },
@@ -33246,7 +33245,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 37,
-                "offset": 2281
+                "offset": 2274
               },
               "type": "integer"
             },
@@ -33258,7 +33257,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 38,
-                "offset": 2311
+                "offset": 2304
               },
               "type": "string"
             },
@@ -33270,7 +33269,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 39,
-                "offset": 2342
+                "offset": 2335
               },
               "type": "json"
             },
@@ -33282,7 +33281,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 40,
-                "offset": 2363
+                "offset": 2356
               },
               "type": "integer"
             }
@@ -33292,7 +33291,7 @@
             "column": 2,
             "file": "src/domain/work/work.mesh.mx",
             "line": 28,
-            "offset": 1966
+            "offset": 1959
           },
           "run": {
             "params": [
@@ -33310,9 +33309,12 @@
                 "Submission",
                 "Task"
               ],
+              "globals": [
+                "Error",
+                "Set"
+              ],
               "helpers": [
                 "blockReasonsOf",
-                "found",
                 "staleClaimWithLapsed"
               ],
               "mesh": [
@@ -33324,7 +33326,7 @@
                 "column": 7,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 41,
-                "offset": 2404
+                "offset": 2397
               },
               "privileged": true,
               "roots": [],
@@ -33334,9 +33336,9 @@
               "column": 7,
               "file": "src/domain/work/work.mesh.mx",
               "line": 41,
-              "offset": 2404
+              "offset": 2397
             },
-            "source": "({ input, context }) {\n      // Read inside the transaction, with `lapsed`: a lease is judged at the transaction's instant, the one\n      // `Task.complete` checks the fence at, so a lease that runs out while the call waits or runs records a late result.\n      const claims = await Mesh.privileged(Claim).read({ filter: { taskId: { eq: input.id } }, load: [\"lapsed\"] })\n      const stale = staleClaimWithLapsed(claims, input.fence, context.actor.id)\n      if (stale) {\n        const lateResult = await LateResult.record({ task: input.id, fence: stale.fence, summary: input.summary ?? null, evidence: input.evidence ?? [] }, context)\n        return { outcome: \"late-result-recorded\", lateResult } as const\n      }\n      const earlier = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })).map((completion) => completion.id)\n      const task = await Task.complete(input, context)\n      const recorded = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })).find((row) => !earlier.includes(row.id))\n      const completion = found(recorded, `Task.complete recorded no completion for Task ${task.id}`)\n      const [submission] = completion.submissionId === null ? [] : await Mesh.privileged(Submission).read({ filter: { id: { eq: completion.submissionId } } })\n      return { outcome: \"completed\", task, completion, submission: submission ?? null, warnings: await blockReasonsOf(task.id) } as const\n    }"
+            "source": "({ input, context }) {\n      // Read inside the transaction, with `lapsed`: a lease is judged at the transaction's instant, the one\n      // `Task.complete` checks the fence at, so a lease that runs out while the call waits or runs records a late result.\n      const claims = await Mesh.privileged(Claim).read({ filter: { taskId: { eq: input.id } }, load: [\"lapsed\"] })\n      const stale = staleClaimWithLapsed(claims, input.fence, context.actor.id)\n      if (stale) {\n        const lateResult = await LateResult.record({ task: input.id, fence: stale.fence, summary: input.summary ?? null, evidence: input.evidence ?? [] }, context)\n        return { outcome: \"late-result-recorded\", lateResult } as const\n      }\n      const earlier = new Set((await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })).map((completion) => completion.id))\n      const task = await Task.complete(input, context)\n      const completion = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })).find((row) => !earlier.has(row.id))\n      if (!completion) throw new Error(`Task.complete recorded no completion for Task ${task.id}`)\n      const [submission] = completion.submissionId === null ? [] : await Mesh.privileged(Submission).read({ filter: { id: { eq: completion.submissionId } } })\n      return { outcome: \"completed\", task, completion, submission: submission ?? null, warnings: await blockReasonsOf(task.id) } as const\n    }"
           },
           "uses": [
             {
@@ -33347,7 +33349,7 @@
                     "column": 31,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 29,
-                    "offset": 2021
+                    "offset": 2014
                   }
                 }
               ],
@@ -33360,7 +33362,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 29,
-                "offset": 1994
+                "offset": 1987
               }
             },
             {
@@ -33371,7 +33373,7 @@
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 30,
-                    "offset": 2064
+                    "offset": 2057
                   }
                 }
               ],
@@ -33384,7 +33386,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 30,
-                "offset": 2032
+                "offset": 2025
               }
             },
             {
@@ -33395,7 +33397,7 @@
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 31,
-                    "offset": 2109
+                    "offset": 2102
                   }
                 }
               ],
@@ -33408,7 +33410,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 31,
-                "offset": 2077
+                "offset": 2070
               }
             },
             {
@@ -33419,7 +33421,7 @@
                     "column": 30,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 32,
-                    "offset": 2146
+                    "offset": 2139
                   }
                 },
                 {
@@ -33428,7 +33430,7 @@
                     "column": 41,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 32,
-                    "offset": 2157
+                    "offset": 2150
                   }
                 }
               ],
@@ -33441,7 +33443,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 32,
-                "offset": 2120
+                "offset": 2113
               }
             },
             {
@@ -33452,7 +33454,7 @@
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 33,
-                    "offset": 2200
+                    "offset": 2193
                   }
                 }
               ],
@@ -33465,7 +33467,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 33,
-                "offset": 2168
+                "offset": 2161
               }
             },
             {
@@ -33476,7 +33478,7 @@
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 34,
-                    "offset": 2243
+                    "offset": 2236
                   }
                 }
               ],
@@ -33489,7 +33491,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 34,
-                "offset": 2211
+                "offset": 2204
               }
             }
           ]
@@ -33504,7 +33506,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 65,
-                "offset": 4284
+                "offset": 4281
               },
               "type": "uuid"
             },
@@ -33516,7 +33518,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 66,
-                "offset": 4301
+                "offset": 4298
               },
               "type": "integer"
             },
@@ -33528,7 +33530,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 67,
-                "offset": 4322
+                "offset": 4319
               },
               "type": "string"
             },
@@ -33540,7 +33542,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 68,
-                "offset": 4344
+                "offset": 4341
               },
               "type": "json"
             },
@@ -33552,7 +33554,7 @@
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 69,
-                "offset": 4365
+                "offset": 4362
               },
               "type": "integer"
             }
@@ -33562,7 +33564,7 @@
             "column": 2,
             "file": "src/domain/work/work.mesh.mx",
             "line": 59,
-            "offset": 4075
+            "offset": 4072
           },
           "run": {
             "params": [
@@ -33579,19 +33581,22 @@
                 "Submission",
                 "Task"
               ],
+              "globals": [
+                "Error"
+              ],
               "helpers": [
-                "found",
                 "staleClaimWithLapsed"
               ],
               "mesh": [
                 "Mesh"
               ],
               "method": true,
+              "operators": true,
               "position": {
                 "column": 7,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 70,
-                "offset": 4406
+                "offset": 4403
               },
               "privileged": true,
               "roots": [],
@@ -33601,9 +33606,9 @@
               "column": 7,
               "file": "src/domain/work/work.mesh.mx",
               "line": 70,
-              "offset": 4406
+              "offset": 4403
             },
-            "source": "({ input, context }) {\n      // As in `taskComplete`: judged at the transaction's instant, the one `Submission.submit` checks the fence at.\n      const claims = await Mesh.privileged(Claim).read({ filter: { taskId: { eq: input.task } }, load: [\"lapsed\"] })\n      const stale = staleClaimWithLapsed(claims, input.fence, context.actor.id)\n      if (stale) {\n        const lateResult = await LateResult.record({ task: input.task, fence: stale.fence, summary: input.summary, evidence: input.evidence ?? [] }, context)\n        return { outcome: \"late-result-recorded\", lateResult } as const\n      }\n      const submission = await Submission.submit(input, context)\n      const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: submission.taskId } } })\n      return { outcome: \"submitted\", task: found(task, `Task ${submission.taskId} not found`), submission } as const\n    }"
+            "source": "({ input, context }) {\n      // As in `taskComplete`: judged at the transaction's instant, the one `Submission.submit` checks the fence at.\n      const claims = await Mesh.privileged(Claim).read({ filter: { taskId: { eq: input.task } }, load: [\"lapsed\"] })\n      const stale = staleClaimWithLapsed(claims, input.fence, context.actor.id)\n      if (stale) {\n        const lateResult = await LateResult.record({ task: input.task, fence: stale.fence, summary: input.summary, evidence: input.evidence ?? [] }, context)\n        return { outcome: \"late-result-recorded\", lateResult } as const\n      }\n      const submission = await Submission.submit(input, context)\n      const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: submission.taskId } } })\n      if (!task) throw new Error(`Task ${submission.taskId} not found`)\n      return { outcome: \"submitted\", task, submission } as const\n    }"
           },
           "uses": [
             {
@@ -33614,7 +33619,7 @@
                     "column": 31,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 60,
-                    "offset": 4134
+                    "offset": 4131
                   }
                 }
               ],
@@ -33627,7 +33632,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 60,
-                "offset": 4107
+                "offset": 4104
               }
             },
             {
@@ -33638,7 +33643,7 @@
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 61,
-                    "offset": 4177
+                    "offset": 4174
                   }
                 }
               ],
@@ -33651,7 +33656,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 61,
-                "offset": 4145
+                "offset": 4142
               }
             },
             {
@@ -33662,7 +33667,7 @@
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 62,
-                    "offset": 4222
+                    "offset": 4219
                   }
                 }
               ],
@@ -33675,7 +33680,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 62,
-                "offset": 4190
+                "offset": 4187
               }
             },
             {
@@ -33686,7 +33691,7 @@
                     "column": 30,
                     "file": "src/domain/work/work.mesh.mx",
                     "line": 63,
-                    "offset": 4261
+                    "offset": 4258
                   }
                 }
               ],
@@ -33699,7 +33704,7 @@
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
                 "line": 63,
-                "offset": 4235
+                "offset": 4232
               }
             }
           ]
@@ -33713,8 +33718,8 @@
               "position": {
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 90,
-                "offset": 5654
+                "line": 91,
+                "offset": 5671
               },
               "type": "uuid"
             },
@@ -33725,8 +33730,8 @@
               "position": {
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 91,
-                "offset": 5677
+                "line": 92,
+                "offset": 5694
               },
               "type": "integer"
             }
@@ -33735,8 +33740,8 @@
           "position": {
             "column": 2,
             "file": "src/domain/work/work.mesh.mx",
-            "line": 84,
-            "offset": 5450
+            "line": 85,
+            "offset": 5467
           },
           "run": {
             "params": [
@@ -33752,19 +33757,22 @@
                 "Review",
                 "Task"
               ],
+              "globals": [
+                "Error"
+              ],
               "helpers": [
-                "blockReasonsOf",
-                "found"
+                "blockReasonsOf"
               ],
               "mesh": [
                 "Mesh"
               ],
               "method": true,
+              "operators": true,
               "position": {
                 "column": 7,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 92,
-                "offset": 5718
+                "line": 93,
+                "offset": 5735
               },
               "privileged": true,
               "roots": [],
@@ -33773,10 +33781,10 @@
             "position": {
               "column": 7,
               "file": "src/domain/work/work.mesh.mx",
-              "line": 92,
-              "offset": 5718
+              "line": 93,
+              "offset": 5735
             },
-            "source": "({ input, context }) {\n      const review = await Review.accept(input, context)\n      const [accepted] = await Mesh.privileged(Completion).read({ filter: { submissionId: { eq: review.submissionId } } })\n      const completion = found(accepted, `Review.accept recorded no completion for submission ${review.submissionId}`)\n      const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: completion.taskId } } })\n      return { task: found(task, `Task ${completion.taskId} not found`), review, completion, warnings: await blockReasonsOf(completion.taskId) }\n    }"
+            "source": "({ input, context }) {\n      const review = await Review.accept(input, context)\n      const [completion] = await Mesh.privileged(Completion).read({ filter: { submissionId: { eq: review.submissionId } } })\n      if (!completion) throw new Error(`Review.accept recorded no completion for submission ${review.submissionId}`)\n      const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: completion.taskId } } })\n      if (!task) throw new Error(`Task ${completion.taskId} not found`)\n      return { task, review, completion, warnings: await blockReasonsOf(completion.taskId) }\n    }"
           },
           "uses": [
             {
@@ -33786,8 +33794,8 @@
                   "position": {
                     "column": 32,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 85,
-                    "offset": 5506
+                    "line": 86,
+                    "offset": 5523
                   }
                 }
               ],
@@ -33799,8 +33807,8 @@
               "position": {
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 85,
-                "offset": 5478
+                "line": 86,
+                "offset": 5495
               }
             },
             {
@@ -33810,8 +33818,8 @@
                   "position": {
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 86,
-                    "offset": 5551
+                    "line": 87,
+                    "offset": 5568
                   }
                 }
               ],
@@ -33823,8 +33831,8 @@
               "position": {
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 86,
-                "offset": 5519
+                "line": 87,
+                "offset": 5536
               }
             },
             {
@@ -33834,8 +33842,8 @@
                   "position": {
                     "column": 30,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 87,
-                    "offset": 5588
+                    "line": 88,
+                    "offset": 5605
                   }
                 }
               ],
@@ -33847,8 +33855,8 @@
               "position": {
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 87,
-                "offset": 5562
+                "line": 88,
+                "offset": 5579
               }
             },
             {
@@ -33858,8 +33866,8 @@
                   "position": {
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 88,
-                    "offset": 5631
+                    "line": 89,
+                    "offset": 5648
                   }
                 }
               ],
@@ -33871,8 +33879,8 @@
               "position": {
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 88,
-                "offset": 5599
+                "line": 89,
+                "offset": 5616
               }
             }
           ]
@@ -33886,8 +33894,8 @@
               "position": {
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 107,
-                "offset": 6821
+                "line": 109,
+                "offset": 6858
               },
               "type": "uuid"
             },
@@ -33898,8 +33906,8 @@
               "position": {
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 108,
-                "offset": 6836
+                "line": 110,
+                "offset": 6873
               },
               "type": "string"
             },
@@ -33910,8 +33918,8 @@
               "position": {
                 "column": 6,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 109,
-                "offset": 6857
+                "line": 111,
+                "offset": 6894
               },
               "type": "integer"
             }
@@ -33920,8 +33928,8 @@
           "position": {
             "column": 2,
             "file": "src/domain/work/work.mesh.mx",
-            "line": 103,
-            "offset": 6699
+            "line": 105,
+            "offset": 6736
           },
           "run": {
             "params": [
@@ -33946,8 +33954,8 @@
               "position": {
                 "column": 7,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 110,
-                "offset": 6898
+                "line": 112,
+                "offset": 6935
               },
               "privileged": true,
               "roots": [],
@@ -33956,8 +33964,8 @@
             "position": {
               "column": 7,
               "file": "src/domain/work/work.mesh.mx",
-              "line": 110,
-              "offset": 6898
+              "line": 112,
+              "offset": 6935
             },
             "source": "({ input, context }) {\n      const task = await Task.cancel(input, context)\n      for (const run of await Mesh.privileged(Run).read({ filter: { taskId: { eq: task.id }, state: { eq: \"running\" } } }))\n        await Run.cancel({ id: run.id, reason: \"task canceled\" }, nested(context))\n      return { task }\n    }"
           },
@@ -33969,8 +33977,8 @@
                   "position": {
                     "column": 30,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 104,
-                    "offset": 6751
+                    "line": 106,
+                    "offset": 6788
                   }
                 }
               ],
@@ -33982,8 +33990,8 @@
               "position": {
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 104,
-                "offset": 6725
+                "line": 106,
+                "offset": 6762
               }
             },
             {
@@ -33993,8 +34001,8 @@
                   "position": {
                     "column": 29,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 105,
-                    "offset": 6789
+                    "line": 107,
+                    "offset": 6826
                   }
                 },
                 {
@@ -34002,8 +34010,8 @@
                   "position": {
                     "column": 36,
                     "file": "src/domain/work/work.mesh.mx",
-                    "line": 105,
-                    "offset": 6796
+                    "line": 107,
+                    "offset": 6833
                   }
                 }
               ],
@@ -34015,8 +34023,8 @@
               "position": {
                 "column": 4,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 105,
-                "offset": 6764
+                "line": 107,
+                "offset": 6801
               }
             }
           ]
@@ -34033,8 +34041,8 @@
                 "position": {
                   "column": 19,
                   "file": "src/domain/work/work.mesh.mx",
-                  "line": 120,
-                  "offset": 7490
+                  "line": 122,
+                  "offset": 7527
                 },
                 "roots": [],
                 "why": "service"
@@ -34042,8 +34050,8 @@
               "position": {
                 "column": 19,
                 "file": "src/domain/work/work.mesh.mx",
-                "line": 120,
-                "offset": 7490
+                "line": 122,
+                "offset": 7527
               },
               "source": "() => true"
             }
@@ -34053,8 +34061,8 @@
           "position": {
             "column": 4,
             "file": "src/domain/work/work.mesh.mx",
-            "line": 119,
-            "offset": 7447
+            "line": 121,
+            "offset": 7484
           }
         }
       ],
@@ -34062,7 +34070,7 @@
         "column": 0,
         "file": "src/domain/work/work.mesh.mx",
         "line": 23,
-        "offset": 1499
+        "offset": 1492
       }
     }
   ]

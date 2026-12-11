@@ -546,13 +546,3 @@ export async function taskOfSubmission(submissionId: string): Promise<string> {
   if (submission === undefined) throw new FrameworkError(`submission ${submissionId} not found`);
   return submission.taskId;
 }
-
-/**
- * `row`, or an `Error` with `message` when a read the `Work` service expects a row from found none (an effect the
- * action it called should have recorded). Kept here so the service's bodies read no JavaScript global themselves:
- * generated code reaches globals only through `$globals.ts`, and a body is printed into `work.service.ts` as written.
- */
-export function found<T>(row: T | undefined, message: string): T {
-  if (row === undefined) throw new Error(message);
-  return row;
-}

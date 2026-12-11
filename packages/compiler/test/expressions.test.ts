@@ -720,7 +720,7 @@ describe("emission (acceptance tests 3, 4 and 6)", () => {
     await writeGeneratedFiles(files, config);
     await writeFile(resolve(root, "generated/schema.ts"), "export const tables = { task: {} };\n");
     const printed = files.find((f) => f.path.endsWith("task.expressions.ts"))!.contents;
-    expect(printed).toContain(`const { ${name} } = $s;\n    return (async function () {\n      console.log(${name});\n    })();`);
+    expect(printed).toContain(`const { ${name} } = $s;\n    const console = $console;\n    return (async function () {\n      console.log(${name});\n    })();`);
     expect(printed).not.toContain("$Task$value");
     expect(files.find((f) => f.path.endsWith("task.types.ts"))!.contents).toContain("  parent: Task | null;\n  held: Task | null;\n");
     const paths = files.map((f) => f.path).filter((path) => path.endsWith(".ts") && !path.endsWith("index.ts") && !path.endsWith("binding.ts"));

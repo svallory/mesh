@@ -17,7 +17,7 @@ import { Review } from "./review.mesh.mx"
 import { Submission } from "./submission.mesh.mx"
 import { Task } from "./task.mesh.mx"
 import { Run } from "../execution/run.mesh.mx"
-import { blockReasonsOf, found, staleClaimWithLapsed } from "./work.helpers"
+import { blockReasonsOf, staleClaimWithLapsed } from "./work.helpers"
 import { nested } from "../../context"
 
 service :Work
@@ -47,10 +47,10 @@ service :Work
         const lateResult = await LateResult.record({ task: input.id, fence: stale.fence, summary: input.summary ?? null, evidence: input.evidence ?? [] }, context)
         return { outcome: "late-result-recorded", lateResult } as const
       }
-      const earlier = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })).map((completion) => completion.id)
+      const earlier = new Set((await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })).map((completion) => completion.id))
       const task = await Task.complete(input, context)
-      const recorded = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })).find((row) => !earlier.includes(row.id))
-      const completion = found(recorded, `Task.complete recorded no completion for Task ${task.id}`)
+      const completion = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })).find((row) => !earlier.has(row.id))
+      if (!completion) throw new Error(`Task.complete recorded no completion for Task ${task.id}`)
       const [submission] = completion.submissionId === null ? [] : await Mesh.privileged(Submission).read({ filter: { id: { eq: completion.submissionId } } })
       return { outcome: "completed", task, completion, submission: submission ?? null, warnings: await blockReasonsOf(task.id) } as const
     }
@@ -77,7 +77,8 @@ service :Work
       }
       const submission = await Submission.submit(input, context)
       const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: submission.taskId } } })
-      return { outcome: "submitted", task: found(task, `Task ${submission.taskId} not found`), submission } as const
+      if (!task) throw new Error(`Task ${submission.taskId} not found`)
+      return { outcome: "submitted", task, submission } as const
     }
   // `review.accept`: `Review.accept` settles the submission and completes the Task; the result adds the completion and
   // the `warnings` (PROTOCOL.md:333).
@@ -91,10 +92,11 @@ service :Work
       integer :expectedVersion nullable
     run({ input, context }) {
       const review = await Review.accept(input, context)
-      const [accepted] = await Mesh.privileged(Completion).read({ filter: { submissionId: { eq: review.submissionId } } })
-      const completion = found(accepted, `Review.accept recorded no completion for submission ${review.submissionId}`)
+      const [completion] = await Mesh.privileged(Completion).read({ filter: { submissionId: { eq: review.submissionId } } })
+      if (!completion) throw new Error(`Review.accept recorded no completion for submission ${review.submissionId}`)
       const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: completion.taskId } } })
-      return { task: found(task, `Task ${completion.taskId} not found`), review, completion, warnings: await blockReasonsOf(completion.taskId) }
+      if (!task) throw new Error(`Task ${completion.taskId} not found`)
+      return { task, review, completion, warnings: await blockReasonsOf(completion.taskId) }
     }
   // `task.cancel` (`tasks/task/changes/settle_work.ex:14-33`): `Task.cancel` revokes the claims and withdraws the
   // pending submission inside the Task aggregate; the operation then cancels the Task's running runs, which belong to

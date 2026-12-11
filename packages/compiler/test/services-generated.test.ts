@@ -207,6 +207,93 @@ describe("the generated service type-checks", () => {
     expect(result.output.split("\n").filter(Boolean)).toEqual([expect.stringMatching(/^\.mesh\/domain\/work\/work\.service\.ts\(\d+,\d+\): error TS18048: 'actor' is possibly 'undefined'\.$/)]);
   }, 60_000);
 
+  // Ruling D68: a body is authored code, so it names JavaScript globals as any helper module does. The module also holds
+  // entities named `Set`, `Error` and `Map`; a service that imports none of them reads the globals, bound inside each
+  // function from `$globals.ts`, and one that imports the entity `Set` reads the entity under that name.
+  test("a body that names globals binds each from $globals.ts, and reads the global even beside entities named Set, Error and Map", async () => {
+    const root = await mkdtemp(resolve(import.meta.dir, "../.scratch-mesh-services-globals-"));
+    disposers.push(() => rm(root, { recursive: true, force: true }));
+    const named = (name: string) => `entity :${name}\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n${OPEN}`;
+    const sources: Files = {
+      "src/domain/shapes/task.mesh.mx": TASK,
+      "src/domain/shapes/set.mesh.mx": named("Set"),
+      "src/domain/shapes/error.mesh.mx": named("Error"),
+      "src/domain/shapes/map.mesh.mx": named("Map"),
+      "src/domain/shapes/tally.mesh.mx": [
+        'import { Task } from "./task.mesh.mx"',
+        "",
+        "service :Tally",
+        "  operation :collect",
+        "    uses entity=Task actions=[:read]",
+        "    input",
+        "      string :words",
+        "    run({ input }) {",
+        '      const seen: Set<string> = new Set(input.words.split(" "))',
+        "      const counts = new Map<string, number>()",
+        '      for (const word of input.words.split(" ")) counts.set(word, (counts.get(word) ?? 0) + 1)',
+        '      if (seen.size === 0) throw new Error("no words")',
+        "      const error: Error = new Error(`${seen.size} distinct`)",
+        "      const [first] = await Promise.all([Promise.resolve(Math.max(...counts.values()))])",
+        "      const picked: Pick<{ max: number; min: number }, \"max\"> = { max: first }",
+        "      return { distinct: [...seen].sort(), counts: Object.fromEntries(counts), max: picked.max, message: error.message, json: JSON.stringify(Array.from(seen).sort()) }",
+        "    }",
+        OPEN,
+      ].join("\n"),
+      "src/domain/shapes/bags.mesh.mx": [
+        'import { Set } from "./set.mesh.mx"',
+        "",
+        "service :Bags",
+        "  operation :count",
+        "    uses entity=Set actions=[:read]",
+        "    run({ context }) {",
+        "      const bags: Set[] = await Set.read({}, context)",
+        '      if (bags.length > 10) throw new Error("too many bags")',
+        "      return bags.length",
+        "    }",
+        OPEN,
+      ].join("\n"),
+    };
+    for (const [file, source] of Object.entries(sources)) await Bun.write(join(root, file), source);
+    const config = configOf(root, ".mesh");
+    const files = await generateFiles({ document: documentOf(root, sources), config });
+    await writeGeneratedFiles(files, config);
+    await writeFile(join(root, ".mesh/schema.ts"), "export const tables: any = {};\n");
+    await writeFile(join(root, "mesh.config.ts"), "export default { data: { kind: \"data-adapter\", name: \"memory\", build: \"./none\", options: {} } };\n");
+
+    const tally = files.find((file) => file.path === ".mesh/domain/shapes/tally.service.ts")!.contents;
+    // Each global the body reads is bound inside its function, the values and the types it names; `Promise` is read as a
+    // value here, so it is imported as one.
+    const globalsImport = tally.match(/import \{([^}]*)\} from "\.\.\/\.\.\/\$globals";/)?.[1]?.split(",").map((name) => name.trim()).filter(Boolean);
+    expect(globalsImport).toEqual(["$Array", "$Error", "$JSON", "$Map", "$Math", "$Object", "type $Pick", "$Promise", "$Set"]);
+    for (const binding of ["const Array = $Array;", "const Error = $Error;", "const JSON = $JSON;", "const Map = $Map;", "const Math = $Math;", "const Object = $Object;", "const Promise = $Promise;", "const Set = $Set;", "type Error = $Error;", "type Set<T> = $Set<T>;", "type Pick<T, K extends keyof T> = $Pick<T, K>;"])
+      expect(tally).toContain(binding);
+    // No entity of the module is imported: the names are the globals'.
+    expect(tally).not.toMatch(/\$shapes\$(Set|Error|Map)\$/);
+    const bags = files.find((file) => file.path === ".mesh/domain/shapes/bags.service.ts")!.contents;
+    // Here `Set` is the imported entity, bound to its value and record type; `Error` is still the global.
+    expect(bags).toContain("const Set: typeof $shapes$Set$value = $shapes$Set$value;");
+    expect(bags).toContain("type Set = $shapes$Set$Record;");
+    expect(bags).toContain("const Error = $Error;");
+    expect(bags).not.toMatch(/(?<![\w$])\$Set(?![\w$])/);
+
+    await writeFile(join(root, "use.ts"), [
+      'import { Bags, Tally } from "./.mesh/domain/shapes/index";',
+      "export async function use() {",
+      '  const { distinct, counts, max, message, json } = await Tally.collect({ words: "a b a" });',
+      "  const names: string[] = distinct;",
+      "  const n: number = max;",
+      "  const tally: { [word: string]: number } = counts;",
+      "  const bags: number = await Bags.count({});",
+      "  return [names, n, tally, message.length, json.length, bags];",
+      "}",
+      "",
+    ].join("\n"));
+    const generated = files.filter((file) => file.path.endsWith(".ts")).map((file) => join(root, file.path));
+    expect(await checkTypes(root, [...generated, join(root, "mesh.config.ts"), join(root, "use.ts")])).toEqual({ code: 0, output: "" });
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { noEmit: true, strict: true, module: "esnext", moduleResolution: "bundler", target: "es2022", skipLibCheck: true, allowImportingTsExtensions: true, types: [] }, include: [".mesh/**/*.ts"] }));
+    expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
+  }, 60_000);
+
   // Design section 8's edge cases: a service in the domain root module, and operations named like a reserved word or an
   // `Object.prototype` member. Such a key once took its contextual type from Object, so the policy kinds widened to string.
   test("a service in the domain root module with operations `toString`, `constructor` and `delete`: the root barrel exports it, and each method has its body's result", async () => {

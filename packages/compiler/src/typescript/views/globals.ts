@@ -7,22 +7,76 @@ import { dirname, relative } from "node:path";
  * `Promise`, `Date`, `Pick` or `Set`, or an alias or helper so named, hides nothing the generated code reads:
  * Mesh imposes no rule on a name because of the code it generates. `Record` is not among them: generated code writes
  * an index signature instead, since the actions file already imports its entity's record type as `$Record`.
+ *
+ * The list also holds every global an authored plain function may read (a service operation's `run` body, an entity's
+ * plain step): the printed function binds each one it reads to its alias (`const Set = $Set;`, `type Set<T> = $Set<T>;`,
+ * `bindingsOf`), so the authored text keeps the global's own name and the file still reads no global by it (ruling D68).
+ * `value` says `$globals.ts` exports the value, `type` the type (over `params`), or null when it exports none.
  */
 export const GLOBAL_ALIASES = Object.freeze([
+  { global: "Array", value: true, type: "Array<T>", params: "<T>" },
+  { global: "Boolean", value: true, type: "Boolean", params: "" },
   { global: "Date", value: true, type: "Date", params: "" },
-  { global: "Object", value: true, type: null, params: "" },
+  { global: "Error", value: true, type: "Error", params: "" },
+  { global: "Infinity", value: true, type: null, params: "" },
+  { global: "JSON", value: true, type: "JSON", params: "" },
+  { global: "Map", value: true, type: "Map<K, V>", params: "<K, V>" },
+  { global: "Math", value: true, type: "Math", params: "" },
+  { global: "NaN", value: true, type: null, params: "" },
+  { global: "Number", value: true, type: "Number", params: "" },
+  { global: "Object", value: true, type: "Object", params: "" },
   { global: "Omit", value: false, type: "Omit<T, K>", params: "<T, K extends keyof any>" },
   { global: "Partial", value: false, type: "Partial<T>", params: "<T>" },
   { global: "Pick", value: false, type: "Pick<T, K>", params: "<T, K extends keyof T>" },
-  { global: "Promise", value: false, type: "Promise<T>", params: "<T>" },
-  { global: "RegExp", value: true, type: null, params: "" },
-  { global: "Set", value: true, type: null, params: "" },
+  { global: "Promise", value: true, type: "Promise<T>", params: "<T>" },
+  { global: "RegExp", value: true, type: "RegExp", params: "" },
+  { global: "Set", value: true, type: "Set<T>", params: "<T>" },
+  { global: "String", value: true, type: "String", params: "" },
+  { global: "Symbol", value: true, type: "Symbol", params: "" },
+  { global: "console", value: true, type: null, params: "" },
+  { global: "isFinite", value: true, type: null, params: "" },
+  { global: "isNaN", value: true, type: null, params: "" },
+  { global: "parseFloat", value: true, type: null, params: "" },
+  { global: "parseInt", value: true, type: null, params: "" },
 ] as const);
 
 export type GlobalName = (typeof GLOBAL_ALIASES)[number]["global"];
 
 /** How generated code names a global: `$Date`, `$Promise`. */
 export const globalAlias = (name: GlobalName): string => `$${name}`;
+
+/**
+ * The globals Mesh's own code names only as types although `$globals.ts` exports their value too: a file imports
+ * one of them as a value only when a printed function binds its value (`values` of `globalsImport`).
+ */
+const READ_AS_TYPES: ReadonlySet<string> = new Set(["Promise"]);
+
+const ALIAS_OF: ReadonlyMap<string, (typeof GLOBAL_ALIASES)[number]> = new Map(GLOBAL_ALIASES.map((entry) => [entry.global, entry]));
+/** Whether a name is one of `GLOBAL_ALIASES`. */
+export const isGlobalName = (name: string): name is GlobalName => ALIAS_OF.has(name);
+/** The globals whose type `$globals.ts` exports, which a printed function binds when it names one in a type. */
+export const TYPED_GLOBALS: readonly GlobalName[] = GLOBAL_ALIASES.filter((entry) => entry.type !== null).map((entry) => entry.global);
+
+/**
+ * The statements that bind, inside a printed function, the globals its authored text reads: `const Set = $Set;` for a
+ * value (`values`, `PlainReason.globals`) and `type Set<T> = $Set<T>;` for a type (`types`, which `typeNames` finds).
+ */
+export function bindingsOf(values: readonly string[], types: readonly string[]): string {
+  const valueLines = values.filter(isGlobalName).map((name) => `const ${name} = ${globalAlias(name)}; `);
+  const typeLines = types.filter(isGlobalName).flatMap((name) => {
+    const entry = ALIAS_OF.get(name)!;
+    if (entry.type === null) return [];
+    return [`type ${name}${entry.params} = ${globalAlias(name)}${entry.type.slice(name.length)}; `];
+  });
+  return valueLines.join("") + typeLines.join("");
+}
+
+/** The globals a file's printed functions bind (`bindingsOf`): `fixed` for `globalsImport`, and those read as values. */
+export function boundGlobals(functions: readonly { readonly values: readonly string[]; readonly types: readonly string[] }[]): { fixed: GlobalName[]; values: Set<string> } {
+  const values = new Set(functions.flatMap((f) => f.values).filter(isGlobalName));
+  const types = functions.flatMap((f) => f.types).filter((name) => isGlobalName(name) && ALIAS_OF.get(name)!.type !== null);
+  return { fixed: [...new Set([...values, ...types])] as GlobalName[], values };
+}
 
 /**
  * What `globals.ts.jig` renders: `<output>/$globals.ts`, one alias per global (`export const $Date = Date;` and
@@ -96,18 +150,19 @@ function stringsOf(value: unknown, into: string[]): string[] {
  * extension (`domain/work/task.actions`). `types` says the file names them only as types (a types file), so even `$Date`
  * is imported with `import type`. Null when it uses none.
  */
-export function globalsImport(file: string, view: unknown, fixed: readonly GlobalName[] = [], types = false): GlobalsImport | null {
+export function globalsImport(file: string, view: unknown, fixed: readonly GlobalName[] = [], types = false, values: ReadonlySet<string> = new Set()): GlobalsImport | null {
   const used = new Set<string>(fixed);
   for (const text of stringsOf(view, [])) for (const match of withoutStrings(text).matchAll(ALIAS)) used.add(match[1]!);
   const entries = GLOBAL_ALIASES.filter((entry) => used.has(entry.global));
   if (entries.length === 0) return null;
-  const typeOnly = types || entries.every((entry) => !entry.value);
+  const asValue = (entry: (typeof GLOBAL_ALIASES)[number]) => entry.value && (!READ_AS_TYPES.has(entry.global) || values.has(entry.global));
+  const typeOnly = types || entries.every((entry) => !asValue(entry));
   let path = relative(dirname(file), "$globals").replace(/\\/g, "/");
   if (!path.startsWith(".")) path = `./${path}`;
   return {
     typeOnly,
     keyword: typeOnly ? "import type" : "import",
-    names: entries.map((entry) => `${typeOnly || entry.value ? "" : "type "}${globalAlias(entry.global)}`).join(", "),
+    names: entries.map((entry) => `${typeOnly || asValue(entry) ? "" : "type "}${globalAlias(entry.global)}`).join(", "),
     fromLiteral: JSON.stringify(path),
   };
 }
