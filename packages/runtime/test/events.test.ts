@@ -828,9 +828,12 @@ describe("subscribe's arguments", () => {
     ["a blank name", () => subscribe(binding, { name: "  " }, () => {}), "subscribe needs a name: the subscription's identity and the key of its row, so a client that comes back resumes from what it acknowledged"],
     ["a callback that is no function", () => subscribe(binding, { name: "s" }, 1 as never), "subscribe takes a callback, (event) => ..., and was given a number"],
     ["an after that is no number", () => subscribe(binding, { name: "s", after: "0" as never }, () => {}), "subscribe: after must be a position, a whole number, and is a string"],
-    // `describe` names a number's type, not its value (bead mesh-f8q1).
-    ["a negative after", () => subscribe(binding, { name: "s", after: -1 }, () => {}), "subscribe: after must be a position, a whole number, and is a number"],
-    ["a fractional after", () => subscribe(binding, { name: "s", after: 1.5 }, () => {}), "subscribe: after must be a position, a whole number, and is a number"],
+    // A bad number is named by its value, not its type (bead mesh-f8q1).
+    ["a negative after", () => subscribe(binding, { name: "s", after: -1 }, () => {}), "subscribe: after must be a position, a whole number, and is -1"],
+    ["a fractional after", () => subscribe(binding, { name: "s", after: 1.5 }, () => {}), "subscribe: after must be a position, a whole number, and is 1.5"],
+    ["a NaN after", () => subscribe(binding, { name: "s", after: Number.NaN }, () => {}), "subscribe: after must be a position, a whole number, and is NaN"],
+    ["an infinite after", () => subscribe(binding, { name: "s", after: Number.POSITIVE_INFINITY }, () => {}), "subscribe: after must be a position, a whole number, and is Infinity"],
+    ["an after past the safe integers", () => subscribe(binding, { name: "s", after: 2 ** 53 }, () => {}), "subscribe: after must be a position, a whole number, and is 9007199254740992"],
   ] as const)("%s is refused with its message", async (_, run, message) => {
     const error = await rejection(run);
     expect(error).toBeInstanceOf(FrameworkError);

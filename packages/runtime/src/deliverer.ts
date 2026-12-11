@@ -1527,7 +1527,9 @@ export async function subscribe(binding: Binding, query: SubscribeQuery, callbac
   if (typeof name !== "string" || name.trim() === "")
     throw new FrameworkError("subscribe needs a name: the subscription's identity and the key of its row, so a client that comes back resumes from what it acknowledged");
   if (typeof callback !== "function") throw new FrameworkError(`subscribe takes a callback, (event) => ..., and was given ${describe(callback)}`);
-  if (after !== undefined && (!Number.isSafeInteger(after) || after < 0)) throw new FrameworkError(`subscribe: after must be a position, a whole number, and is ${describe(after)}`);
+  if (after !== undefined && (!Number.isSafeInteger(after) || after < 0))
+    // A number is named by its value (-1, 1.5, NaN), since its type says nothing the caller does not know.
+    throw new FrameworkError(`subscribe: after must be a position, a whole number, and is ${typeof after === "number" ? String(after) : describe(after)}`);
   if (insideTransaction(binding)) throw new FrameworkError("subscribe was called inside a transaction: a subscription never runs inside one");
   requireDatabase(layer, "subscribe");
   const filter = filterOf(query, events, renamed);
