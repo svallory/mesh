@@ -113,7 +113,7 @@ describe("MESH_ATTRIBUTE_RULE: message= or code= on a line with no rule, at the 
 
   test("the fix names the option", () => {
     const found = build({ "todo/todo.mesh.mx": entity('string :title code="x"') }).diagnostics.find((d) => d.code === "MESH_ATTRIBUTE_RULE");
-    expect(found?.fix).toBe("add the rule, or remove code");
+    expect(found?.hint).toBe("add the rule, or remove code");
   });
 
   test("on an argument line, an event field and a command field: one diagnostic each", () => {

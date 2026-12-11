@@ -86,13 +86,13 @@ describe("`for` and `if` in an entity file say what to write (mesh-for-pipe-mess
     ["in a validate", "  actions\n    create :c\n      validate\n        for|x| of=[1]\n          check :a that=() => true code=\"a\" message=\"m\"\n", 7, 8],
   ])("for|x| %s keeps its code and position and tells the author what to write", (_, body, line, column) => {
     const d = diagnostic(body);
-    expect(d).toMatchObject({ code: "MESH_STRUCTURAL_CONSTRUCT", message: "Mesh files are static, so they do not evaluate `for`", fix: FOR });
+    expect(d).toMatchObject({ code: "MESH_STRUCTURAL_CONSTRUCT", message: "Mesh files are static, so they do not evaluate `for`", hint: FOR });
     expect([d.position.line, d.position.column]).toEqual([line, column]);
   });
 
   test("an if says to move the condition to the line", () => {
     const d = diagnostic("  actions\n    if=true\n      create :c\n");
-    expect(d).toMatchObject({ code: "MESH_STRUCTURAL_CONSTRUCT", message: "Mesh files are static, so they do not evaluate `if`", fix: IF });
+    expect(d).toMatchObject({ code: "MESH_STRUCTURAL_CONSTRUCT", message: "Mesh files are static, so they do not evaluate `if`", hint: IF });
   });
 
   // MX alpha.31 (mesh-for-if-under-entity): under `structural: "reject"` a `for` or `if` under a closed parent is the one error,
@@ -114,7 +114,7 @@ describe("`for` and `if` in an entity file say what to write (mesh-for-pipe-mess
       severity: "error",
       code: "MESH_STRUCTURAL_CONSTRUCT",
       message: `Mesh files are static, so they do not evaluate \`${construct}\``,
-      fix: construct === "for" ? FOR : IF,
+      hint: construct === "for" ? FOR : IF,
     });
     expect([d.position.line, d.position.column]).toEqual([line, column]);
   });
@@ -140,7 +140,7 @@ describe("`for` and `if` in an entity file say what to write (mesh-for-pipe-mess
       severity: "error",
       code: "MESH_STRUCTURAL_CONSTRUCT",
       message: `Mesh files are static, so they do not evaluate \`${construct}\``,
-      fix: construct === "for" ? FOR : IF,
+      hint: construct === "for" ? FOR : IF,
     });
     expect([d.position.line, d.position.column]).toEqual([line, column]);
   });
@@ -162,7 +162,7 @@ describe("`for` and `if` in an entity file say what to write (mesh-for-pipe-mess
       severity: "error",
       code: "MESH_STRUCTURAL_CONSTRUCT",
       message: `Mesh files are static, so they do not evaluate \`${construct}\``,
-      fix: construct === "for" ? FOR : IF,
+      hint: construct === "for" ? FOR : IF,
     });
     expect([d.position.line, d.position.column]).toEqual([line, column]);
   });
@@ -207,7 +207,7 @@ describe("`for` and `if` in an entity file say what to write (mesh-for-pipe-mess
 
   test("another structural construct gets no hint that does not fit it", () => {
     const result = buildModel({ root: "/p", files: [{ file: "a.mesh.mx", source: "export const x = 1\nentity :T\n" }] });
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_STRUCTURAL_CONSTRUCT", fix: null });
+    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_STRUCTURAL_CONSTRUCT", hint: null });
   });
 
   test("the hint is for MESH_STRUCTURAL_CONSTRUCT only", () => {
@@ -246,12 +246,12 @@ describe("MESH_PROJECT_PATH (mesh-untested-error-codes)", () => {
   test.each(["C:\\project", "c:/project", "//server/share/project"])("the project root %s is not a host path", (root) => {
     const result = buildModel({ root, files });
     expect(result.document).toBeNull();
-    expect(result.diagnostics).toEqual([{ severity: "error", code: "MESH_PROJECT_PATH", message: "Project root must be a host-compatible path", position: at, fix: null }]);
+    expect(result.diagnostics).toEqual([{ severity: "error", code: "MESH_PROJECT_PATH", message: "Project root must be a host-compatible path", position: at, hint: null }]);
   });
   test.each(["..", "../other", "/etc", "C:\\elsewhere"])("the domain root %s is outside the project", (domainRoot) => {
     const result = buildModel({ root: "/project", domainRoot, files });
     expect(result.document).toBeNull();
-    expect(result.diagnostics).toEqual([{ severity: "error", code: "MESH_PROJECT_PATH", message: "Domain root must stay inside the project", position: at, fix: null }]);
+    expect(result.diagnostics).toEqual([{ severity: "error", code: "MESH_PROJECT_PATH", message: "Domain root must stay inside the project", position: at, hint: null }]);
   });
   test("a domain root inside the project is fine", () => {
     expect(buildModel({ root: "/project", domainRoot: "src/domain", files: [{ file: "src/domain/todo.mesh.mx", source: keyed }] }).diagnostics).toEqual([]);
@@ -271,7 +271,7 @@ describe("MESH_NON_JSON (mesh-untested-error-codes)", () => {
   ])("`%s` is not JSON", (line, path) => {
     const result = build(keyed + `    ${line}\n`);
     expect(result.document).toBeNull();
-    expect(result.diagnostics).toEqual([{ severity: "error", code: "MESH_NON_JSON", message: `Model is not JSON-compatible: ${path}`, position: entityPosition, fix: null }]);
+    expect(result.diagnostics).toEqual([{ severity: "error", code: "MESH_NON_JSON", message: `Model is not JSON-compatible: ${path}`, position: entityPosition, hint: null }]);
   });
   test("MESH_DEFAULT does not come first for a default that overflows", () => {
     const codes = build(keyed + "    float :x default=1e999\n").diagnostics.map((d) => d.code);
@@ -311,7 +311,7 @@ describe("MESH_EMIT_KEY (mesh-untested-error-codes)", () => {
 
   test("generateFiles refuses an entity without a key, at the entity", async () => {
     const { document, entity } = documentWithoutKey("Todo");
-    expect(await refusal(document)).toEqual({ severity: "error", code: "MESH_EMIT_KEY", message: `Entity ${entity.fqn} has no primary key`, position: entity.position, fix: null });
+    expect(await refusal(document)).toEqual({ severity: "error", code: "MESH_EMIT_KEY", message: `Entity ${entity.fqn} has no primary key`, position: entity.position, hint: null });
   });
   test("generateFiles refuses the key a relationship points at, when the target has none", async () => {
     const { document, entity } = documentWithoutKey("List");

@@ -11,7 +11,7 @@ import type {
 import type { PublishTarget } from "../model/publish-steps.ts";
 import type { EntityCall } from "../model/architecture-rules.ts";
 import type { At, AtomForwards, MemberForwards, SyntaxNode } from "./tree.ts";
-import { writtenReference, type Resolution, type WrittenReference } from "./references.ts";
+import { resolutionFixes, writtenReference, type Resolution, type WrittenReference } from "./references.ts";
 
 /**
  * Babel node to Mesh's expression tree (M4, ADR-0056). The only code that reads the Babel
@@ -132,7 +132,7 @@ function handlerScope(ctx: ConvertContext, what: string, offset: number): void {
       : what.startsWith("%.")
         ? [`${HANDLER_SCOPE}: \`${what}\` is not in its scope; it reads \`event\` and \`context\``, "read when the event happened as `event.occurredAt`"]
         : [`${HANDLER_SCOPE}: \`${what}\` is not in its scope; it reads \`event\` and \`context\``, "read the event's payload (`event.payload`), or call an action of the entity"];
-  ctx.report({ severity: "error", code: "MESH_HANDLER_SCOPE", message, position: ctx.at(offset), fix });
+  ctx.report({ severity: "error", code: "MESH_HANDLER_SCOPE", message, position: ctx.at(offset), hint: fix });
 }
 /** The globals a function may use. `structuredClone` is one: the expressions file binds it to `cloneValue`, which copies a read-only record. */
 const GLOBALS = new Set([
@@ -509,7 +509,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
           code: "MESH_UNKNOWN_TRANSACTION_MEMBER",
           message: `\`%.${mark.name}\` is not a member of the transaction: \`%\` is the current transaction, and holds ${TRANSACTION_LIST}`,
           position: ctx.at(mark.span.sourceStart),
-          fix: `write \`%.now\` for ${TRANSACTION_MEMBERS.get("now")!.what}, or \`%.today\` for ${TRANSACTION_MEMBERS.get("today")!.what}`,
+          hint: `write \`%.now\` for ${TRANSACTION_MEMBERS.get("now")!.what}, or \`%.today\` for ${TRANSACTION_MEMBERS.get("today")!.what}`,
         });
       else if (ctx.handlerBody) handlerScope(ctx, `%.${mark.name}`, mark.span.sourceStart);
       else called.add(member.fn);
@@ -535,7 +535,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
           code: "MESH_TRANSACTION_CALL",
           message: `\`%.${mark.name}\` is a value, not a function: it is ${member.what}`,
           position: ctx.at(mark.span.sourceStart),
-          fix: `write \`%.${mark.name}\`, without ${n.type === "TaggedTemplateExpression" ? "the template after it" : n.type === "NewExpression" ? "\`new\`" : "\`()\`"}`,
+          hint: `write \`%.${mark.name}\`, without ${n.type === "TaggedTemplateExpression" ? "the template after it" : n.type === "NewExpression" ? "\`new\`" : "\`()\`"}`,
         });
     }
     // `&name`: the record's member, whatever the function names a local (`self`): its stand-in `self` is no variable.
@@ -560,7 +560,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         code: "MESH_TRANSACTION_ASSIGN",
         message: `\`%.${name}\` cannot be written: \`%\` is the current transaction, and ${TRANSACTION_MEMBERS.get(name)?.what ?? `\`%.${name}\``} is read only`,
         position: ctx.at(start(n)),
-        fix: `read it into a local of the function and change that: \`let at = %.${TRANSACTION_MEMBERS.has(name) ? name : "now"}\``,
+        hint: `read it into a local of the function and change that: \`let at = %.${TRANSACTION_MEMBERS.has(name) ? name : "now"}\``,
       });
     }
     if (n.type === "Identifier") {
@@ -595,7 +595,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
               code: "MESH_UNKNOWN_MESH_FUNCTION",
               message: `\`${member.local}.${member.name}\` is not one of Mesh's functions: ${instant.what} is \`%.${member.name}\`, a property of \`%\`, the current transaction`,
               position: ctx.at(start(at)),
-              fix: `write \`%.${member.name}\`, with no \`()\``,
+              hint: `write \`%.${member.name}\`, with no \`()\``,
             });
             continue;
           }
@@ -604,7 +604,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
             code: "MESH_UNKNOWN_MESH_FUNCTION",
             message: `\`${member.local}.${member.name}\` is not one of Mesh's functions: \`${member.local}\` holds ${listed([...MESH_FUNCTIONS.keys()].map((name) => `\`${meshCall(member.local, name)}\``))}`,
             position: ctx.at(start(at)),
-            fix: `call one of them, or import a function of your own from a helper module`,
+            hint: `call one of them, or import a function of your own from a helper module`,
           });
         }
       }
@@ -645,7 +645,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
           // An alias whose file also declares events or commands: `billing.InvoiceVoided` is a member as `billing.Invoice` is.
           const resolved = lookup({ qualifier: { name: n.name!, offset: start(n) }, name: memberName, offset: start(member!) });
           if (!resolved.ok && "code" in resolved)
-            ctx.report({ severity: "error", code: resolved.code, message: resolved.message, position: ctx.at(resolved.offset), fix: resolved.fix ?? null });
+            ctx.report({ severity: "error", code: resolved.code, message: resolved.message, position: ctx.at(resolved.offset), hint: resolved.fix ?? null, ...resolutionFixes(resolved, ctx.at) });
         }
         // The global `structuredClone`, unless the file imports something under its name.
         if (n.name === "structuredClone" && !ctx.imported.has(n.name) && !entities.has(n.name)) names.structuredClone = true;
@@ -659,7 +659,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
           code: "MESH_EXPR_FREE_VARIABLE",
           message: FREE_VARIABLE(n.name!, ctx),
           position: ctx.at(start(n)),
-          fix: freeVariableFix(n.name!, ctx, (name) => scope.has(name), ownArguments(n.name!, parent, key, ctx)),
+          hint: freeVariableFix(n.name!, ctx, (name) => scope.has(name), ownArguments(n.name!, parent, key, ctx)),
         });
       }
       return;
@@ -674,7 +674,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
           code: "MESH_EVENT_NOT_PUBLISHED",
           message: `\`new ${referenceTextOf(written)}(...)\` constructs an event here, and constructing one raises nothing: only a \`publish\` step raises an event`,
           position: ctx.at(start(n)),
-          fix: `raise it with a \`publish\` step in the action's \`do\`: \`publish=() => new ${referenceTextOf(written)}({ ... })\``,
+          hint: `raise it with a \`publish\` step in the action's \`do\`: \`publish=() => new ${referenceTextOf(written)}({ ... })\``,
         });
     }
     // One of Mesh's functions called with the wrong number of arguments is an error, translated or plain (N3 of the M8a review).
@@ -688,7 +688,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         code: "MESH_EXPR_ARITY",
         message: `\`${member.local}.${member.name}()\` takes ${spec.arity === 0 ? "no arguments" : `${spec.arity} argument${spec.arity === 1 ? "" : "s"}`}, and this call passes ${args.length}`,
         position: ctx.at(start(n)),
-        fix: `write \`${meshCall(member.local, member.name)}\``,
+        hint: `write \`${meshCall(member.local, member.name)}\``,
       });
     // `Mesh.privileged(X)` takes an entity the file names: its own or an imported one, never a variable that holds one.
     const argument = args[0];
@@ -700,7 +700,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         code: "MESH_PRIVILEGED_ENTITY",
         message: `\`${member.local}.privileged()\` takes an entity this file names, its own or an imported one${argument.type === "Identifier" ? `, and \`${argument.name}\` is not one${ctx.namespaces?.has(argument.name!) ? `: it is a namespace import, and \`${argument.name}.Name\` names the entity it holds` : ""}` : ""}`,
         position: ctx.at(start(argument)),
-        fix: `write \`${member.local}.privileged(Task)\`, naming the entity, and import it when it is another file's`,
+        hint: `write \`${member.local}.privileged(Task)\`, naming the entity, and import it when it is another file's`,
       });
     // `Task.touch(...)`: a call to an entity's action, through a namespace import too (`billing.Invoice.open(...)`).
     // Any call on a member chain that starts at an entity the file names acts, whatever the member syntax
@@ -733,7 +733,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         code: "MESH_HANDLER_SCOPE",
         message: "a handler takes one parameter, an object it destructures: `({ event, context })`",
         position: ctx.at(start(wrong)),
-        fix: "destructure `{ event, context }` from the one parameter",
+        hint: "destructure `{ event, context }` from the one parameter",
       });
   }
   if (ctx.handlerBody && param?.type === "ObjectPattern")
@@ -893,7 +893,7 @@ function convert(n: N, env: Env, ctx: ConvertContext, inArgs = false): ExprNode 
           code: "MESH_EXPR_FREE_VARIABLE",
           message: FREE_VARIABLE(name, ctx),
           position: ctx.at(start(n)),
-          fix: freeVariableFix(name, ctx, (local) => env.roots.has(local) || env.locals.has(local)),
+          hint: freeVariableFix(name, ctx, (local) => env.roots.has(local) || env.locals.has(local)),
         });
         throw new Plain("unsupported-construct", `the name \`${name}\``, n);
       }
@@ -1077,7 +1077,7 @@ function removedScopeNames(fn: N, ctx: ConvertContext): void {
     const key = property.type === "ObjectProperty" && !property.computed ? property.key as N | undefined : undefined;
     const name = key?.type === "Identifier" ? key.name : key?.type === "StringLiteral" ? String(key.value) : undefined;
     const removed = name !== undefined && Object.hasOwn(REMOVED_SCOPE_NAMES, name) ? REMOVED_SCOPE_NAMES[name]! : undefined;
-    if (removed) ctx.report({ severity: "error", code: "MESH_REMOVED_SCOPE_NAME", message: removed.message, position: ctx.at(start(key!)), fix: removed.fix });
+    if (removed) ctx.report({ severity: "error", code: "MESH_REMOVED_SCOPE_NAME", message: removed.message, position: ctx.at(start(key!)), hint: removed.fix });
   }
 }
 
@@ -1260,7 +1260,7 @@ function checkPublished(fn: N, ctx: ConvertContext): PublishTarget[] {
         code: "MESH_PUBLISH",
         message: "a `publish` function returns `new` of an event the file imports, as in `new InvoicePaid({ ... })`: this `new` names no event",
         position: ctx.at(start((callee ?? made) as N)),
-        fix: "write `new` followed by the imported event's name",
+        hint: "write `new` followed by the imported event's name",
       });
       continue;
     }
@@ -1272,7 +1272,7 @@ function checkPublished(fn: N, ctx: ConvertContext): PublishTarget[] {
         code: "MESH_PUBLISH",
         message: `\`${referenceTextOf(written)}\` is a variable of this function, not an imported event: a \`publish\` function returns \`new\` of an event the file imports`,
         position: ctx.at(start(callee as N)),
-        fix: "name the imported event",
+        hint: "name the imported event",
       });
       continue;
     }
@@ -1284,12 +1284,12 @@ function checkPublished(fn: N, ctx: ConvertContext): PublishTarget[] {
         code: "MESH_PUBLISH",
         message: `\`${referenceTextOf(written)}\` is a command, not an event: a \`publish\` function returns \`new\` of an event the file imports, and a command asks for a write instead of recording a fact`,
         position: ctx.at(start(callee as N)),
-        fix: "publish an event that records what the action did",
+        hint: "publish an event that records what the action did",
       });
       continue;
     }
     if (resolved && !resolved.ok && "code" in resolved)
-      ctx.report({ severity: "error", code: resolved.code, message: resolved.message, position: ctx.at(resolved.offset), fix: resolved.fix ?? null });
+      ctx.report({ severity: "error", code: resolved.code, message: resolved.message, position: ctx.at(resolved.offset), hint: resolved.fix ?? null, ...resolutionFixes(resolved, ctx.at) });
     if (resolved?.ok)
       targets.push({ from: resolved.from, declared: resolved.declared, identifier: referenceTextOf(written), position: ctx.at(start(callee as N)) });
   }
@@ -1378,7 +1378,7 @@ export function translate(fn: SyntaxNode, span: { sourceStart: number; sourceEnd
         code: "MESH_EXPR_CAPTURED_VALUE",
         message: `\`${value.name}\` is read as a value, and an expression only calls what it imports from a helper module: a helper module hands values out through functions`,
         position: value.position,
-        fix: `export a function from the helper module and call it: \`limit()\`${value.handed ? `; if \`${value.name}\` is a function, pass an arrow that calls it: \`(x) => ${value.name}(x)\`` : ""}`,
+        hint: `export a function from the helper module and call it: \`limit()\`${value.handed ? `; if \`${value.name}\` is a function, pass an arrow that calls it: \`(x) => ${value.name}(x)\`` : ""}`,
       });
   try {
     if (ctx.runStep) throw new Plain("run-step", "a run step is plain code", f);

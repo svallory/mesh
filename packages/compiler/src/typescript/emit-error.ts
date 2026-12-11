@@ -20,5 +20,5 @@ export function emitError(
   position: Diagnostic["position"],
   fix: string | null = null,
 ): EmitError {
-  return new EmitError({ severity: "error", code, message, position, fix });
+  return new EmitError({ severity: "error", code, message, position, hint: fix });
 }

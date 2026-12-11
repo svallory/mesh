@@ -227,7 +227,7 @@ describe("a mixin's actions, policies and computed fields cover the includer (R1
 
 describe("a name the mixin shares (R14, R15, R25, R26; ruling D37 OD6: at the `use` line)", () => {
   const OWNED = "mixin :Owned\n  attributes\n    uuid :createdBy\n";
-  const report = (result: BuildResult) => result.diagnostics.map((d) => [d.code, `${d.position.file}:${d.position.line}:${d.position.column}`, d.message, d.fix]);
+  const report = (result: BuildResult) => result.diagnostics.map((d) => [d.code, `${d.position.file}:${d.position.line}:${d.position.column}`, d.message, d.hint]);
   test("with the entity's own member, a check on either side included", () => {
     const own = build({ ...AUDITED_PROJECT, "billing/invoice.mesh.mx": invoice().replace("    decimal :amount min=0\n", "    decimal :amount min=0\n    uuid :createdBy\n") });
     expect(report(own)).toEqual([["MESH_DUPLICATE_MEMBER", "billing/invoice.mesh.mx:3:2", "Duplicate member :createdBy: the mixin Audited declares it, and so does Invoice", "remove or rename the entity's own :createdBy, or stop using Audited"]]);
@@ -288,7 +288,7 @@ describe("imports of a mixin (R9, R11, R12, R21, R22)", () => {
   });
   test("a namespace alias alone names the file, not its mixin", () => {
     const result = build({ ...AUDITED_PROJECT, "billing/invoice.mesh.mx": invoice("", "  use mixin=shared\n", 'import * as shared from "../shared/audited.mesh.mx"\n') });
-    expect(result.diagnostics.map((d) => [d.code, d.message, d.fix])).toEqual([["MESH_UNKNOWN_IMPORT", "shared is a namespace import of ../shared/audited.mesh.mx, not a mixin: name the mixin it declares, `shared.Audited`", "write `shared.Audited`"]]);
+    expect(result.diagnostics.map((d) => [d.code, d.message, d.hint])).toEqual([["MESH_UNKNOWN_IMPORT", "shared is a namespace import of ../shared/audited.mesh.mx, not a mixin: name the mixin it declares, `shared.Audited`", "write `shared.Audited`"]]);
   });
   test("a named import must bind the name the mixin file declares (R11)", () => {
     const result = build({ ...AUDITED_PROJECT, "billing/invoice.mesh.mx": invoice("", "  use mixin=Audit\n", 'import { Audit } from "../shared/audited.mesh.mx"\n') });
@@ -318,12 +318,12 @@ describe("imports of a mixin (R9, R11, R12, R21, R22)", () => {
     // Two includers have the same mistake: one report, naming neither.
     const inside = build({ ...AUDITED_PROJECT, "shared/audited.mesh.mx": "mixin :Audited\n  computed\n    boolean :staff() { return isStaff() }\n",
       "billing/quote.mesh.mx": invoice().replace("entity :Invoice", "entity :Quote") });
-    expect(inside.diagnostics.map((d) => [d.code, `${d.position.file}:${d.position.line}:${d.position.column}`, d.message, d.fix])).toEqual([["MESH_EXPR_FREE_VARIABLE", "shared/audited.mesh.mx:3:30",
+    expect(inside.diagnostics.map((d) => [d.code, `${d.position.file}:${d.position.line}:${d.position.column}`, d.message, d.hint])).toEqual([["MESH_EXPR_FREE_VARIABLE", "shared/audited.mesh.mx:3:30",
       "`isStaff` is not defined here: a function in a mixin file may use its parameters, `&members`, the transaction's `%.now` and `%.today` and JavaScript's globals, and a mixin file takes no import",
       "write this function in the entity that uses the mixin, which can import it"]]);
     // `Mesh` in a mixin: the fix does not tell the author to import it, which R12 refuses.
     const mesh = build({ ...AUDITED_PROJECT, "shared/audited.mesh.mx": "mixin :Audited\n  computed\n    integer :len() { const x = Mesh; return 1 }\n" });
-    expect(mesh.diagnostics.map((d) => [d.code, d.fix])).toEqual([["MESH_EXPR_FREE_VARIABLE", "a mixin file cannot import `Mesh`: write this function in the entity that uses the mixin, which can"]]);
+    expect(mesh.diagnostics.map((d) => [d.code, d.hint])).toEqual([["MESH_EXPR_FREE_VARIABLE", "a mixin file cannot import `Mesh`: write this function in the entity that uses the mixin, which can"]]);
   });
 });
 
@@ -348,7 +348,7 @@ describe("a project mixin's `set` of the member an includer's lock owns", () => 
       "billing/invoice.mesh.mx": invoice("    update :pay\n      do\n        lock &version\n", "  use mixin=Bumped\n", 'import { Bumped } from "../shared/bumped.mesh.mx"\n')
         .replace("    decimal :amount min=0\n", "    integer :version default=1\n"),
     });
-    expect(result.diagnostics.map((d) => [d.code, `${d.position.file}:${d.position.line}:${d.position.column}`, d.message, d.fix])).toEqual([["MESH_LOCK_MEMBER", "shared/bumped.mesh.mx:6:10",
+    expect(result.diagnostics.map((d) => [d.code, `${d.position.file}:${d.position.line}:${d.position.column}`, d.message, d.hint])).toEqual([["MESH_LOCK_MEMBER", "shared/bumped.mesh.mx:6:10",
       "`set &version` of the mixin Bumped, in update :pay of billing.Invoice, writes the version that `lock &version` (billing/invoice.mesh.mx:10) owns: the lock adds 1 on every write",
       "remove the `set` line"]]);
   });

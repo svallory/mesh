@@ -6,7 +6,7 @@ const base: Diagnostic = {
   code: "MESH_DUPLICATE_ENTITY",
   message: 'entity :Post is already declared in a.mesh.mx',
   position: { file: "b.mesh.mx", line: 3, column: 0, offset: 25 },
-  fix: null,
+  hint: null,
 };
 
 describe("formatDiagnostic", () => {
@@ -16,23 +16,33 @@ describe("formatDiagnostic", () => {
       .toBe('b.mesh.mx:12:18 error MESH_DUPLICATE_ENTITY entity :Post is already declared in a.mesh.mx');
   });
   test("puts the fix hint on a second indented line only when present", () => {
-    expect(formatDiagnostic({ ...base, fix: "rename one of them" }))
+    expect(formatDiagnostic({ ...base, hint: "rename one of them" }))
       .toBe('b.mesh.mx:3:1 error MESH_DUPLICATE_ENTITY entity :Post is already declared in a.mesh.mx\n  fix: rename one of them');
     expect(formatDiagnostic(base).split("\n")).toHaveLength(1);
   });
   test("keeps an empty-string fix visible rather than treating it as absent", () => {
-    expect(formatDiagnostic({ ...base, fix: "" })).toEndWith("\n  fix: ");
+    expect(formatDiagnostic({ ...base, hint: "" })).toEndWith("\n  fix: ");
   });
   test("prints warnings in the same diagnostic shape", () => {
     expect(formatDiagnostic({ ...base, severity: "warning" })).toBe('b.mesh.mx:3:1 warning MESH_DUPLICATE_ENTITY entity :Post is already declared in a.mesh.mx');
   });
   test("escapes multiline messages and fixes without injecting extra lines", () => {
-    expect(formatDiagnostic({ ...base, message: "bad\nvalue\rhere", fix: "try\u2028again\u2029" }))
+    expect(formatDiagnostic({ ...base, message: "bad\nvalue\rhere", hint: "try\u2028again\u2029" }))
       .toBe("b.mesh.mx:3:1 error MESH_DUPLICATE_ENTITY bad\\nvalue\\rhere\n  fix: try\\u2028again\\u2029");
   });
   test("prints an MX code as it is, and no code when none is set", () => {
     expect(formatDiagnostic({ ...base, code: "MX_INTERNAL_ERROR" })).toStartWith("b.mesh.mx:3:1 error MX_INTERNAL_ERROR entity");
     expect(formatDiagnostic({ ...base, code: "" })).toStartWith("b.mesh.mx:3:1 error entity");
+  });
+  test("prints the hint under the word fix:, and never the end or the edits, which are for tools", () => {
+    const withFixes: Diagnostic = {
+      ...base,
+      hint: "rename one of them",
+      end: { line: 3, column: 6, offset: 31 },
+      fixes: [{ title: "Rename to `:Article`", edits: [{ offset: 25, end: 31, newText: ":Article" }] }],
+    };
+    expect(formatDiagnostic(withFixes)).toBe(formatDiagnostic({ ...base, hint: "rename one of them" }));
+    expect(JSON.parse(JSON.stringify(withFixes))).toEqual(withFixes);
   });
   test("survives a JSON round trip", () => {
     const d = { ...base, fix: "x" };

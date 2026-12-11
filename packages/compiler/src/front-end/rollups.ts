@@ -9,6 +9,7 @@ import type {
 } from "@meshfw/model";
 import { keyTypeOf } from "@meshfw/model";
 import { nearestName } from "./nearest-name.ts";
+import { didYouMean } from "../model/diagnostics.ts";
 import { inverseProblem } from "../model/inverse.ts";
 
 export function unknownMember(
@@ -22,7 +23,8 @@ export function unknownMember(
     code: "MESH_UNKNOWN_MEMBER",
     message: `&${ref.name} is not a member of ${entity.fqn}.${suggestion ? ` Did you mean &${suggestion}?` : ""}`,
     position: ref.position,
-    fix: null,
+    hint: null,
+    ...didYouMean(ref.position, `&${ref.name}`, [suggestion && `&${suggestion}`]),
   };
 }
 export interface PendingRollup {
@@ -40,7 +42,7 @@ export function resolveRollups(
     document.entities.map((entity) => [resolve(entity.file), entity]),
   );
   const fail = (code: string, message: string, position: SourcePosition) =>
-    diagnostics.push({ severity: "error", code, message, position, fix: null });
+    diagnostics.push({ severity: "error", code, message, position, hint: null });
   for (const { entity, computed, segments } of pending) {
     if (!computed.rollup) continue;
     const before = diagnostics.length;
@@ -139,7 +141,7 @@ export function resolveRollups(
     for (const [index, { owner, relation }] of hops.entries()) {
       if (relation.kind === "belongs-to" || relation.inverse !== undefined) continue;
       const problem = inverseProblem(document, owner, relation);
-      if (problem) diagnostics.push({ severity: "error", code: problem.code, message: `${fn} :${computed.name} reads ${relation.kind} :${relation.name}${index === 0 ? "" : ` of ${owner.fqn}`}, which cannot be loaded: ${problem.because}`, position: computed.position, fix: problem.fix });
+      if (problem) diagnostics.push({ severity: "error", code: problem.code, message: `${fn} :${computed.name} reads ${relation.kind} :${relation.name}${index === 0 ? "" : ` of ${owner.fqn}`}, which cannot be loaded: ${problem.because}`, position: computed.position, hint: problem.fix });
     }
   }
 }

@@ -102,7 +102,7 @@ describe("an atom compared with anything but an enum is MESH_EXPR_ATOM", () => {
   ])("%s", (_, that, atom, other) => {
     const source = ticket({ check: that });
     const diagnostics = diagnosticsOf(source);
-    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.fix])).toEqual([["error", "MESH_EXPR_ATOM", message(atom, other), fix(atom)]]);
+    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "MESH_EXPR_ATOM", message(atom, other), fix(atom)]]);
     expect(source.slice(diagnostics[0]!.position.offset)).toStartWith(`:${atom}`);
     expect(diagnostics[0]!.position.line).toBe(source.slice(0, diagnostics[0]!.position.offset).split("\n").length);
   });
@@ -112,7 +112,7 @@ describe("an atom compared with anything but an enum is MESH_EXPR_ATOM", () => {
       const source = ticket({ check: that });
       const diagnostics = diagnosticsOf(source);
       const second = that.includes(":b") ? "b" : "a";
-      expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.fix]), that)
+      expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint]), that)
         .toEqual([["error", "MESH_EXPR_ATOM", message("a", "another atom"), `write the strings \`"a"\` and \`"${second}"\``]]);
       expect(source.slice(diagnostics[0]!.position.offset)).toStartWith(at);
     }
@@ -135,7 +135,7 @@ describe("an atom compared with anything but an enum is MESH_EXPR_ATOM", () => {
   test("the input of a policy or an `always` block is not typed, since each covers several actions: an atom compared with one of its fields is the error", () => {
     // `outcome` is an enum argument of `:go`, which both cover; Mesh types it only inside the action.
     for (const places of [{ policy: "forbid-if=({ input }) => input.outcome === :revoked" }, { always: "({ input }) => input.outcome === :revoked" }])
-      expect(diagnosticsOf(ticket(places)).map((d) => [d.severity, d.code, d.message, d.fix]), JSON.stringify(places))
+      expect(diagnosticsOf(ticket(places)).map((d) => [d.severity, d.code, d.message, d.hint]), JSON.stringify(places))
         .toEqual([["error", "MESH_EXPR_ATOM", message("revoked", UNTYPED), fix("revoked")]]);
     // Their own record is typed there as anywhere.
     expect(diagnosticsOf(ticket({ always: "() => &state !== :done" }))).toEqual([]);
@@ -154,7 +154,7 @@ describe("an atom compared with anything but an enum is MESH_EXPR_ATOM", () => {
     writeFileSync(join(root, "ticket.helpers.ts"), 'export const tier = (n: number): string => (n > 1 ? "high" : "low");\n');
     const source = ticket({ imports: 'import { tier } from "./ticket.helpers"\n', check: "({ input }) => tier(input.count) === :high" });
     const diagnostics = buildModel({ root, files: [{ file: "ticket.mesh.mx", source }] }).diagnostics;
-    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.fix])).toEqual([["error", "MESH_EXPR_ATOM", message("high", UNTYPED), fix("high")]]);
+    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "MESH_EXPR_ATOM", message("high", UNTYPED), fix("high")]]);
   });
 });
 

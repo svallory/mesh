@@ -86,7 +86,7 @@ test("an adapter generator producing a path that is not project-relative is MESH
       code: "MESH_EMIT_PATH",
       message: `Emitter "rogue" produced the path "${path}", which is not a project-relative path`,
       position: at,
-      fix: "Report this emitter bug: a generated path must be relative to the project root",
+      hint: "Report this emitter bug: a generated path must be relative to the project root",
     });
   }
   // The legal neighbour: a project-relative path, even outside the output directory, is the writer's to refuse, not this check's.
@@ -114,7 +114,7 @@ test.each([
   const config = await project(specifier, install);
   expect(await loadAdapterBuild(config)).toEqual({ build: null, diagnostics: [{
     severity: "error", code: "MESH_ADAPTER_BUILD", message: unresolved(specifier, pkg), position: at,
-    fix: "Install the package of the data adapter that mesh.config.ts names, in a version that has this build entry",
+    hint: "Install the package of the data adapter that mesh.config.ts names, in a version that has this build entry",
   }] });
 });
 

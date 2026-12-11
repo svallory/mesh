@@ -24,7 +24,7 @@ async function expectRefusal(config: ResolvedConfig, path: string, expected: str
   let error: unknown;
   try { await writeGeneratedFiles(files, config); } catch (cause) { error = cause; }
   expect(error).toBeInstanceOf(EmitError);
-  expect((error as EmitError).diagnostic).toEqual({ severity: "error", code: "MESH_WRITE_PATH", fix: null,
+  expect((error as EmitError).diagnostic).toEqual({ severity: "error", code: "MESH_WRITE_PATH", hint: null,
     position: { file: path, line: 1, column: 0, offset: 0 },
     message: `Cannot write generated path "${path}": expected ${expected}, found ${found}; delete or move it and rebuild` });
 }

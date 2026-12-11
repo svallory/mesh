@@ -170,7 +170,7 @@ describe("what the filter may read", () => {
     ["(line) => line.product?.active === true", "the filter of count :n reads line.product, a relationship of billing.Line; it reads only stored columns of line"],
   ])("filter=%s is MESH_ROLLUP_FILTER", (fn, message) => {
     const diagnostics = errors(build(`count :n of=&lines filter=${fn}`).diagnostics);
-    expect(diagnostics.map((d) => [d.code, d.message, d.fix])).toEqual([["MESH_ROLLUP_FILTER", message, fix]]);
+    expect(diagnostics.map((d) => [d.code, d.message, d.hint])).toEqual([["MESH_ROLLUP_FILTER", message, fix]]);
   });
 
   test("a nullable relationship read without ?. is MESH_ROLLUP_FILTER too, beside the type pass's own error", () => {

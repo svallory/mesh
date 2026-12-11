@@ -32,7 +32,7 @@ describe("meshDiagnostic", () => {
   const base = { severity: "error", message: "m", line: 3, column: 4, offset: 20 } as const;
   test("a diagnostic with no code is MESH_SYNTAX", () => {
     expect(meshDiagnostic(base as MxDiagnostic, "a.mesh.mx")).toEqual({
-      severity: "error", code: "MESH_SYNTAX", message: "m", position: { file: "a.mesh.mx", line: 3, column: 4, offset: 20 }, fix: null,
+      severity: "error", code: "MESH_SYNTAX", message: "m", position: { file: "a.mesh.mx", line: 3, column: 4, offset: 20 }, hint: null,
     });
   });
   test.each(["MESH_UNKNOWN_TAG", "MX_DIALECT_HOOK_ERROR", "MESH_UNSPACED_NAME", "MESH_ANYTHING"])("%s is kept as it is", (code) => {
@@ -54,7 +54,7 @@ describe("meshDiagnostic", () => {
     const d = meshDiagnostic(elsewhere, "a.mesh.mx", answer({ kind: "project", file: "src/concepts/money.mesh.mx", source }));
     expect(d).toEqual({
       severity: "error", code: "MESH_UNKNOWN_OPTION", message: "m",
-      position: { file: "src/concepts/money.mesh.mx", line: 3, column: 4, offset: 32 }, fix: null,
+      position: { file: "src/concepts/money.mesh.mx", line: 3, column: 4, offset: 32 }, hint: null,
     });
     expect(source.slice(d.position.offset)).toStartWith("decimal");
   });
@@ -72,8 +72,8 @@ describe("meshDiagnostic", () => {
   });
   test("the fix line is kept on a diagnostic in another file", () => {
     const d = meshDiagnostic({ ...elsewhere, message: "`belongs-to`: unknown option `value`" }, "a.mesh.mx", answer({ kind: "unread", name: "x.mesh.mx" }));
-    expect(d.fix).toBe(relationshipValueFix({ code: "MESH_UNKNOWN_OPTION", message: "`belongs-to`: unknown option `value`" }));
-    expect(d.fix).not.toBeNull();
+    expect(d.hint).toBe(relationshipValueFix({ code: "MESH_UNKNOWN_OPTION", message: "`belongs-to`: unknown option `value`" }));
+    expect(d.hint).not.toBeNull();
   });
 });
 
@@ -188,10 +188,10 @@ describe("the relationship fix line", () => {
     expect(relationshipValueFix(synthetic(code as string, message))).toBeNull();
   });
   test("meshDiagnostic carries the fix, and `staticFileFix`'s diagnostic keeps its own", () => {
-    expect(meshDiagnostic(synthetic("MESH_UNKNOWN_OPTION", "`has-one`: unknown option `value`"), "a.mesh.mx").fix).toBe(fixFor("has-one"));
+    expect(meshDiagnostic(synthetic("MESH_UNKNOWN_OPTION", "`has-one`: unknown option `value`"), "a.mesh.mx").hint).toBe(fixFor("has-one"));
     const forLoop = meshDiagnostic(synthetic("MESH_STRUCTURAL_CONSTRUCT", "Mesh files are static, so they do not evaluate `for`"), "a.mesh.mx");
-    expect(forLoop.fix).toBe(staticFileFix(synthetic("MESH_STRUCTURAL_CONSTRUCT", "Mesh files are static, so they do not evaluate `for`")));
-    expect(forLoop.fix).toStartWith("a Mesh file has no loops");
+    expect(forLoop.hint).toBe(staticFileFix(synthetic("MESH_STRUCTURAL_CONSTRUCT", "Mesh files are static, so they do not evaluate `for`")));
+    expect(forLoop.hint).toStartWith("a Mesh file has no loops");
   });
 
   const imports = 'import { List } from "./list.mesh.mx"\nimport { Item } from "./item.mesh.mx"\nimport { Profile } from "./profile.mesh.mx"\nimport { Tagging } from "./tagging.mesh.mx"\n';
@@ -208,7 +208,7 @@ describe("the relationship fix line", () => {
   const report = (source: string) =>
     buildModel({ root: "/project", files: [{ file: "todo.mesh.mx", source: imports + source }, ...others] })
       .diagnostics.filter((d) => d.position.file === "todo.mesh.mx")
-      .map((d) => [d.code, d.message, d.fix, d.position.line, d.position.column]);
+      .map((d) => [d.code, d.message, d.hint, d.position.line, d.position.column]);
   const relationship = (line: string) => keyed + `  relationships\n    ${line}\n`;
   const unknownValue = (kind: string) => `\`${kind}\`: unknown option \`value\``;
 
@@ -244,7 +244,7 @@ describe("the relationship fix line", () => {
   });
   test("an old relationship line in an event is MESH_PARENT_NOT_ALLOWED with no fix", () => {
     const found = buildModel({ root: "/project", files: [{ file: "moved.mesh.mx", source: "event :Moved\n  uuid :id\n  belongs-to=:List :list\n" }] })
-      .diagnostics.map((d) => [d.code, d.fix, d.position.line]);
+      .diagnostics.map((d) => [d.code, d.hint, d.position.line]);
     expect(found).toEqual([["MESH_PARENT_NOT_ALLOWED", null, 3]]);
   });
   test("the legal relationship lines lower with no diagnostic", () => {

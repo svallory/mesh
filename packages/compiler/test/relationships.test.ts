@@ -108,7 +108,7 @@ describe("inverse (acceptance 2, ADR-0070)", () => {
     expect(result.diagnostics).toEqual([expect.objectContaining({
       code: "MESH_INVERSE_REQUIRED",
       message: "has-many :memberships of app.Collaborator could follow any of 3 belongs-to of app.Membership back to app.Collaborator (:holder, :grantedBy, :revokedBy)",
-      fix: "Choose one: `inverse=:holder`",
+      hint: "Choose one: `inverse=:holder`",
     })]);
   });
 
@@ -210,7 +210,7 @@ entity :Membership
     const expected = (kind: string) => [expect.objectContaining({
       code: "MESH_NO_INVERSE",
       message: `${kind} :memberships of app.Collaborator needs a belongs-to back, and app.Membership has none to app.Collaborator: add \`belongs-to :collaborator entity=Collaborator\` to app.Membership`,
-      fix: "Add `belongs-to :collaborator entity=Collaborator` to app.Membership",
+      hint: "Add `belongs-to :collaborator entity=Collaborator` to app.Membership",
       position: expect.objectContaining({ file: "app/collaborator.mesh.mx", line: 6 }),
     })];
 
@@ -319,7 +319,7 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
       severity: "error",
       code: "MESH_HAS_ONE_SHARED_KEY",
       message: shared,
-      fix,
+      hint: fix,
       position: expect.objectContaining({ file: "app/user.mesh.mx", line: 6, column: 4 }),
     }]);
     expect(result.document).toBeNull();
@@ -332,7 +332,7 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
 
   test("a has-many that names the has-one's key with inverse= shares it too", () => {
     const result = build({ "user.mesh.mx": user(`${one}\n${many} inverse=:user`), "profile.mesh.mx": profile() });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: shared, fix })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: shared, hint: fix })]);
   });
 
   test("of several belongs-to back, both follow the one named after the entity", () => {
@@ -373,8 +373,8 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
     const result = build({ "user.mesh.mx": user(`${one}\n${many}\nhas-many :drafts entity=Profile\nhas-many :cards entity=Profile inverse=:user\nhas-one :card entity=Profile`), "profile.mesh.mx": profile() });
     const tail = "and has-many :profiles, has-many :drafts and has-many :cards follow it too: a has-one is at most one row for that key, so they cannot share it";
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: `has-one :profile of app.User follows belongs-to :user of app.Profile, ${tail}`, fix, position: expect.objectContaining({ line: 6 }) }),
-      expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: `has-one :card of app.User follows belongs-to :user of app.Profile, ${tail}`, fix, position: expect.objectContaining({ line: 10 }) }),
+      expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: `has-one :profile of app.User follows belongs-to :user of app.Profile, ${tail}`, hint: fix, position: expect.objectContaining({ line: 6 }) }),
+      expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: `has-one :card of app.User follows belongs-to :user of app.Profile, ${tail}`, hint: fix, position: expect.objectContaining({ line: 10 }) }),
     ]);
   });
 
@@ -638,7 +638,7 @@ describe("a used has-many with several candidates and no inverse lists them", ()
     expect(read).toEqual([expect.objectContaining({
       code: "MESH_INVERSE_REQUIRED",
       message: "&member reads has-many :memberships, which cannot be loaded: app.Membership has 3 belongs-to back to app.Collaborator (:holder, :grantedBy, :revokedBy) and has-many :memberships does not say which it follows",
-      fix: "Choose one: `inverse=:holder`",
+      hint: "Choose one: `inverse=:holder`",
     })]);
     expect(result.diagnostics.some((d) => d.code === "MESH_NO_INVERSE")).toBe(false);
   });
@@ -679,7 +679,7 @@ ${actions}`;
     severity: "error" as const,
     code: "MESH_ON_LOAD",
     message: `${relation} of app.${from} reaches app.${target}, which has neither \`on:load=\` nor an auto read, so Mesh has no read to load it with`,
-    fix: `List \`:read\` in \`auto=\` on the \`actions\` line of app.${target} (\`actions auto=[:read]\`), or name one of its reads there with \`on:load=&name\``,
+    hint: `List \`:read\` in \`auto=\` on the \`actions\` line of app.${target} (\`actions auto=[:read]\`), or name one of its reads there with \`on:load=&name\``,
   });
 
   test("a target with no actions at all is refused at the relationship that reaches it, and only there", () => {

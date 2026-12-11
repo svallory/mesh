@@ -15,8 +15,9 @@ import {
   type ParsedImport,
 } from "./build.ts";
 import { classNameOf, isClassName } from "../model/class-name.ts";
+import { didYouMean } from "../model/diagnostics.ts";
 import { nearestName } from "./nearest-name.ts";
-import { referenceText, resolveReference, writtenReference, type ReferenceKind, type ReferenceScope, type Resolution, type WrittenReference } from "./references.ts";
+import { referenceText, resolutionFixes, resolveReference, writtenReference, type ReferenceKind, type ReferenceScope, type Resolution, type WrittenReference } from "./references.ts";
 import { atomForwards, atomOf, attr, attrOffset, declaredName, expression, isMemberLine, nodeOf, readAt, readMemberLine, readMembers, tags, type Attr, type IrImport, type Tag } from "./tree.ts";
 
 /** Where a resolved reference points, so that two spellings of one declaration compare equal (`Task`, `w.Task`). */
@@ -184,7 +185,7 @@ export function buildService(
     for (const usesLine of tags(line.children).filter((t) => t.name === "uses")) {
       const writtenRef = writtenReference(nodeOf(attr(usesLine, "entity")));
       const target = writtenRef ? resolveReference(writtenRef, references, entityKind) : undefined;
-      if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix);
+      if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix, resolutionFixes(target, at));
       if (target?.ok) listed.add(targetKey(file, target));
       const actions: MemberRef[] = [];
       for (const [forward, span] of atomForwards(attr(usesLine, "actions"))) {
@@ -259,7 +260,8 @@ export function buildService(
     for (const ref of policy.actions ?? [])
       if (!opNames.includes(ref.name)) {
         const near = nearestName(ref.name, opNames);
-        fail("MESH_UNKNOWN_ACTION", `&${ref.name} is not an operation of ${fqn}: \`actions=\` names the service's own operations${opNames.length ? ` (${opNames.map((n) => `&${n}`).join(", ")})` : ""}.${near ? ` Did you mean &${near}?` : ""}`, ref.position);
+        fail("MESH_UNKNOWN_ACTION", `&${ref.name} is not an operation of ${fqn}: \`actions=\` names the service's own operations${opNames.length ? ` (${opNames.map((n) => `&${n}`).join(", ")})` : ""}.${near ? ` Did you mean &${near}?` : ""}`, ref.position,
+          undefined, didYouMean(ref.position, `&${ref.name}`, [near && `&${near}`]));
       }
     service.policies.push(policy);
   }

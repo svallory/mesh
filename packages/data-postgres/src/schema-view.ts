@@ -93,7 +93,7 @@ const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const propertyKey = (name: string) => (IDENTIFIER.test(name) ? name : JSON.stringify(name));
 
 function fail(code: string, message: string, position: SourcePosition, fix: string): never {
-  throw new EmitError({ severity: "error", code, message, position, fix });
+  throw new EmitError({ severity: "error", code, message, position, hint: fix });
 }
 
 /** A concept member is one JSON value (ADR-0092), stored as a `json` attribute is (`jsonb`) and typed with the concept's type. */

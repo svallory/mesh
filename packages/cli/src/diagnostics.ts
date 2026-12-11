@@ -12,7 +12,7 @@ export function sortDiagnostics(diagnostics: readonly Diagnostic[]): Diagnostic[
 
 export function diagnostic(file: string, message: string): Diagnostic {
   return { severity: "error", code: "MESH_CLI", message,
-    position: { file, line: 1, column: 0, offset: 0 }, fix: null };
+    position: { file, line: 1, column: 0, offset: 0 }, hint: null };
 }
 
 export function printDiagnostics(diagnostics: readonly Diagnostic[], write: (text: string) => void): void {

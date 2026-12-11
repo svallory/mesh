@@ -63,7 +63,7 @@ describe("what a policy may name and read", () => {
       const built = build(post(`  policies\n    ${line}\n    policy :rest\n      authorize-if=() => true\n`));
       expect(codes(built.diagnostics)).toEqual(["error:MESH_POLICY_NO_CHECKS"]);
       expect(built.diagnostics[0]!.message).toBe("policy :open of blog.Post has no `authorize-if` and no `forbid-if`, so it would pass every call it covers");
-      expect(built.diagnostics[0]!.fix).toContain("`authorize-if=() => true`");
+      expect(built.diagnostics[0]!.hint).toContain("`authorize-if=() => true`");
       expect(built.diagnostics[0]!.position.line).toBe(14);
     }
     // One check, of either kind, is enough; written out, an open policy builds.
@@ -101,7 +101,7 @@ describe("what a policy may name and read", () => {
     };
     const [warning] = warned("({ actor }) => &authorId === actor.id");
     expect(warning!.message).toBe("on a create, `&authorId` here is the new instance's value before the input is applied (its default, or null), not the caller's: policy :p sees `self` as `validate` does, before the input");
-    expect(warning!.fix).toContain("`input.authorId`");
+    expect(warning!.hint).toContain("`input.authorId`");
     expect(warning!.position).toMatchObject({ line: 15, column: 34 });
     // Plain code, a `when`, and every member the create takes.
     expect(warned("({ actor }) => { return &authorId === actor.id }")).toHaveLength(1);
@@ -120,7 +120,7 @@ describe("what a policy may name and read", () => {
     expect(codes(built.diagnostics)).toEqual(["error:MESH_POLICY_ACTS"]);
     expect(built.diagnostics[0]).toMatchObject({
       message: "policy :p forbid-if calls an entity's action: a policy decides whether the call may run, and must not run actions itself",
-      fix: "read what the decision needs through `Mesh.privileged(Entity)`, which runs reads only",
+      hint: "read what the decision needs through `Mesh.privileged(Entity)`, which runs reads only",
     });
     // Reading through `Mesh.privileged` is how a policy reads other rows.
     expect(build(MESH + post("  policies\n    policy :p types=[:update]\n      forbid-if=async () => (await Mesh.privileged(Post).read({})).length > 1\n    policy :r types=[:create, :read, :destroy]\n      authorize-if=() => true\n")).diagnostics).toEqual([]);
@@ -149,7 +149,7 @@ describe("a read policy that reads the record is folded into the query (M10)", (
     expect(codes(built.diagnostics)).toEqual(["error:MESH_READ_POLICY_PRIVILEGED"]);
     expect(built.diagnostics[0]).toMatchObject({
       message: "policy :q forbid-if calls `Mesh.privileged`, and the policy covers read :read of blog.Post: a read policy is a filter on the query, and reads no other entity",
-      fix,
+      hint: fix,
     });
     expect(built.diagnostics[0]!.position.offset).toBe(source.indexOf("Mesh.privileged(Post)"));
     expect(built.document).toBeNull();
@@ -241,7 +241,7 @@ ${covered}` }] });
       ["belongs-to :tag of blog.Post reaches blog.Tag, and no policy of blog.Tag covers the read a load runs, so every caller's load of it is null, a count over it 0 and any other rollup null (through `Mesh.privileged` and in a computed field's body it is loaded)", 6],
       ["has-many :tags of blog.Shelf reaches blog.Tag, and no policy of blog.Tag covers the read a load runs, so every caller's load of it is [], a count over it 0 and any other rollup null (through `Mesh.privileged` and in a computed field's body it is loaded)", 6],
     ]);
-    expect(custom.diagnostics[0]!.fix).toBe("If callers may load it, give blog.Tag a policy that covers its read: `types=[:read]`, `actions=[&read]` or no scope");
+    expect(custom.diagnostics[0]!.hint).toBe("If callers may load it, give blog.Tag a policy that covers its read: `types=[:read]`, `actions=[&read]` or no scope");
     // Covered by type, with no scope, or by name: no warning. Neither for an entity with no policy at all, which denies
     // every caller everything (deny by default), nor for Tag's relationship to Shelf, whose policy covers its read.
     for (const covering of ["policy :reads types=[:read]", "policy :any", "policy :named actions=[&read, &list]"])
@@ -294,7 +294,7 @@ describe("a read policy's condition that does not translate is an error (MESH_EX
           code: "MESH_EXPR_NOT_SQL",
           message: warning("policy :p authorize-if", "read :read", reason),
           position: expect.objectContaining({ file: "blog/post.mesh.mx", offset: built.source.indexOf(at) }),
-          fix,
+          hint: fix,
         }]);
         // An error: no model.
         expect(built.document, condition).toBeNull();

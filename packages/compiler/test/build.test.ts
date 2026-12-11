@@ -72,7 +72,7 @@ test("all currently parseable v4 constructs are represented", () => {
 describe("always actions= cannot name a read", () => {
   const BODY = '      validate\n        check :ok that=() => true code="x" message="m"\n';
   const always = (line: string, body = BODY, auto = " auto=[:read]") =>
-    build(`${keyed}    integer :n\n  actions${auto}\n    update :change\n    read :all\n${line}\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+    build(`${keyed}    integer :n\n  actions${auto}\n    update :change\n    read :all\n${line}\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
   const refused = (column: number, name: string) =>
     [8, column, "error", "MESH_OPTION_VALUE", `\`actions=\` names read :${name} of todo.Todo, and a read runs neither \`validate\` nor \`do\`, so an always block never applies to it`, `Remove \`&${name}\` from \`actions=\``];
   test("a declared read and the auto read, each at its own reference", () => {

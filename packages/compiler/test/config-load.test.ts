@@ -43,7 +43,7 @@ const GENERATED = {
   ".mesh/domain/billing/index.ts": "export const Invoice = { stale: true };\n",
 };
 const brief = (result: Awaited<ReturnType<typeof loadConfig>>) =>
-  result.diagnostics.map(({ code, message, fix, position }) => ({ code, message, fix, line: position?.line, column: position?.column }));
+  result.diagnostics.map(({ code, message, hint, position }) => ({ code, message, fix: hint, line: position?.line, column: position?.column }));
 
 describe("Bun lists the ES modules import() loads in require.cache", () => {
   test("a module loaded by import(), and the module it imports, are keys of require.cache after the import and not before", async () => {
@@ -127,7 +127,7 @@ describe("a config that loads #mesh while it loads is MESH_CONFIG_LOAD, at 1:1, 
   test("a missing package that is not #mesh is reported as the load error it is", async () => {
     const result = await loadConfig(await project("import { x } from \"no-such-package-mesh-test\";\nvoid x;"));
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_CONFIG_LOAD", fix: "Fix the error in mesh.config.ts, or in the file it imports that threw it" });
+    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_CONFIG_LOAD", hint: "Fix the error in mesh.config.ts, or in the file it imports that threw it" });
     expect(result.diagnostics[0]!.message).toStartWith("Cannot load mesh.config.ts: ");
     expect(result.diagnostics[0]!.message).toContain("no-such-package-mesh-test");
   });

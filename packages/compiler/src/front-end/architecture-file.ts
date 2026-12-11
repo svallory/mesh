@@ -7,7 +7,7 @@
  */
 import { basename } from "node:path";
 import type { Diagnostic } from "@meshfw/model";
-import { error, positionAt } from "../model/index.ts";
+import { didYouMean, error, positionAt, type Fixes } from "../model/index.ts";
 import { ARCHITECTURE_RULES, DEFAULT_SETTINGS, PRESETS, type ArchitectureSettings, type RuleSetting } from "../model/architecture-rules.ts";
 import { MESH_EXTENSIONS } from "./extensions.ts";
 import { nearestName } from "./nearest-name.ts";
@@ -41,8 +41,8 @@ export function readArchitectureFile(
 ): ArchitectureSettings {
   const { root, imports, source, file } = input;
   const at = (offset: number) => positionAt(source, file, offset);
-  const fail = (code: string, message: string, offset: number, fix: string | null = null) =>
-    diagnostics.push(error(code, message, at(offset), fix));
+  const fail = (code: string, message: string, offset: number, hint: string | null = null, more: Fixes = {}) =>
+    diagnostics.push(error(code, message, at(offset), hint, more));
   // The imports (R7, ruling D40 OD6 (a)): a named value import from "meshfw/architecture" of a preset Mesh ships, and
   // nothing else. Each local name is the file's way to name that preset in a `use` line.
   const scope = new Map<string, string>();
@@ -81,7 +81,8 @@ export function readArchitectureFile(
       fail("MESH_UNKNOWN_IMPORT",
         `\`${text}\` is not an imported preset: the architecture file includes a preset it imports from "${MESHFW_ARCHITECTURE}"${near ? `. Did you mean \`${near}\`?` : ""}`,
         written.qualifier?.offset ?? written.offset,
-        !near && PRESETS.has(written.name) ? `add \`import { ${written.name} } from "${MESHFW_ARCHITECTURE}"\`` : null);
+        !near && PRESETS.has(written.name) ? `add \`import { ${written.name} } from "${MESHFW_ARCHITECTURE}"\`` : null,
+        written.qualifier ? {} : didYouMean(at(written.offset), written.name, [near]));
       continue;
     }
     if (used.has(preset)) {
@@ -105,7 +106,8 @@ export function readArchitectureFile(
       const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
       const near = RULE_NAMES.includes(kebab) ? kebab : nearestName(kebab, RULE_NAMES);
       fail("MESH_UNKNOWN_RULE", `\`:${name}\` is not an architecture rule${near ? `. Did you mean \`:${near}\`?` : ""}`,
-        attrOffset(nameOption!), `the rules are ${quoted(RULE_NAMES.map((rule) => `:${rule}`))}`);
+        attrOffset(nameOption!), `the rules are ${quoted(RULE_NAMES.map((rule) => `:${rule}`))}`,
+        didYouMean(at(attrOffset(nameOption!)), `:${name}`, [near && `:${near}`]));
       continue;
     }
     const first = own.get(name);

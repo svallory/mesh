@@ -158,7 +158,7 @@ describe("MESH_SCHEMA_* build errors", () => {
       severity: "error", code: "MESH_SCHEMA_IDENTIFIER",
       message: `"${name}" cannot be used as a SQLite table name: it contains a character that the schema tools cannot quote safely (backtick or control character)`,
       position: { file: "src/domain/blog/post.mesh.mx", line: 1, column: 0, offset: 0 },
-      fix: "Remove backticks and ASCII control characters from the table name",
+      hint: "Remove backticks and ASCII control characters from the table name",
     });
   });
 
@@ -180,7 +180,7 @@ describe("MESH_SCHEMA_* build errors", () => {
       severity: "error", code: "MESH_SCHEMA_DUPLICATE_TABLE",
       message: 'Entities b.Note (src/domain/b/note.mesh.mx) and a.Post (src/domain/a/post.mesh.mx) both use the SQLite table "posts"',
       position: { file: "src/domain/a/post.mesh.mx", line: 1, column: 0, offset: 0 },
-      fix: 'Set table="..." on one of the two entities',
+      hint: 'Set table="..." on one of the two entities',
     });
   });
 
@@ -209,7 +209,7 @@ describe("MESH_SCHEMA_* build errors", () => {
       severity: "error", code: "MESH_SCHEMA_DUPLICATE_COLUMN",
       message: '"title" and "Title" in entity Post are the same SQLite column: SQLite compares column names without ASCII letter case',
       position: { file: "src/domain/post.mesh.mx", line: 5, column: 4, offset: expect.any(Number) },
-      fix: "Rename one so the names differ by more than letter case",
+      hint: "Rename one so the names differ by more than letter case",
     });
   });
 

@@ -236,7 +236,7 @@ describe("a read takes no validate and no do", () => {
   const CHECK = '        check :ok that=() => true code="x" message="m"\n';
   const RUN = "        run (ctx) { return ctx }\n";
   const read = (body: string) =>
-    build(`${keyed}    integer :n\n  actions\n    read :open\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+    build(`${keyed}    integer :n\n  actions\n    read :open\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
   const refused = (child: string, line = 7) =>
     [line, 6, "error", "MESH_TAG_NOT_ALLOWED", `\`read\`: \`${child}\` is not allowed here; allowed children: \`input\`, \`filter\`, \`sort\``, null];
   test.each([
@@ -265,7 +265,7 @@ describe("a read takes no validate and no do", () => {
 describe("always types= cannot list :read", () => {
   const BODY = '      validate\n        check :ok that=() => true code="x" message="m"\n';
   const always = (line: string, body = BODY) =>
-    build(`${keyed}    integer :n\n  actions auto=[:read]\n    update :change\n    read :all\n${line}\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+    build(`${keyed}    integer :n\n  actions auto=[:read]\n    update :change\n    read :all\n${line}\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
   const refused = (column: number) =>
     [8, column, "error", "MESH_OPTION_VALUE", "`always`: `types=` lists `:read`, and a read runs neither `validate` nor `do`, so an always block never applies to it; remove `:read`", null];
   test("at the :read atom, alone or among the other types, wherever it is in the list", () => {

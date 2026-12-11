@@ -78,7 +78,7 @@ describe("importing from \"meshfw/mixins\" (R10)", () => {
   ])("%s is MESH_IMPORT_FORM at the import", (_, imports) => {
     const built = result(imports);
     expect(found(built)).toEqual([["MESH_IMPORT_FORM", "notes/note.mesh.mx:1:0", 'import a mixin by name: "meshfw/mixins" gives the named exports `Timestamps` and `Versioned`']]);
-    expect(built.diagnostics[0]!.fix).toBe('write `import { Timestamps } from "meshfw/mixins"`');
+    expect(built.diagnostics[0]!.hint).toBe('write `import { Timestamps } from "meshfw/mixins"`');
   });
   test("a name it does not give is MESH_UNKNOWN_IMPORT at the name, and a `use` of a refused import reports nothing more", () => {
     expect(found(result('import { Timestamps, Created } from "meshfw/mixins"\n', "  use mixin=Timestamps\n  use mixin=Created\n"))).toEqual([
@@ -154,7 +154,7 @@ describe("positions (R20, ruling D37 OD5)", () => {
     expect(found(result)).toEqual([
       ["MESH_DUPLICATE_SET", "notes/note.mesh.mx:13:10", "&version is already set in update :edit of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
     ]);
-    expect(result.diagnostics[0]!.fix).toBe("remove this `&version=`: the mixin Versioned sets &version in every action its `always` block covers");
+    expect(result.diagnostics[0]!.hint).toBe("remove this `&version=`: the mixin Versioned sets &version in every action its `always` block covers");
   });
   test("Versioned and the entity's own covering `always` block setting &version: reported at the entity's member, naming Versioned (R28)", () => {
     // Versioned's block sorts after the entity's own, so it is the later write, and its line is the `use` line.
@@ -162,7 +162,7 @@ describe("positions (R20, ruling D37 OD5)", () => {
     expect(found(declared)).toEqual([
       ["MESH_DUPLICATE_SET", "notes/note.mesh.mx:13:10", "&version is already set in update :edit of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
     ]);
-    expect(declared.diagnostics[0]!.fix).toBe("remove this `&version=`: the mixin Versioned sets &version in every action its `always` block covers");
+    expect(declared.diagnostics[0]!.hint).toBe("remove this `&version=`: the mixin Versioned sets &version in every action its `always` block covers");
     // A block covering the generated update, with its set under a step `when`.
     const auto = build({ "notes/note.mesh.mx": note(BOTH, "    always types=[:update]\n      do\n        when=() => true\n          set\n            &version=() => 5\n") });
     expect(found(auto)).toEqual([
@@ -174,7 +174,7 @@ describe("positions (R20, ruling D37 OD5)", () => {
     expect(found(result)).toEqual([
       ["MESH_LOCK_MEMBER", "notes/note.mesh.mx:5:2", "`set &version` of the mixin Versioned, in update :edit of notes.Note, writes the version that `lock &version` (line 12) owns: the lock adds 1 on every write"],
     ]);
-    expect(result.diagnostics[0]!.fix).toBe("stop using Versioned and declare `integer :version default=1` in the entity: the lock keeps the version itself");
+    expect(result.diagnostics[0]!.hint).toBe("stop using Versioned and declare `integer :version default=1` in the entity: the lock keeps the version itself");
   });
   test("legal neighbours: Versioned with an expected-version check, a `set &version` in a create the block does not cover, and a lock in a destroy", () => {
     // The block covers updates only: a destroy's lock compares the version the updates bump.

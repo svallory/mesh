@@ -29,7 +29,7 @@ const PROJECT = { "todo/list.mesh.mx": LIST, "todo/task.mesh.mx": TASK };
 type Files = Record<string, string>;
 const build = (files: Files, domainRoot?: string) =>
   buildModel({ root: "/project", ...(domainRoot ? { domainRoot } : {}), files: Object.entries(files).map(([file, source]) => ({ file, source })) });
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint]);
 const codes = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code]);
 /** What MX reports for one file, as `[code, line, column]`. */
 const mx = (source: string, file = `/project/${FILE}`) => parseEntitySource(source, file).diagnostics.map((d) => [d.code, d.line, d.column]);

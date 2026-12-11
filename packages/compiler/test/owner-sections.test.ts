@@ -48,7 +48,7 @@ const files = (extra: Record<string, string>) => ({
   }).map(([file, source]) => ({ file, source })),
 });
 const build = (extra: Record<string, string>) => buildModel(files(extra));
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
 /** The diagnostics of the files the test is about: the fixtures' own warnings (an unused import, an unanswered command) aside. */
 const errors = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.severity === "error"));
 const entityOf = (result: ReturnType<typeof buildModel>, name: string): Entity => result.document!.entities.find((e) => e.name === name)!;

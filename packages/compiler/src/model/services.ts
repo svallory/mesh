@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import type { Diagnostic, Entity, Service } from "@meshfw/model";
-import { error } from "./diagnostics.ts";
+import { didYouMean, error } from "./diagnostics.ts";
 import { checkPolicyHasChecks } from "./lifecycle-limits.ts";
 import type { Finding, RuleInput } from "./architecture-rules.ts";
 
@@ -34,7 +34,8 @@ export function checkServices(
         for (const action of use.actions)
           if (!actions.includes(action.name)) {
             const near = nearestName(action.name, actions);
-            diagnostics.push(error("MESH_UNKNOWN_ACTION", `:${action.name} is not an action of ${entity.fqn}: a \`uses\` line names actions of the entity it uses${actions.length ? ` (${atoms(actions)})` : ", and it has none"}.${near === undefined ? "" : ` Did you mean :${near}?`}`, action.position));
+            diagnostics.push(error("MESH_UNKNOWN_ACTION", `:${action.name} is not an action of ${entity.fqn}: a \`uses\` line names actions of the entity it uses${actions.length ? ` (${atoms(actions)})` : ", and it has none"}.${near === undefined ? "" : ` Did you mean :${near}?`}`, action.position, null,
+              didYouMean(action.position, `:${action.name}`, [near && `:${near}`])));
           }
       }
     }

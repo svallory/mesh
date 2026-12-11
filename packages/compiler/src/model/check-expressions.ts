@@ -161,8 +161,8 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
   let current = "";
   let currentFrom = 0;
   const keyOf = (position: SourcePosition) => `${current}\0${position.file}:${position.offset}`;
-  const report = (severity: "error" | "warning", code: string, message: string, position: SourcePosition, fix: string | null = null) => {
-    const diagnostic = { severity, code, message, position, fix };
+  const report = (severity: "error" | "warning", code: string, message: string, position: SourcePosition, hint: string | null = null) => {
+    const diagnostic = { severity, code, message, position, hint };
     diagnostics.push(diagnostic);
     if (via) found.set(diagnostic, { who: via.who, through: via.through, declaration: keyOf(via.declaration) });
   };

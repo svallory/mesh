@@ -30,7 +30,7 @@ const build = (replace: Record<string, string | null> = {}) =>
     root: ROOT,
     files: Object.entries({ ...FIXTURES, ...replace }).flatMap(([file, source]) => (source === null ? [] : [{ file, source }])),
   });
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
 const errors = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.severity === "error"));
 const entityOf = (result: ReturnType<typeof buildModel>, name: string): Entity => result.document!.entities.find((e) => e.name === name)!;
 /** The invoice with its `handlers` section replaced by `lines` (each indented four spaces, as a section's lines are). */

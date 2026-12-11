@@ -20,7 +20,7 @@ describe("the warning on `nullable` of a json", () => {
     expect(result.document).not.toBeNull();
     expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      severity: "warning", code: "MESH_JSON_NULLABLE", message: "a json attribute already accepts null, so `nullable` on it has no effect", fix: "remove `nullable`",
+      severity: "warning", code: "MESH_JSON_NULLABLE", message: "a json attribute already accepts null, so `nullable` on it has no effect", hint: "remove `nullable`",
     })]);
     expect(result.document!.entities[0]!.attributes.find((a) => a.name === "data")!.nullable).toBe(true);
   });

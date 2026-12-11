@@ -1,6 +1,7 @@
 import { includerTagger } from "../model/includers.ts";
 import { dirname, resolve } from "node:path";
 import type { Diagnostic, Entity, ModelDocument, Relationship, SourcePosition, Through } from "@meshfw/model";
+import { didYouMean, type Fixes } from "../model/diagnostics.ts";
 import { entitiesByFile, keyHolderOf } from "../model/key-holder.ts";
 import { keyTypeOf } from "@meshfw/model";
 import { nearestName } from "./nearest-name.ts";
@@ -22,8 +23,8 @@ export function resolveRelationships(
 ): void {
   const byFile = entitiesByFile(document);
   const targetOf = (from: Entity, relation: Relationship) => byFile.get(resolve(dirname(from.file), relation.entity.from));
-  const fail = (code: string, message: string, position: SourcePosition, fix: string | null = null) =>
-    diagnostics.push({ severity: "error", code, message, position, fix });
+  const fail = (code: string, message: string, position: SourcePosition, hint: string | null = null, more: Fixes = {}) =>
+    diagnostics.push({ severity: "error", code, message, position, hint, ...more });
 
   /**
    * The `belongs-to` of `holder` (the key holder) that a has-many or has-one of `entity` follows, by the ladder of ADR-0070:
@@ -51,6 +52,8 @@ export function resolveRelationships(
           "MESH_INVERSE_UNKNOWN",
           `inverse=:${authored} names no belongs-to of ${holderName}.${suggestion ? ` Did you mean inverse=:${suggestion}?` : names.length ? ` The belongs-to from ${holder.fqn} to ${entity.fqn}: ${list}.` : ""}`,
           position,
+          null,
+          didYouMean(position, `:${authored}`, [suggestion && `:${suggestion}`]),
         );
         delete relation.inverse;
         return undefined;

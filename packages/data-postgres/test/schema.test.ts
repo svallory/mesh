@@ -172,7 +172,7 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
       severity: "error", code: "MESH_SCHEMA_IDENTIFIER",
       message: `"${name}" cannot be used as a Postgres table name: it contains a character that the schema tools cannot quote safely (double quote or control character)`,
       position: { file: "src/domain/post.mesh.mx", line: 1, column: 0, offset: 0 },
-      fix: "Remove double quotes and ASCII control characters from the table name",
+      hint: "Remove double quotes and ASCII control characters from the table name",
     });
   });
 
@@ -181,7 +181,7 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(error.diagnostic).toMatchObject({
       code: "MESH_SCHEMA_IDENTIFIER",
       message: `"${long}" cannot be used as a Postgres table name: Postgres keeps the first 63 bytes of a name and would store it as "${"t".repeat(63)}"`,
-      fix: 'Give the table a name of at most 63 bytes with table="..."',
+      hint: 'Give the table a name of at most 63 bytes with table="..."',
     });
     expect(schemaView(input({ "post.mesh.mx": entity("Post", "t".repeat(63)) })).tables[0]!.nameLiteral).toBe(JSON.stringify("t".repeat(63)));
   });
@@ -202,10 +202,10 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(error.diagnostic).toMatchObject({
       code: "MESH_SCHEMA_IDENTIFIER", position: { file: "src/domain/user.mesh.mx", line: 4, column: 4 },
       message: `"${"s".repeat(64)}" cannot be used as a Postgres column name: Postgres keeps the first 63 bytes of a name and would store it as "${"s".repeat(63)}"`,
-      fix: "Give the attribute a name of at most 63 bytes",
+      hint: "Give the attribute a name of at most 63 bytes",
     });
     changed.attributes[1]!.name = 's"core';
-    expect(emitError(() => schemaView({ document: { entities: [changed] }, config })).diagnostic.fix).toBe("Remove double quotes and ASCII control characters from the column name");
+    expect(emitError(() => schemaView({ document: { entities: [changed] }, config })).diagnostic.hint).toBe("Remove double quotes and ASCII control characters from the column name");
   });
 
   test("MESH_SCHEMA_IDENTIFIER: a unique constraint whose derived name is over 63 bytes while each part is under it", () => {
@@ -215,7 +215,7 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(error.diagnostic).toMatchObject({
       code: "MESH_SCHEMA_IDENTIFIER",
       message: `The unique constraint of Post.${attribute} would be named "${table}_${attribute}_unique", 68 bytes; Postgres keeps the first 63, so every push would see a difference`,
-      fix: "Shorten the table or the attribute name",
+      hint: "Shorten the table or the attribute name",
       position: { line: 4, column: 4 },
     });
     // The same lengths without unique, and a unique whose name fits, build.
@@ -232,7 +232,7 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
       severity: "error", code: "MESH_SCHEMA_DUPLICATE_TABLE",
       message: 'Entities b.Note (src/domain/b/note.mesh.mx) and a.Post (src/domain/a/post.mesh.mx) both use the Postgres table "posts"',
       position: { file: "src/domain/a/post.mesh.mx", line: 1, column: 0, offset: 0 },
-      fix: 'Set table="..." on one of the two entities',
+      hint: 'Set table="..." on one of the two entities',
     });
   });
 
@@ -244,7 +244,7 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(error.diagnostic).toMatchObject({
       code: "MESH_SCHEMA_DUPLICATE_TABLE",
       message: 'Entity billing.Log (src/domain/billing/log.mesh.mx) uses the Postgres table "mesh_outbox", which is Mesh\'s own once the project declares an event: it holds the outbox',
-      fix: 'Set table="..." on the entity to another name',
+      hint: 'Set table="..." on the entity to another name',
     });
   });
 
@@ -263,7 +263,7 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     changed.attributes[1]!.name = "authorId";
     const error = emitError(() => schemaView({ document: { entities: [changed] }, config }));
     expect(error.diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_DUPLICATE_COLUMN", message: '"authorId" and "authorId" in entity blog.Post are the same Postgres column', fix: "Rename one",
+      code: "MESH_SCHEMA_DUPLICATE_COLUMN", message: '"authorId" and "authorId" in entity blog.Post are the same Postgres column', hint: "Rename one",
     });
   });
 });
@@ -377,7 +377,7 @@ describe("the multi-process core tables", () => {
     expect(emitError(() => schemaView(withBus(emit, MULTI))).diagnostic).toMatchObject({
       code: "MESH_SCHEMA_DUPLICATE_TABLE",
       message: 'Entity Proc (src/domain/proc.mesh.mx) uses the Postgres table "mesh_delivery_process", which is Mesh\'s own once the project\'s bus declares multi-process: it holds the processes that deliver',
-      fix: 'Set table="..." on the entity to another name',
+      hint: 'Set table="..." on the entity to another name',
     });
     expect(schemaView(withBus(emit, ["ordered-delivery", "replay", "subscribe"])).tables.map((table) => table.entity)).toContain("Proc");
     expect(schemaView(withBus(emit, undefined)).tables.map((table) => table.entity)).toContain("Proc");

@@ -141,7 +141,7 @@ export function generatedImportDiagnostics(projectRoot: string, emitters: readon
     catch {
       diagnostics.push({ severity: "error", code: "MESH_GENERATED_IMPORT",
         message: `generated code imports "${specifier}", which is not installed in this project. Run: bun add ${specifier}`,
-        position: { file: "mesh.config.ts", line: 1, column: 0, offset: 0 }, fix: null });
+        position: { file: "mesh.config.ts", line: 1, column: 0, offset: 0 }, hint: null });
     }
   }
   return diagnostics;
@@ -173,7 +173,7 @@ export async function generateFiles(input: EmitInput, adapter?: AdapterBuild | n
           code: "MESH_EMIT_PATH",
           message: `Emitter "${emitter.name}" produced the path "${file.path}", which is not a project-relative path`,
           position: { file: "mesh.config.ts", line: 1, column: 0, offset: 0 },
-          fix: "Report this emitter bug: a generated path must be relative to the project root",
+          hint: "Report this emitter bug: a generated path must be relative to the project root",
         });
       }
       const owner = owners.get(file.path);
@@ -245,7 +245,7 @@ function entryKind(info: Stats): string {
 
 function writeError(file: string, message: string): EmitError {
   return new EmitError({ severity: "error", code: "MESH_WRITE_PATH", message,
-    position: { file, line: 1, column: 0, offset: 0 }, fix: null });
+    position: { file, line: 1, column: 0, offset: 0 }, hint: null });
 }
 
 /** Replace, never truncate, an existing inode. Exclusive creation means a

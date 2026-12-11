@@ -24,7 +24,7 @@ type Files = Record<string, string>;
 const build = (files: Files) =>
   buildModel({ root, domainRoot: "src/domain", files: Object.entries(files).map(([file, source]) => ({ file, source })) });
 /** Each diagnostic as `[file, line, column, code, message, fix]`. */
-const found = (files: Files) => build(files).diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.fix]);
+const found = (files: Files) => build(files).diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint]);
 
 const entity = (name: string, { imports = "", lines = "" } = {}) =>
   `${imports}entity :${name}\n  attributes\n    uuid :id primary-key\n${lines}  actions auto=[:read]\n  policies\n    policy :anyone\n      authorize-if=() => true\n`;

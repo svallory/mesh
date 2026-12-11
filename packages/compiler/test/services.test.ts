@@ -111,7 +111,7 @@ service :Work
 `;
 const project = (files: Files) => ({ root: "/project", domainRoot: "src/domain", files: Object.entries(files).map(([file, source]) => ({ file, source })) });
 const build = (files: Files, domain: Files = DOMAIN) => buildModel(project({ ...domain, ...files }));
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
 /** A service file of `lines` under `service :Work`, after `imports`. */
 const work = (lines: string, imports = HEAD) => ({ [WORK_FILE]: `${imports}service :Work\n${lines}` });
 /** An operation of two entities, so no one-entity warning, with `body` as its run and `extra` lines before it. */

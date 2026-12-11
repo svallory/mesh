@@ -17,7 +17,7 @@ beforeAll(async () => { fixture = await project(); });
 afterAll(() => fixture.close());
 
 const errors = (diagnostics: readonly Diagnostic[]) => diagnostics.filter((d) => d.severity === "error");
-const brief = (d: Diagnostic) => ({ code: d.code, message: d.message, at: `${d.position.file}:${d.position.offset}`, fix: d.fix });
+const brief = (d: Diagnostic) => ({ code: d.code, message: d.message, at: `${d.position.file}:${d.position.offset}`, fix: d.hint });
 const build = (filters: readonly string[], extra = "", more: Record<string, string> = {}) => fixture.build(invoice(filters, extra), more);
 const FIX_COMPUTED = "rewrite computed :label as one expression Mesh translates, or write the condition over the members it reads";
 
@@ -34,7 +34,7 @@ describe("MESH_EXPR_NOT_SQL", () => {
 
   test("a path read from a quantifier's element is named from that element, as written", () => {
     const built = build(['() => &lines.some((l) => l.invoice.customer.label === "x")', "() => &customer.invoices.some((i) => i.nLines > 1)"]);
-    expect(errors(built.diagnostics).map((d) => [d.code, d.message, d.fix])).toEqual([
+    expect(errors(built.diagnostics).map((d) => [d.code, d.message, d.hint])).toEqual([
       ["MESH_EXPR_NOT_SQL", "the filter of read :r0 of billing.Invoice must run as SQL, and l.invoice.customer.label is a computed field Mesh runs in memory (arithmetic on values that are not numbers)", FIX_COMPUTED],
     ]);
   });
@@ -103,7 +103,7 @@ describe("a rollup where SQL is required (m10-rollups, R22)", () => {
     expect(capabilityDiagnostics(built.document!, adapter(["aggregates", "conditions", "joins"]))).toEqual([]);
     const at = (needle: string, from = 0) => source.indexOf(needle, from);
     const joins = "which runs as a subquery, and the data adapter \"test\" does not declare the joins capability | Use a data adapter that declares joins";
-    expect(capabilityDiagnostics(built.document!, adapter(["aggregates", "conditions"])).map((d) => `${d.position.offset} ${d.message} | ${d.fix}`)).toEqual([
+    expect(capabilityDiagnostics(built.document!, adapter(["aggregates", "conditions"])).map((d) => `${d.position.offset} ${d.message} | ${d.hint}`)).toEqual([
       `${at("&nLines > 2")} the filter of read :r0 of billing.Invoice reads &nLines through a relationship, ${joins}`,
       `${at("&bigLines > 0")} the filter of read :r0 of billing.Invoice reads &bigLines through a relationship, ${joins}`,
       `${at("&qtyTotal\n")} the sort of read :sorted of billing.Invoice reads &qtyTotal through a relationship, ${joins}`,
@@ -179,7 +179,7 @@ describe("legal neighbours build clean", () => {
 
 describe("the capabilities a condition needs (MESH_CAPABILITY)", () => {
   const adapter = (capabilities: string[]) => ({ kind: "data-adapter" as const, name: "test", build: "x", options: {}, capabilities: { adapter: "test", capabilities } }) as never;
-  const lines = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => `${d.position.offset} ${d.message} | ${d.fix}`);
+  const lines = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => `${d.position.offset} ${d.message} | ${d.hint}`);
   test("a condition needs conditions; one that crosses a relationship needs joins, at each crossing", () => {
     const built = build(["({ actor }) => &customer.ownerId === actor.id && &lines.length > 1", "({ input }) => &customer.id === input.customerId"], "    read :sorted\n      sort\n        asc &dueOn\n");
     expect(errors(built.diagnostics)).toEqual([]);
@@ -204,7 +204,7 @@ describe("the joins fix names the related record's own key", () => {
     const customer = FILES["billing/customer.mesh.mx"]!.replace("uuid :id primary-key", "uuid :code primary-key");
     const built = build(["({ actor }) => &customer.ownerId === actor.id"], "", { "billing/customer.mesh.mx": customer });
     expect(errors(built.diagnostics)).toEqual([]);
-    expect(capabilityDiagnostics(built.document!, adapter).map((d) => d.fix)).toEqual([
+    expect(capabilityDiagnostics(built.document!, adapter).map((d) => d.hint)).toEqual([
       "Use a data adapter that declares joins, or compare the related record's key (`&customer.code`), which needs no join",
     ]);
   });

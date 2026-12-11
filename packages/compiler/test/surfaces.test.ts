@@ -107,7 +107,7 @@ const build = (surfaces: Files | undefined, domain: Files = DOMAIN, root = "src/
     files: Object.entries(domain).map(([file, source]) => ({ file, source })),
     ...(surfaces ? { surfaces: { root, files: Object.entries(surfaces).map(([file, source]) => ({ file, source })) } } : {}),
   });
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint]);
 /** The errors only (the fixture's command answered by `update on=` builds clean). */
 const errors = (result: ReturnType<typeof build>) => brief(result.diagnostics.filter((d) => d.severity === "error"));
 const admin = (lines: string, imports = IMPORT) => ({ [ADMIN_FILE]: `${imports}surface :admin\n${lines}` });
