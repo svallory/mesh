@@ -55,7 +55,7 @@ const files = (extra: Record<string, string | null> = {}) => ({
   }).flatMap(([file, source]) => (source === null ? [] : [{ file, source }])),
 });
 const build = (extra: Record<string, string | null> = {}) => buildModel(files(extra));
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint]);
 const errors = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.severity === "error"));
 
 /** Task, Dependency and Comment publishing nothing, for the tests of a mistake: a failed line costs no `MESH_PUBLISH` elsewhere. */

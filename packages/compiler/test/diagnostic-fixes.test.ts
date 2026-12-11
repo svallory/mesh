@@ -1,0 +1,231 @@
+// A diagnostic carries the end of its range and, where the repair is mechanical, the edits that fix it (ruling D64).
+// Each producer is checked the same way: the build reports the diagnostic, its range covers what the author wrote, the
+// fix applied to the source gives the line the author meant, and the fixed project no longer reports it.
+import { describe, expect, test } from "bun:test";
+import type { Diagnostic, DiagnosticFix } from "@meshfw/model";
+import { buildModel, meshDiagnostic, type MxDiagnostic } from "../src/front-end/build.ts";
+import { architectureFileText } from "../src/front-end/architecture-file.ts";
+
+type Files = Record<string, string>;
+type Options = { domainRoot?: string; surfaces?: Files };
+
+const build = (files: Files, { domainRoot, surfaces }: Options = {}) =>
+  buildModel({
+    root: "/project",
+    ...(domainRoot ? { domainRoot } : {}),
+    files: Object.entries(files).map(([file, source]) => ({ file, source })),
+    ...(surfaces ? { surfaces: { root: "src/surfaces", files: Object.entries(surfaces).map(([file, source]) => ({ file, source })) } } : {}),
+  });
+
+/** The fix applied to the text: every edit against the original text, the last one first. */
+function applyFix(source: string, fix: DiagnosticFix): string {
+  return [...fix.edits].sort((a, b) => b.offset - a.offset).reduce((text, edit) => text.slice(0, edit.offset) + edit.newText + text.slice(edit.end), source);
+}
+
+interface Case {
+  files: Files;
+  options?: Options;
+  code: string;
+  /** The text the diagnostic's range covers. */
+  written: string;
+  /** The text the fix replaces and what it writes instead, as `source.replace(from, to)` makes it. */
+  from: string;
+  to: string;
+}
+
+/** Builds, finds the one diagnostic of `code`, applies its one fix and builds again. */
+function checkFix({ files, options = {}, code, written, from, to }: Case): Diagnostic {
+  const all = { ...files, ...options.surfaces };
+  const found = build(files, options).diagnostics.filter((d) => d.code === code);
+  expect(found).toHaveLength(1);
+  const d = found[0]!;
+  const source = all[d.position.file];
+  expect(source).toBeDefined();
+  expect(d.end).toBeDefined();
+  expect(source!.slice(d.position.offset, d.end!.offset)).toBe(written);
+  expect(d.end!.line).toBe(d.position.line);
+  expect(d.end!.column - d.position.column).toBe(written.length);
+  expect(d.fixes).toHaveLength(1);
+  const fixed = applyFix(source!, d.fixes![0]!);
+  expect(source!.includes(from)).toBe(true);
+  expect(fixed).toBe(source!.replace(from, to));
+  const refile = (set: Files | undefined) => set && Object.fromEntries(Object.entries(set).map(([file, text]) => [file, file === d.position.file ? fixed : text]));
+  const again = build(refile(files)!, { ...options, ...(options.surfaces ? { surfaces: refile(options.surfaces) } : {}) });
+  expect(again.diagnostics.filter((x) => x.code === code && x.position.file === d.position.file && x.position.line === d.position.line)).toEqual([]);
+  return d;
+}
+
+const TODO = "entity :Todo\n  attributes\n    uuid :id primary-key\n    string :title\n";
+const todo = (rest: string) => ({ "todo/todo.mesh.mx": TODO + rest });
+
+describe("fixes Mesh writes for MX's diagnostics (meshDiagnostic)", () => {
+  test("MESH_UNSPACED_NAME: the spaced spelling", () => {
+    checkFix({ files: todo("    string:note\n"), code: "MESH_UNSPACED_NAME", written: "string:note", from: "string:note", to: "string :note" });
+  });
+
+  test("MESH_DUPLICATE_OPTION: the dropped option goes, so the line keeps its meaning", () => {
+    checkFix({ files: todo("    string :a :b\n"), code: "MESH_DUPLICATE_OPTION", written: ":a", from: "string :a :b", to: "string :b" });
+    checkFix({ files: todo("    string :a min=1 min=2\n"), code: "MESH_DUPLICATE_OPTION", written: "min=1", from: "min=1 min=2", to: "min=2" });
+  });
+
+  test("MESH_NAME: a name written as a string becomes the atom", () => {
+    const d = checkFix({ files: todo('  actions auto=[:read]\n    read name="settled"\n'), code: "MESH_NAME", written: "name=\"settled\"", from: 'name="settled"', to: ":settled" });
+    expect(d.fixes![0]!.title).toBe("Write `:settled`");
+  });
+
+  test("a string name Mesh cannot write as an atom gets no fix", () => {
+    const d = build(todo('  actions auto=[:read]\n    read name="two words"\n')).diagnostics.find((x) => x.code === "MESH_NAME");
+    expect(d).toBeDefined();
+    expect(d!.fixes).toBeUndefined();
+  });
+});
+
+describe("fixes of the builder's own checks", () => {
+  test("an authored `member name=` line becomes the member line", () => {
+    checkFix({ files: todo('  actions\n    update :change\n      input\n        member name="title"\n'), code: "MESH_SYNTAX", written: "member", from: 'member name="title"', to: "&title" });
+    checkFix({
+      files: todo('  actions\n    update :change\n      do\n        set\n          member name="title" value="new"\n'),
+      code: "MESH_SYNTAX", written: "member", from: 'member name="title" value="new"', to: '&title="new"',
+    });
+  });
+
+  test("a member of the entity, misspelt: the member it means", () => {
+    checkFix({ files: todo("  actions\n    update :change\n      input\n        &titel\n"), code: "MESH_UNKNOWN_MEMBER", written: "&titel", from: "&titel", to: "&title" });
+  });
+
+  test("an action of the entity, misspelt in `actions=`", () => {
+    checkFix({
+      files: todo("  actions auto=[:read]\n    update :change\n  policies\n    policy :p actions=[&chnage] authorize-if=() => true\n"),
+      code: "MESH_UNKNOWN_ACTION", written: "&chnage", from: "&chnage", to: "&change",
+    });
+  });
+
+  test("an imported entity, misspelt, and a member of a namespace import", () => {
+    const list = "entity :List\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n";
+    const task = (imports: string, entity: string) =>
+      `${imports}entity :Task\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :list entity=${entity}\n  actions auto=[:read]\n`;
+    checkFix({
+      files: { "todo/list.mesh.mx": list, "todo/task.mesh.mx": task('import { List } from "./list.mesh.mx"\n', "Lsit") },
+      code: "MESH_UNKNOWN_ENTITY", written: "Lsit", from: "entity=Lsit", to: "entity=List",
+    });
+    checkFix({
+      files: { "todo/list.mesh.mx": list, "todo/task.mesh.mx": task('import * as lists from "./list.mesh.mx"\n', "lists.Lst") },
+      code: "MESH_UNKNOWN_ENTITY", written: "Lst", from: "lists.Lst", to: "lists.List",
+    });
+  });
+
+  test("inverse= names a belongs-to back, misspelt", () => {
+    const collaborator = 'import { Membership } from "./membership.mesh.mx"\nentity :Collaborator\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :memberships entity=Membership inverse=:collaborater\n  actions auto=[:read]\n';
+    const membership = 'import { Collaborator } from "./collaborator.mesh.mx"\nentity :Membership\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :collaborator entity=Collaborator\n  actions auto=[:read]\n';
+    checkFix({
+      files: { "app/collaborator.mesh.mx": collaborator, "app/membership.mesh.mx": membership },
+      code: "MESH_INVERSE_UNKNOWN", written: ":collaborater", from: "inverse=:collaborater", to: "inverse=:collaborator",
+    });
+  });
+
+  test("relate's create= names an action of the target, misspelt", () => {
+    const album = 'import { Track } from "./track.mesh.mx"\nentity :Album\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :tracks entity=Track\n  actions auto=[:read]\n    create :make\n      do\n        relate &tracks create=:ad\n';
+    const track = 'import { Album } from "./album.mesh.mx"\nentity :Track\n  attributes\n    uuid :id primary-key\n    string :name\n  relationships\n    belongs-to :album entity=Album\n  actions auto=[:read]\n    create :add\n      input\n        &name\n        &album\n';
+    checkFix({ files: { "album.mesh.mx": album, "track.mesh.mx": track }, code: "MESH_UNKNOWN_ACTION", written: ":ad", from: "create=:ad", to: "create=:add" });
+  });
+
+  test("an aggregate part's prop=, misspelt", () => {
+    const task = "entity :Task\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n";
+    const dependency = 'import { Task } from "./task.mesh.mx"\nentity :Dependency\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :dependent entity=Task\n    belongs-to :prerequisite entity=Task\n  actions auto=[:read]\n';
+    const aggregate = 'import { Task } from "./task.mesh.mx"\nimport { Dependency } from "./dependency.mesh.mx"\naggregate :TaskAggregate\n  root entity=Task\n  entities\n    Dependency prop=:dependnt\n';
+    checkFix({
+      files: { "work/task.mesh.mx": task, "work/dependency.mesh.mx": dependency, "work/task-aggregate.mesh.mx": aggregate },
+      code: "MESH_AGGREGATE_PART", written: ":dependnt", from: "prop=:dependnt", to: "prop=:dependent",
+    });
+  });
+
+  describe("surfaces and services", () => {
+    const task = "entity :Task\n  attributes\n    uuid :id primary-key\n    string :title\n  actions auto=[:read]\n    update :complete\n  policies\n    policy :anyone\n      authorize-if=() => true\n";
+    const domain = { "src/domain/work/task.mesh.mx": task };
+    const surface = (lines: string) => ({ "src/surfaces/admin/admin.mesh.mx": `import { Task } from "../../domain/work/task.mesh.mx"\nsurface :admin\n${lines}` });
+
+    test("a surface's fields= and action line, misspelt", () => {
+      checkFix({
+        files: domain, options: { domainRoot: "src/domain", surfaces: surface("  expose :tasks entity=Task fields=[:id, :titel]\n") },
+        code: "MESH_UNKNOWN_MEMBER", written: ":titel", from: ":titel", to: ":title",
+      });
+      checkFix({
+        files: domain, options: { domainRoot: "src/domain", surfaces: surface("  expose :tasks entity=Task\n    action :complet\n") },
+        code: "MESH_UNKNOWN_ACTION", written: "action :complet", from: "action :complet", to: "action :complete",
+      });
+    });
+
+    const service = (operation: string, policies = "") => ({
+      ...domain,
+      "src/domain/work/work.mesh.mx": `import { Task } from "./task.mesh.mx"\nservice :Work\n  operation :go\n${operation}    run() {\n      return 1\n    }\n${policies}`,
+    });
+
+    test("a uses line's actions=, misspelt", () => {
+      checkFix({
+        files: service("    uses entity=Task actions=[:read, :compleet]\n"), options: { domainRoot: "src/domain" },
+        code: "MESH_UNKNOWN_ACTION", written: ":compleet", from: ":compleet", to: ":complete",
+      });
+    });
+
+    test("a service policy's actions=, misspelt", () => {
+      checkFix({
+        files: service("    uses entity=Task actions=[:read, :complete]\n", "  policies\n    policy :p actions=[&og] authorize-if=() => true\n"),
+        options: { domainRoot: "src/domain" },
+        code: "MESH_UNKNOWN_ACTION", written: "&og", from: "&og", to: "&go",
+      });
+    });
+  });
+
+  describe("the architecture file", () => {
+    const IMPORT = 'import { MeshRecommended } from "meshfw/architecture"\n';
+    const arch = (lines: string) => ({ [architectureFileText]: `${IMPORT}architecture :project\n${lines}` });
+
+    test("a preset, misspelt", () => {
+      checkFix({ files: arch("  use preset=MeshRecomended\n"), code: "MESH_UNKNOWN_IMPORT", written: "MeshRecomended", from: "MeshRecomended", to: "MeshRecommended" });
+    });
+
+    test("a rule, misspelt or written in camelCase", () => {
+      checkFix({ files: arch("  disable :serviceTouchesOneEntity\n"), code: "MESH_UNKNOWN_RULE", written: ":serviceTouchesOneEntity", from: ":serviceTouchesOneEntity", to: ":service-touches-one-entity" });
+      checkFix({ files: arch("  disable :service-touches-one-entty\n"), code: "MESH_UNKNOWN_RULE", written: ":service-touches-one-entty", from: ":service-touches-one-entty", to: ":service-touches-one-entity" });
+    });
+
+    test("a rule with no near name gets the end and no fix", () => {
+      const d = build(arch("  severity :cross-aggregate level=:error\n")).diagnostics.find((x) => x.code === "MESH_UNKNOWN_RULE")!;
+      expect(d.end!.offset - d.position.offset).toBe(":cross-aggregate".length);
+      expect(d.fixes).toBeUndefined();
+    });
+  });
+});
+
+describe("meshDiagnostic carries MX's end and fixes for project files", () => {
+  const source = "entity :Todo\n  atributes\n";
+  const fix = { title: "Rename to `attributes`", edits: [{ offset: 15, end: 24, newText: "attributes" }] };
+  const base = { severity: "error", code: "MESH_UNKNOWN_TAG", message: "m", line: 2, column: 2, offset: 15, end: { line: 2, column: 11, offset: 24 }, fixes: [fix] } as unknown as MxDiagnostic;
+
+  test("in the file being built, as MX gives them", () => {
+    const d = meshDiagnostic(base, "a.mesh.mx", undefined, source);
+    expect(d.end).toEqual({ line: 2, column: 11, offset: 24 });
+    expect(d.fixes).toEqual([fix]);
+    expect(applyFix(source, d.fixes![0]!)).toBe("entity :Todo\n  attributes\n");
+  });
+
+  test("in another project file, with the offsets counted in that file's text", () => {
+    const elsewhere = { ...base, offset: -1, file: "/p/other.mesh.mx", end: { line: 2, column: 11, offset: -1 }, fixes: undefined } as unknown as MxDiagnostic;
+    const d = meshDiagnostic(elsewhere, "a.mesh.mx", () => ({ kind: "project", file: "other.mesh.mx", source }));
+    expect(d.position).toEqual({ file: "other.mesh.mx", line: 2, column: 2, offset: 15 });
+    expect(d.end).toEqual({ line: 2, column: 11, offset: 24 });
+    expect(d.fixes).toBeUndefined();
+  });
+
+  test("a fix whose edits MX could not place in a file is dropped", () => {
+    const unplaced = { ...base, fixes: [{ title: "t", edits: [{ offset: -1, end: -1, newText: "x" }] }] } as unknown as MxDiagnostic;
+    expect(meshDiagnostic(unplaced, "a.mesh.mx", undefined, source).fixes).toBeUndefined();
+  });
+
+  test("a file the build has not read: no end and no fixes, as the diagnostic moves to 1:0", () => {
+    const unread = { ...base, file: "/elsewhere/x.mx" } as unknown as MxDiagnostic;
+    const d = meshDiagnostic(unread, "a.mesh.mx", () => ({ kind: "unread", name: "/elsewhere/x.mx" }));
+    expect(d.end).toBeUndefined();
+    expect(d.fixes).toBeUndefined();
+  });
+});

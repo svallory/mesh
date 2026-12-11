@@ -129,12 +129,12 @@ describe("MESH_DUPLICATE_INPUT", () => {
     expect(found(built("    update :edit\n      input\n        integer :expectedVersion nullable\n      do\n        lock &version\n").diagnostics)).toEqual([
       ["MESH_DUPLICATE_INPUT", 15, 8, "Input expectedVersion conflicts with the one `lock &version` (line 17) adds"],
     ]);
-    expect(built("    update :edit\n      input\n        integer :expectedVersion nullable\n      do\n        lock &version\n").diagnostics.map((d) => d.fix)).toEqual(["rename the argument"]);
+    expect(built("    update :edit\n      input\n        integer :expectedVersion nullable\n      do\n        lock &version\n").diagnostics.map((d) => d.hint)).toEqual(["rename the argument"]);
   });
   test("a member input named like the field the lock adds: the fix names the member, not an argument", () => {
     const source = note("    update :edit\n      input\n        &expectedVersion\n      do\n        lock &version\n").replace("    integer :maybe nullable\n", "    integer :maybe nullable\n    integer :expectedVersion nullable\n");
     const diagnostics = buildModel({ root: "/p", files: [{ file: "note.mesh.mx", source }, { file: "line.mesh.mx", source: line }] }).diagnostics;
-    expect(diagnostics.map((d) => [d.code, d.position.line, d.message, d.fix])).toEqual([
+    expect(diagnostics.map((d) => [d.code, d.position.line, d.message, d.hint])).toEqual([
       ["MESH_DUPLICATE_INPUT", 16, "Input expectedVersion conflicts with the one `lock &version` (line 18) adds", "remove `&expectedVersion` from `input`, or rename the attribute"],
     ]);
   });

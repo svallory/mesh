@@ -86,7 +86,7 @@ describe("MESH_TEMPLATE_RENDER", () => {
       code: "MESH_TEMPLATE_RENDER",
       message: 'Generator "types" cannot render .mesh-generators/types.ts.jig: Missing token ")"',
       position: { file: ".mesh-generators/types.ts.jig", line: 2, column: 6, offset: 0 },
-      fix: "Fix the template; it receives the view documented for this generator",
+      hint: "Fix the template; it receives the view documented for this generator",
     });
   });
 
@@ -107,7 +107,7 @@ test("output the formatter rejects is positioned on the template, naming the gen
   expect(error.diagnostic.message).toStartWith(
     'Generator "types" cannot render .mesh-generators/types.ts.jig: rendered output for generated/domain/todo/list.types.ts is not valid TypeScript: ',
   );
-  expect(error.diagnostic.fix).toBe("Fix the template so that it prints valid TypeScript");
+  expect(error.diagnostic.hint).toBe("Fix the template so that it prints valid TypeScript");
 });
 
 describe("templates only render", () => {

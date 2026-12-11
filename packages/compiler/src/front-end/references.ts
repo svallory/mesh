@@ -1,4 +1,5 @@
-import type { Import } from "@meshfw/model";
+import type { DiagnosticFix, Import, SourcePosition } from "@meshfw/model";
+import type { Fixes } from "../model/diagnostics.ts";
 import { nearestName } from "./nearest-name.ts";
 import type { SyntaxNode } from "./tree.ts";
 
@@ -82,7 +83,11 @@ export interface ReferenceKind {
 export type Resolution =
   /** `declared` is the name in the declaring file: an alias's imported name, a namespace member's name, the own declaration's name. */
   | { ok: true; identifier: string; from: string; declared: string }
-  | { ok: false; code: string; message: string; offset: number; fix?: string }
+  /**
+   * `end` and `fixes` are offsets in the file, present when the build can name what the author meant: each fix replaces
+   * the misspelt name (`renamed`).
+   */
+  | { ok: false; code: string; message: string; offset: number; fix?: string; end?: number; fixes?: DiagnosticFix[] }
   /** A reference through a name two imports bind: `MESH_DUPLICATE_IMPORT` already reports it. */
   | { ok: false; reported: true };
 
@@ -96,7 +101,9 @@ export function resolveReference(written: WrittenReference, scope: ReferenceScop
   const { qualifier, name } = written;
   if (scope.duplicates.has(qualifier?.name ?? name)) return { ok: false, reported: true };
   const identifier = referenceText(written);
-  const fail = (message: string, offset: number, fix?: string): Resolution => ({ ok: false, code: kind.code, message, offset, ...(fix ? { fix } : {}) });
+  const fail = (message: string, offset: number, fix?: string, rename?: Rename): Resolution => ({
+    ok: false, code: kind.code, message, offset, ...(fix ? { fix } : {}), ...(rename ? renamed(rename) : {}),
+  });
   const unknown = (detail = "") => {
     const all = candidates(scope, kind);
     // `Invoice` where the file imports its file as a namespace: the member, qualified (`billing.Invoice`).
@@ -107,7 +114,9 @@ export function resolveReference(written: WrittenReference, scope: ReferenceScop
     }
     const member = qualifier ? undefined : nearestName(name, [...members.keys()]);
     const suggestion = nearestName(identifier, all) ?? (member === undefined ? undefined : members.get(member));
-    return fail(`${identifier} is not an imported ${kind.noun}${detail}.${suggestion ? ` Did you mean ${suggestion}?` : ""}`, qualifier?.offset ?? written.offset);
+    // Only a bare name is replaced: the text between a qualifier and its member may hold blanks or comments.
+    return fail(`${identifier} is not an imported ${kind.noun}${detail}.${suggestion ? ` Did you mean ${suggestion}?` : ""}`, qualifier?.offset ?? written.offset,
+      undefined, qualifier ? undefined : { offset: written.offset, name, candidate: suggestion });
   };
   if (!qualifier) {
     const imported = scope.imports.get(name);
@@ -155,7 +164,37 @@ export function resolveReference(written: WrittenReference, scope: ReferenceScop
     `${identifier} is not an imported ${kind.noun}: ${imported.from} declares ${members.map((member) => `\`${member}\``).join(", ") || "nothing"}.${nearest ? ` Did you mean ${qualifier.name}.${nearest}?` : ""}`,
     written.offset,
     nearest ? `write \`${qualifier.name}.${nearest}\`` : undefined,
+    { offset: written.offset, name, candidate: nearest },
   );
+}
+
+/**
+ * The end and the fixes of a reference that did not resolve, as a diagnostic carries them: `resolveReference` gives
+ * offsets, and the diagnostic's end is a position too.
+ */
+export function resolutionFixes(
+  resolution: { readonly end?: number; readonly fixes?: readonly DiagnosticFix[] },
+  at: (offset: number) => SourcePosition,
+): Fixes {
+  if (resolution.end === undefined) return {};
+  const { line, column, offset } = at(resolution.end);
+  // A shipped mixin's lines are positioned at the `use` line of the file that includes it: its offsets index no file there.
+  if (offset !== resolution.end) return {};
+  return { end: { line, column, offset }, ...(resolution.fixes?.length ? { fixes: resolution.fixes } : {}) };
+}
+
+/** A name written at `offset` and the name the author may mean, for `renamed`. */
+interface Rename {
+  offset: number;
+  name: string;
+  candidate: string | undefined;
+}
+
+/** The end of a misspelt name and, when there is a candidate, the fix that writes it instead. */
+function renamed({ offset, name, candidate }: Rename): { end: number; fixes?: DiagnosticFix[] } {
+  const end = offset + name.length;
+  if (candidate === undefined || candidate === name) return { end };
+  return { end, fixes: [{ title: `Replace with \`${candidate}\``, edits: [{ offset, end, newText: candidate }] }] };
 }
 
 /** The name a named import's local stands for in the imported file: `PayInvoice` for `Pay` in `import { PayInvoice as Pay }`. */

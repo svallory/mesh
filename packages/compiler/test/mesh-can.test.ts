@@ -28,7 +28,7 @@ const policies = (...lines: string[]) => `  policies\n${lines.map((line) => `   
 
 const build = (source: string) => buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source }] });
 const errors = (source: string) =>
-  build(source).diagnostics.filter((d) => d.severity === "error").map((d) => ({ code: d.code, message: d.message, fix: d.fix, offset: d.position.offset }));
+  build(source).diagnostics.filter((d) => d.severity === "error").map((d) => ({ code: d.code, message: d.message, fix: d.hint, offset: d.position.offset }));
 const codes = (source: string) => build(source).diagnostics.map((d) => `${d.severity}:${d.code}`);
 const go = (source: string) => build(source).document!.entities[0]!.actions.find((a) => a.name === "go")!;
 

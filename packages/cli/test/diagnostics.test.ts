@@ -23,7 +23,7 @@ test("summary counts both severities after all diagnostics", () => {
 
 test("each line prints its own code: a Mesh error, a Mesh warning and an MX code, in the unchanged sort order", () => {
   const at = (file: string, line: number, column: number, code: string, severity: "error" | "warning", message: string) => ({
-    severity, code, message, position: { file, line, column, offset: 0 }, fix: null,
+    severity, code, message, position: { file, line, column, offset: 0 }, hint: null,
   });
   const output: string[] = [];
   printDiagnostics([

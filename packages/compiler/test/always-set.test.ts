@@ -10,7 +10,7 @@ const build = (files: Record<string, string>): BuildResult =>
   buildModel({ root: "/p", files: Object.entries(files).map(([file, source]) => ({ file, source })) });
 /** Each diagnostic as `line:column CODE message`, in the file named. */
 const said = (result: BuildResult) => result.diagnostics.map((d) => `${d.position.file}:${d.position.line}:${d.position.column} ${d.code} ${d.message}`);
-const fixes = (result: BuildResult) => result.diagnostics.map((d) => d.fix);
+const fixes = (result: BuildResult) => result.diagnostics.map((d) => d.hint);
 
 const note = (actions: string, attributes = "") => `entity :Note
   attributes

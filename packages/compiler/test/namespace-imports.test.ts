@@ -46,7 +46,7 @@ const project = (lineSource: string, extra: Record<string, string> = {}) => ({
 });
 const build = (lineSource: string, extra: Record<string, string> = {}) => buildModel(project(lineSource, extra));
 const entityOf = (result: ReturnType<typeof buildModel>, name: string): Entity => result.document!.entities.find((e) => e.name === name)!;
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.code, d.message, d.position.line, d.position.column, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.code, d.message, d.position.line, d.position.column, d.hint]);
 
 /** Projects written to disk, for a helper module, which the build finds on disk. */
 const roots: string[] = [];
@@ -327,7 +327,7 @@ describe("namespace import forms", () => {
   });
 
   test('"meshfw" stays a named import of `Mesh` alone', () => {
-    expect(build(line('import * as M from "meshfw"', "    belongs-to :invoice entity=Line\n")).diagnostics.map((d) => [d.code, d.fix])).toEqual([["MESH_IMPORT_FORM", 'write `import { Mesh } from "meshfw"`']]);
+    expect(build(line('import * as M from "meshfw"', "    belongs-to :invoice entity=Line\n")).diagnostics.map((d) => [d.code, d.hint])).toEqual([["MESH_IMPORT_FORM", 'write `import { Mesh } from "meshfw"`']]);
   });
 });
 

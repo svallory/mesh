@@ -54,6 +54,7 @@ import {
 import { RELATIONSHIP_KINDS, SYNTAX_MESSAGES } from "./contracts.ts";
 import { PASCAL_CASE, conceptFileLabel, conceptFileProblems } from "./concept-file.ts";
 import { MX_TO_MESH_CODES } from "./diagnostic-codes.ts";
+import { mxDiagnosticFixes } from "./mx-fixes.ts";
 import { MESH_EXTENSIONS } from "./extensions.ts";
 import { MESH_DIALECT } from "./dialect.ts";
 import { MESHFW_ARCHITECTURE, architectureFileText, isArchitectureFileName, readArchitectureFile } from "./architecture-file.ts";
@@ -61,8 +62,8 @@ import { MESHFW_MIXINS, SHIPPED_MIXIN_NAMES, shippedMixinText } from "./shipped-
 import { hasMeshExtension, meshExtensionsText } from "./extensions.ts";
 import { askCallsOf, asynchronyOf, copyExpression, demotionOf, entityCallsOf, privilegedCallsOf, publishTargetsOf, scopeReachOf } from "./expression.ts";
 import { checkExpressions } from "../model/index.ts";
-import { error, offsetAt, positionAt, type BuildResult, type ProjectDescription } from "../model/index.ts";
-import { lineHeadReference, referenceText, resolveReference, writtenReference, type ReferenceKind, type ReferenceScope, type WrittenReference } from "./references.ts";
+import { error, offsetAt, positionAt, type Fixes, type BuildResult, type ProjectDescription } from "../model/index.ts";
+import { lineHeadReference, referenceText, resolutionFixes, resolveReference, writtenReference, type ReferenceKind, type ReferenceScope, type WrittenReference } from "./references.ts";
 import { holdsAtom, literalFits } from "./literal-types.ts";
 import { nearestName } from "./nearest-name.ts";
 import {
@@ -329,8 +330,13 @@ export function attributeReaders(
   at: (offset: number) => SourcePosition = (offset) => positionAt(source, file, offset),
 ) {
   const pos = (tag: Tag) => at(tag.nameSpan.sourceStart);
-  const fail = (code: string, message: string, tag: Tag | SourcePosition, fix?: string) =>
-    diagnostics.push(error(code, message, "nameSpan" in tag ? pos(tag) : tag, fix ?? null));
+  // A diagnostic at a tag spans its name, as MX's whole-tag errors do (D64); one at a position has the end its caller gives.
+  const tagEnd = (tag: Tag) => {
+    const { line, column, offset } = at(tag.nameSpan.sourceEnd);
+    return { end: { line, column, offset } };
+  };
+  const fail = (code: string, message: string, tag: Tag | SourcePosition, fix?: string, more?: Fixes) =>
+    diagnostics.push(error(code, message, "nameSpan" in tag ? pos(tag) : tag, fix ?? null, { ...("nameSpan" in tag ? tagEnd(tag) : {}), ...more }));
   const opt = (tag: Tag, key: string) => {
     const a = attr(tag, key);
     return a ? valueOf(a) : undefined;
@@ -350,7 +356,7 @@ export function attributeReaders(
           code: "MESH_JSON_NULLABLE",
           message: "a json attribute already accepts null, so `nullable` on it has no effect",
           position: at(attrOffset(written)),
-          fix: "remove `nullable`",
+          hint: "remove `nullable`",
         });
       result.nullable = true;
     }
@@ -643,7 +649,7 @@ function readHandlers(
     owner: string;
     at: (offset: number) => SourcePosition;
     pos: (tag: Tag) => SourcePosition;
-    fail: (code: string, message: string, at: Tag | SourcePosition, fix?: string) => void;
+    fail: (code: string, message: string, at: Tag | SourcePosition, fix?: string, more?: Fixes) => void;
     events: { scope: ReferenceScope; kind: ReferenceKind };
     declaredNames: Map<CommandRef | DeclarationRef, string>;
     body: (a: Attr | undefined) => Expression;
@@ -673,7 +679,7 @@ function readHandlers(
       if (!written) continue;
       const resolved = resolveReference(written, events.scope, events.kind);
       if (!resolved.ok) {
-        if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix);
+        if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix, resolutionFixes(resolved, at));
         continue;
       }
       const position = at(written.qualifier?.offset ?? written.offset);
@@ -798,7 +804,7 @@ function ownerSections(
       }
       const resolved = resolveReference(written, scope, kind);
       if (!resolved.ok) {
-        if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix);
+        if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix, resolutionFixes(resolved, at));
         continue;
       }
       // One declaration listed twice, under one name or two (an alias, a namespace member), or listed where the section
@@ -1151,7 +1157,7 @@ function buildEntity(
     if (!written) continue; // no `mixin=` (`checkUseOptions`), or no reference (the contract's hook)
     const resolved = resolveReference(written, mixinReferences, usesKind);
     if (!resolved.ok) {
-      if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix);
+      if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix, resolutionFixes(resolved, at));
       continue;
     }
     const mixin = mixinOf(resolved.from, resolved.declared);
@@ -1250,6 +1256,8 @@ function buildEntity(
         "MESH_SYNTAX",
         "`<member>` is not a known tag: write a member line as `&name`",
         line,
+        undefined,
+        memberLineFix(line, src.source, at),
       );
     /** A check's `message=`: fixed text, or a function of the arguments `that` gets. Anything else is refused. */
     const message = (tag: Tag): string | Expression => {
@@ -1522,7 +1530,7 @@ function buildEntity(
         // `entity=List` or `entity=billing.Invoice`; an entity relates to its own type by its own name, with no import.
         const written = writtenReference(nodeOf(attr(tag, "entity")));
         const target = written ? resolveReference(written, references, entityKind) : undefined;
-        if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix);
+        if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix, resolutionFixes(target, at));
         const name = declaredName(tag);
         const kind = tag.name as Relationship["kind"];
         const inverse = atomOf(attr(tag, "inverse"))?.name;
@@ -1530,7 +1538,7 @@ function buildEntity(
         const throughAttr = kind === "has-many" ? attr(tag, "through") : undefined;
         const writtenLink = throughAttr ? writtenReference(nodeOf(throughAttr)) : undefined;
         const link = writtenLink ? resolveReference(writtenLink, references, entityKind) : undefined;
-        if (link && !link.ok && "code" in link) fail(link.code, link.message, at(link.offset), link.fix);
+        if (link && !link.ok && "code" in link) fail(link.code, link.message, at(link.offset), link.fix, resolutionFixes(link, at));
         const relation: Relationship = {
           kind,
           name,
@@ -1672,7 +1680,7 @@ function buildEntity(
         const onAttr = attr(tag, "on");
         const written = onAttr ? writtenReference(nodeOf(onAttr)) : undefined;
         const answered = written ? resolveReference(written, commandReferences, commandKind) : undefined;
-        if (answered && !answered.ok && "code" in answered) fail(answered.code, answered.message, at(answered.offset), answered.fix);
+        if (answered && !answered.ok && "code" in answered) fail(answered.code, answered.message, at(answered.offset), answered.fix, resolutionFixes(answered, at));
         // The command's class name, whatever name this file binds; none for a file the project lacks (the import is reported).
         const commandClass = answered?.ok && declaredFile(answered.from) ? answered.declared : undefined;
         const writtenName = attr(tag, "name") ? declaredName(tag) : undefined;
@@ -1773,7 +1781,7 @@ function buildEntity(
   ];
   for (const [name, check] of namedChecks)
     if (!usedChecks.has(name))
-      diagnostics.push({ severity: "warning", code: "MESH_CHECK_UNUSED", message: `check :${name} is declared and no \`validate\` uses it, so it never runs`, position: check.position, fix: `list it in the \`validate\` of each action it is a rule of: \`check &${name}\`` });
+      diagnostics.push({ severity: "warning", code: "MESH_CHECK_UNUSED", message: `check :${name} is declared and no \`validate\` uses it, so it never runs`, position: check.position, hint: `list it in the \`validate\` of each action it is a rule of: \`check &${name}\`` });
   const names = new Set<string>();
   // The action each name belongs to, for a name taken from a command: the message names the command (`notes/spec/events-and-commands.md`, "Answering a command").
   const holders = new Map<string, (typeof members)[number]>();
@@ -1998,7 +2006,7 @@ function buildAggregate(
   const entityKind = referenceKind("entity", declaredFile);
   const entityRef = (written: WrittenReference | undefined) => {
     const target = written ? resolveReference(written, references, entityKind) : undefined;
-    if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix);
+    if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix, resolutionFixes(target, at));
     return { identifier: written ? referenceText(written) : "", from: target?.ok ? target.from : "" };
   };
   // MX requires the line and refuses a second one, and the `root` contract refuses a value that is no bare reference.
@@ -2107,24 +2115,29 @@ function buildSurface(
     if (line.name !== "expose") continue;
     const written = writtenReference(nodeOf(attr(line, "entity")));
     const target = written ? resolveReference(written, references, entityKind) : undefined;
-    if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix);
+    if (target && !target.ok && "code" in target) fail(target.code, target.message, at(target.offset), target.fix, resolutionFixes(target, at));
     const fieldsAttr = attr(line, "fields");
     const fieldSpans = [...atomForwards(fieldsAttr)].map(([forward, span]) => ({ name: String((forward as { value?: unknown }).value), position: at(span.sourceStart) }));
     const listed = atomOf(fieldsAttr)?.name === "all" ? "all" : fieldSpans.map(({ name }) => name);
     const label = textOf(attr(line, "label"));
+    const actionNames = new Map<Exposure["actions"][number], SourcePosition>();
     const exposure: Exposure = {
       name: atomOf(attr(line, "name"))?.name ?? "",
       entity: "",
       identifier: written ? referenceText(written) : "",
       ...(label !== undefined ? { label } : {}),
       fields: listed,
-      actions: tags(line.children).filter((action) => action.name === "action")
-        .map((action) => ({ name: atomOf(attr(action, "name"))?.name ?? "", position: pos(action) })),
+      actions: tags(line.children).filter((action) => action.name === "action").map((action) => {
+        const read = { name: atomOf(attr(action, "name"))?.name ?? "", position: pos(action) };
+        const nameOption = attr(action, "name");
+        if (nameOption) actionNames.set(read, at(attrOffset(nameOption)));
+        return read;
+      }),
       position: pos(line),
     };
     prototypeName(exposure.name, "an exposed name", line);
     surface.expose.push(exposure);
-    const entry: PendingExposure = { exposure, fields: listed === "all" ? [] : fieldSpans };
+    const entry: PendingExposure = { exposure, fields: listed === "all" ? [] : fieldSpans, actionNames };
     if (target?.ok) entry.target = resolve(dirname(absolute), target.from);
     pending.exposures.push(entry);
   }
@@ -2150,7 +2163,7 @@ function buildSurface(
       }
       const resolved = resolveReference(written, references, listedEventKind);
       if (!resolved.ok) {
-        if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix);
+        if ("code" in resolved) fail(resolved.code, resolved.message, at(resolved.offset), resolved.fix, resolutionFixes(resolved, at));
         continue;
       }
       const target = resolve(dirname(absolute), resolved.from);
@@ -2530,6 +2543,33 @@ export function duplicateOptionMessage(mxText: string): string {
   return `option \`${sugarOf ?? label}\` is given twice (again at ${at}); keep one`;
 }
 
+/**
+ * The fix of an authored `member name="title"` line (D64): the member line it means, `&title`, and `&title=value` when it
+ * gives `value=`. Only a concise line whose options are `name` and `value`, written in that order with nothing else
+ * between them, and a name Mesh can write after `&`. The end is the end of the tag name, `member`.
+ */
+export function memberLineFix(line: Tag, source: string, at: (offset: number) => SourcePosition): Fixes {
+  const start = line.nameSpan.sourceStart;
+  const nameEnd = line.nameSpan.sourceEnd;
+  // A shipped mixin's lines are positioned at the `use` line of the file that includes it: no offset of theirs is in that file.
+  if (at(start).offset !== start) return {};
+  const { line: endLine, column, offset } = at(nameEnd);
+  const end = { line: endLine, column, offset };
+  const name = attr(line, "name");
+  const value = attr(line, "value");
+  const name$ = textOf(name);
+  if (name?.kind !== "static" || !name.valueSpan || name$ === undefined || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name$)) return { end };
+  if (line.attrs.some((a) => a.kind === "spread" || (a.name !== "name" && a.name !== "value"))) return { end };
+  if (source[start - 1] === "<" || !/^member\s+name=$/.test(source.slice(start, name.valueSpan.sourceStart))) return { end };
+  const edits = [{ offset: start, end: name.valueSpan.sourceEnd, newText: `&${name$}` }];
+  if (value) {
+    const valueStart = attrOffset(value);
+    if (!/^[ \t]+value=$/.test(source.slice(name.valueSpan.sourceEnd, valueStart))) return { end };
+    edits.push({ offset: name.valueSpan.sourceEnd, end: valueStart, newText: "=" });
+  }
+  return { end, fixes: [{ title: `Write \`&${name$}${value ? "=" : ""}\``, edits }] };
+}
+
 /** One diagnostic MX's `lowerSource` reports (`IrDiagnostic`), as Mesh's own. */
 export type MxDiagnostic = ReturnType<typeof parseEntitySource>["diagnostics"][number];
 
@@ -2550,17 +2590,27 @@ export function meshDiagnostic(
   d: MxDiagnostic,
   file: string,
   otherFile: (path: string) => OtherFile = (path) => ({ kind: "unread", name: path }),
+  source?: string,
 ): Diagnostic {
-  const base = { severity: d.severity, code: d.code ?? "MESH_SYNTAX", fix: staticFileFix(d) ?? relationshipValueFix(d) };
-  if (d.file === undefined)
-    return { ...base, message: d.message, position: { file, line: d.line, column: d.column, offset: d.offset } };
+  const code = d.code ?? "MESH_SYNTAX";
+  const base = { severity: d.severity, code, hint: staticFileFix(d) ?? relationshipValueFix(d) };
+  // The end and the fixes are kept only where the diagnostic stays in a file whose text the build has (D64): MX's fixes
+  // as MX gives them, then the ones Mesh writes from the code and the range (`mx-fixes.ts`).
+  const located = (position: Diagnostic["position"], text: string | undefined): Diagnostic => {
+    let end = d.end && (d.end.offset >= 0 ? { ...d.end } : text === undefined ? undefined : { ...d.end, offset: offsetAt(text, d.end.line, d.end.column) });
+    const fromMx = (d.fixes ?? []).filter((fix) => fix.edits.every((edit) => edit.offset >= 0 && edit.end >= edit.offset));
+    const fromMesh = text === undefined ? { fixes: [] } : mxDiagnosticFixes({ code, message: d.message, offset: position.offset, ...(end ? { end } : {}), source: text });
+    if (!end && fromMesh.end !== undefined && text !== undefined) {
+      const { line, column, offset } = positionAt(text, position.file, fromMesh.end);
+      end = { line, column, offset };
+    }
+    const fixes = [...fromMx.map((fix) => ({ title: fix.title, edits: fix.edits.map((edit) => ({ ...edit })) })), ...fromMesh.fixes];
+    return { ...base, message: d.message, position, ...(end ? { end } : {}), ...(fixes.length ? { fixes } : {}) };
+  };
+  if (d.file === undefined) return located({ file, line: d.line, column: d.column, offset: d.offset }, source);
   const other = otherFile(d.file);
   if (other.kind === "project")
-    return {
-      ...base,
-      message: d.message,
-      position: { file: other.file, line: d.line, column: d.column, offset: offsetAt(other.source, d.line, d.column) },
-    };
+    return located({ file: other.file, line: d.line, column: d.column, offset: offsetAt(other.source, d.line, d.column) }, other.source);
   return { ...base, message: `${d.message} (in \`${other.name}\`)`, position: { file, line: 1, column: 0, offset: 0 } };
 }
 
@@ -2745,7 +2795,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     }
     const parsed = parseEntitySource(input.source, path.absolute);
     diagnostics.push(
-      ...parsed.diagnostics.map((d) => meshDiagnostic(d, path.file, otherFile)),
+      ...parsed.diagnostics.map((d) => meshDiagnostic(d, path.file, otherFile, input.source)),
     );
     for (const d of parsed.scanDiagnostics) {
       if (otherFile(d.file).kind !== "project") continue;
@@ -2797,7 +2847,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     }
     declaredByPath.set(path.absolute, { kind: "surface", declares: [] });
     const parsed = parseEntitySource(input.source, path.absolute);
-    diagnostics.push(...parsed.diagnostics.map((d) => meshDiagnostic(d, path.file, otherFile)));
+    diagnostics.push(...parsed.diagnostics.map((d) => meshDiagnostic(d, path.file, otherFile, input.source)));
     for (const d of parsed.scanDiagnostics) {
       if (otherFile(d.file).kind !== "project") continue;
       const key = `${d.file}\0${d.message}`;

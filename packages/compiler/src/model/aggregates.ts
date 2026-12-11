@@ -1,4 +1,5 @@
 import { dirname, resolve } from "node:path";
+import { didYouMean, type Fixes } from "./diagnostics.ts";
 import type { Aggregate, AggregatePart, Diagnostic, Entity, EntityRef, ModelDocument, Relationship, SourcePosition } from "@meshfw/model";
 import { entitiesByFile } from "./key-holder.ts";
 
@@ -25,8 +26,8 @@ export function resolveAggregates(
   nearestName: (name: string, candidates: readonly string[]) => string | undefined,
 ): void {
   const byFile = entitiesByFile(document);
-  const fail = (code: string, message: string, position: SourcePosition, fix: string | null = null) =>
-    diagnostics.push({ severity: "error", code, message, position, fix });
+  const fail = (code: string, message: string, position: SourcePosition, hint: string | null = null, more: Fixes = {}) =>
+    diagnostics.push({ severity: "error", code, message, position, hint, ...more });
   for (const aggregate of document.aggregates ?? []) {
     const root = entityOf(byFile, aggregate, aggregate.root.entity);
     const seen = new Set<Entity>();
@@ -60,7 +61,8 @@ export function resolveAggregates(
         const named = entity.relationships.find((relation) => relation.name === authored);
         if (!named || named.kind !== "belongs-to") {
           const suggestion = nearestName(authored, names);
-          fail("MESH_AGGREGATE_PART", `prop=:${authored} names no belongs-to of ${entity.fqn}.${suggestion ? ` Did you mean prop=:${suggestion}?` : known}`, position);
+          fail("MESH_AGGREGATE_PART", `prop=:${authored} names no belongs-to of ${entity.fqn}.${suggestion ? ` Did you mean prop=:${suggestion}?` : known}`, position,
+            null, didYouMean(position, `:${authored}`, [suggestion && `:${suggestion}`]));
           delete part.prop;
         } else if (targetOf(named) !== root) {
           // A belongs-to whose own entity is unknown is reported where it is written.

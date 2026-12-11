@@ -1,5 +1,5 @@
 import type { Action, Always, Diagnostic, Entity, ModelDocument, Step } from "@meshfw/model";
-import { error } from "./diagnostics.ts";
+import { didYouMean, error } from "./diagnostics.ts";
 import { lockField, lockOf, locksIn, relatesOf, type LockStep, type RelateStep } from "./derived-input.ts";
 import { alwaysCovers } from "./policies.ts";
 import { mixinOfLine } from "./includers.ts";
@@ -197,7 +197,8 @@ function checkRelates(entity: Entity, byFile: ReadonlyMap<string, Entity>, diagn
         const ofKind = actions.filter((candidate) => candidate.kind === option).map((candidate) => candidate.name);
         if (!named) {
           const near = nearestName(ref.name, actions.map((candidate) => candidate.name));
-          diagnostics.push(error("MESH_UNKNOWN_ACTION", `:${ref.name} is not an action of ${target.fqn}: \`${option}=\` names one of its ${option} actions${ofKind.length ? ` (${atoms(ofKind)})` : ", and it has none"}.${near === undefined ? "" : ` Did you mean :${near}?`}`, ref.position));
+          diagnostics.push(error("MESH_UNKNOWN_ACTION", `:${ref.name} is not an action of ${target.fqn}: \`${option}=\` names one of its ${option} actions${ofKind.length ? ` (${atoms(ofKind)})` : ", and it has none"}.${near === undefined ? "" : ` Did you mean :${near}?`}`, ref.position, null,
+            didYouMean(ref.position, `:${ref.name}`, [near && `:${near}`])));
           continue;
         }
         if (named.kind !== option) {

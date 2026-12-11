@@ -142,7 +142,7 @@ describe("names", () => {
       code: "MESH_EMIT_NAME",
       message: "Service work.Work would generate the type FooBarWorkInput twice: for :fooBar and for :foo_bar",
       position: { file: "src/domain/work/work.mesh.mx", line: 11, column: 2 },
-      fix: "Rename one of the two operations",
+      hint: "Rename one of the two operations",
     });
   });
   test("legal neighbours: one service name in two modules, and an operation named like an entity's action", async () => {

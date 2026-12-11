@@ -73,7 +73,7 @@ function build(source: string) {
   return buildModel({ root, files: [{ file: "task.mesh.mx", source }] });
 }
 /** Each diagnostic as `[severity, code, message, fix]`. */
-const told = (source: string) => build(source).diagnostics.map((d) => [d.severity, d.code, d.message, d.fix]);
+const told = (source: string) => build(source).diagnostics.map((d) => [d.severity, d.code, d.message, d.hint]);
 const message = (name: string) => `\`${name}\` is read as a value, and an expression only calls what it imports from a helper module: a helper module hands values out through functions`;
 const FIX = "export a function from the helper module and call it: `limit()`";
 /** The fix where the value is an argument of a call, which is where a function is passed along. */
@@ -120,7 +120,7 @@ describe("a helper module's value read in a one-expression function is MESH_EXPR
   ])("%s", (_, places, name, fix) => {
     const source = task(places);
     const diagnostics = build(source).diagnostics;
-    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.fix])).toEqual([["error", "MESH_EXPR_CAPTURED_VALUE", message(name), fix]]);
+    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "MESH_EXPR_CAPTURED_VALUE", message(name), fix]]);
     const { offset, line, column } = diagnostics[0]!.position;
     // The error sits at the name as written: `h["LIMIT"]` is named `h.LIMIT`, as the dot form is.
     expect(source.slice(offset)).toStartWith(name.includes(".") && source.includes(`${name.split(".")[0]}["`) ? `${name.split(".")[0]}["` : name);

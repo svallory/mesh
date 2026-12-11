@@ -16,7 +16,7 @@ afterAll(closeTypeServer);
 const build = (files: Record<string, string>) =>
   buildModel({ root: "/project", files: Object.entries(files).map(([file, source]) => ({ file: `app/${file}`, source })) });
 const entityOf = (result: ReturnType<typeof build>, name: string) => result.document!.entities.find((e) => e.name === name)!;
-const brief = (d: Diagnostic) => ({ code: d.code, severity: d.severity, message: d.message, at: `${d.position.file}:${d.position.line}:${d.position.column}`, fix: d.fix });
+const brief = (d: Diagnostic) => ({ code: d.code, severity: d.severity, message: d.message, at: `${d.position.file}:${d.position.line}:${d.position.column}`, fix: d.hint });
 
 /** `school`: Student lists Course through Enrollment. The relationship is on line 7 of student.mesh.mx. */
 const student = (line = "has-many :courses entity=Course through=Enrollment", extra = "") => `import { Course } from "./course.mesh.mx"
@@ -338,7 +338,7 @@ describe("the exit", () => {
 
     test("one belongs-to to Task, named otherwise: the suggestion is :task", () => {
       const result = work(task(), dependency("    belongs-to :dependent entity=Task\n"));
-      expect(result.diagnostics.map((d) => d.fix)).toEqual(["Add `belongs-to :task entity=Task` to app.Dependency"]);
+      expect(result.diagnostics.map((d) => d.hint)).toEqual(["Add `belongs-to :task entity=Task` to app.Dependency"]);
     });
   });
 });
@@ -357,7 +357,7 @@ describe("MESH_HAS_ONE_SHARED_KEY", () => {
 
   test("the suggested has-many is unnamed, never a made-up plural", () => {
     const result = school({ student: student("has-many :courses entity=Course through=Enrollment", "\n    has-one :entry entity=Enrollment") });
-    expect(result.diagnostics.map((d) => d.fix)).toEqual([
+    expect(result.diagnostics.map((d) => d.hint)).toEqual([
       "Replace the has-one with `has-many :<name> entity=Enrollment` and take the one row from its list, or give has-many :courses its own belongs-to on app.Enrollment with `inverse=`",
     ]);
   });
@@ -375,7 +375,7 @@ describe("MESH_HAS_ONE_SHARED_KEY", () => {
 
   test("two throughs by the entry are both named as entering", () => {
     const result = school({ student: student("has-many :courses entity=Course through=Enrollment", "\n    has-many :classes entity=Course through=Enrollment\n    has-one :enrollment entity=Enrollment") });
-    expect(result.diagnostics.map((d) => [d.code, d.message, d.fix])).toEqual([[
+    expect(result.diagnostics.map((d) => [d.code, d.message, d.hint])).toEqual([[
       "MESH_HAS_ONE_SHARED_KEY",
       "has-one :enrollment of app.Student follows belongs-to :student of app.Enrollment, and has-many :courses enters app.Enrollment by it and has-many :classes enters app.Enrollment by it too: a has-one is at most one row for that key, so they cannot share it",
       "Replace the has-one with `has-many :<name> entity=Enrollment` and take the one row from its list, or give has-many :courses and has-many :classes each its own belongs-to on app.Enrollment with `inverse=`",
@@ -407,7 +407,7 @@ describe("MESH_HAS_ONE_SHARED_KEY", () => {
 
   test("the plain form keeps its text and its fix", () => {
     const result = school({ student: student("has-many :enrollments entity=Enrollment", "\n    has-one :enrollment entity=Enrollment") });
-    expect(result.diagnostics.map((d) => [d.code, d.fix])).toEqual([["MESH_HAS_ONE_SHARED_KEY", "Keep the has-many and take the one row from its list, or give the has-many its own belongs-to with `inverse=`"]]);
+    expect(result.diagnostics.map((d) => [d.code, d.hint])).toEqual([["MESH_HAS_ONE_SHARED_KEY", "Keep the has-many and take the one row from its list, or give the has-many its own belongs-to with `inverse=`"]]);
     expect(result.diagnostics[0]!.message).toContain("and has-many :enrollments follows it too");
   });
 });

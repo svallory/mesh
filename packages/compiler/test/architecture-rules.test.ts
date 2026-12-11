@@ -18,7 +18,7 @@ describe("checkArchitecture", () => {
   const run = (settings: Record<string, RuleSetting>) => {
     const diagnostics: Diagnostic[] = [];
     checkArchitecture(new Map(Object.entries(settings)), INPUT, diagnostics, [found, silent]);
-    return diagnostics.map((d) => [d.severity, d.code, d.message, d.fix]);
+    return diagnostics.map((d) => [d.severity, d.code, d.message, d.hint]);
   };
   test("a finding is reported under the rule's code at the resolved level; `off` reports nothing", () => {
     expect(run({ stub: "warning" })).toEqual([["warning", "MESH_STUB", "found", "fix it"]]);
@@ -92,7 +92,7 @@ describe(":action-calls-other-aggregate", () => {
   test("a run step that calls another aggregate's update warns at the callee; the build succeeds and the document is unchanged", () => {
     const result = rulesProject(run(RUN_STEP("Task.close({ id: self.otherId }, context)")));
     expect(said(result)).toEqual([warning("run", "update :finish", "Task.close")]);
-    expect(result.diagnostics[0]!.fix).toBe(FIX);
+    expect(result.diagnostics[0]!.hint).toBe(FIX);
     expect(result.document).not.toBeNull();
     const off = rulesProject(run(RUN_STEP("Task.close({ id: self.otherId }, context)")), { "architecture.mesh.mx": "architecture :project\n  disable :action-calls-other-aggregate\n" });
     expect(said(off)).toEqual([]);

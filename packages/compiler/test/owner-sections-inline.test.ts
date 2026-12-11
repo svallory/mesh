@@ -54,7 +54,7 @@ const files = (extra: Record<string, string>, entity = invoice()) => ({
   files: Object.entries({ "billing/invoice-paid.mesh.mx": PAID, "billing/invoice.mesh.mx": entity, ...extra }).map(([file, source]) => ({ file, source })),
 });
 const build = (extra: Record<string, string> = {}, entity = invoice()) => buildModel(files(extra, entity));
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
 const errors = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.severity === "error"));
 const entityOf = (result: ReturnType<typeof buildModel>, name: string): Entity => result.document!.entities.find((e) => e.name === name)!;
 /** The same entity with `InvoiceVoided` in a file of its own, imported and listed. */

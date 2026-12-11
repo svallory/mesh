@@ -30,7 +30,7 @@ test("defineConfig is an identity", () => {
 test("missing config is positioned with a fix", async () => {
   expect((await loadConfig(await project())).diagnostics[0]).toMatchObject({
     code: "MESH_CONFIG_READ", position: { file: "mesh.config.ts", line: 1, column: 0 },
-    fix: "Create mesh.config.ts with domain, output and data",
+    hint: "Create mesh.config.ts with domain, output and data",
   });
 });
 test("domain discovers only .mesh.mx, deterministically, and records only adapter identity", async () => {
@@ -101,7 +101,7 @@ test("the removed resources key has its exact rename hint", async () => {
   const root = await project(`export default { resources: "src/domain", domain: "src/domain", output: ".mesh", data: ${adapter} }`);
   expect((await loadConfig(root)).diagnostics).toMatchObject([{
     code: "MESH_CONFIG", message: 'Unknown configuration field "resources"',
-    fix: "`resources` was renamed `domain`", position: { line: 1, column: 17 },
+    hint: "`resources` was renamed `domain`", position: { line: 1, column: 17 },
   }]);
 });
 test.each(["undefined", "null", "false", "[]", '"sqlite"', "{}", '{kind:"wrong",name:"sqlite",options:{}}', '{kind:"data-adapter",name:"",options:{}}', '{kind:"data-adapter",name:"sqlite",build:"@meshfw/data-sqlite/build",options:[]}', '{kind:"data-adapter",name:"sqlite",options:{}}', '{kind:"data-adapter",name:"sqlite",build:"",options:{}}', '{kind:"data-adapter",name:"sqlite",build:3,options:{}}']) (
@@ -110,7 +110,7 @@ test.each(["undefined", "null", "false", "[]", '"sqlite"', "{}", '{kind:"wrong",
     expect((await loadConfig(root)).diagnostics).toMatchObject([{
       code: "MESH_CONFIG", position: { file: "mesh.config.ts", line: 3, column: 2 },
       message: "Configuration field `data` must be a data adapter descriptor",
-      fix: 'Import `sqlite` from `@meshfw/data-sqlite` and set data: sqlite({ file: "app.db" })',
+      hint: 'Import `sqlite` from `@meshfw/data-sqlite` and set data: sqlite({ file: "app.db" })',
     }]);
   },
 );
@@ -230,7 +230,7 @@ test.each([
 ])("surfaces: %s overlaps", async (_, fields, shared) => {
   const result = await loadConfig(await withSurface(surfacesConfig("src/surfaces", fields)));
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message: `Configuration field \`surfaces\` overlaps \`domain\`: ${shared} is read by both`, fix: "Move the surfaces folder out of what `domain` reads, or narrow `domain`" }]);
+  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message: `Configuration field \`surfaces\` overlaps \`domain\`: ${shared} is read by both`, hint: "Move the surfaces folder out of what `domain` reads, or narrow `domain`" }]);
 });
 test("surfaces: a domain folder inside the surfaces folder overlaps", async () => {
   const root = await project(surfacesConfig("src", { domain: "src/domain" }));
@@ -287,7 +287,7 @@ test("surfaces: a surface file that cannot be read is named a surface file, with
   expect(built.document).toBeNull();
   expect(built.diagnostics).toMatchObject([{
     code: "MESH_ENTITY_READ", message: 'Cannot read surface file "src/surfaces/admin/admin.mesh.mx" (ENOENT)',
-    position: { file: "src/surfaces/admin/admin.mesh.mx", line: 1, column: 0 }, fix: "Restore the surface file or fix the surfaces folder",
+    position: { file: "src/surfaces/admin/admin.mesh.mx", line: 1, column: 0 }, hint: "Restore the surface file or fix the surfaces folder",
   }]);
 });
 test("surfaces: a surface that imports a project file outside both folders is MESH_UNKNOWN_ENTITY", async () => {
@@ -299,7 +299,7 @@ test("surfaces: a surface that imports a project file outside both folders is ME
   const loaded = await loadConfig(root);
   expect(loaded.diagnostics).toEqual([]);
   const built = await loadProject(loaded.config!);
-  expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.fix])).toEqual([
+  expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint])).toEqual([
     ["src/surfaces/admin/admin.mesh.mx", 1, 0, "MESH_UNKNOWN_ENTITY", "../../other/y.mesh.mx exists but is not under the configured entity directories", null],
   ]);
 });
@@ -310,7 +310,7 @@ test("surfaces: a surface that imports a domain file `ignore` excludes is MESH_I
   const loaded = await loadConfig(root);
   expect(loaded.diagnostics).toEqual([]);
   const built = await loadProject(loaded.config!);
-  expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.fix])).toEqual([
+  expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint])).toEqual([
     ["src/surfaces/admin/admin.mesh.mx", 1, 0, "MESH_IGNORED_IMPORT", 'src/surfaces/admin/admin.mesh.mx imports ../../domain/blog/list.mesh.mx, which `ignore` in mesh.config.ts excludes (pattern "**/list.mesh.mx"); import a file that is not ignored, or remove the pattern', null],
   ]);
 });

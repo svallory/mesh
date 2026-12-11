@@ -144,6 +144,6 @@ export function checkArchitecture(
   for (const rule of rules) {
     const setting = settings.get(rule.name) ?? rule.defaultLevel;
     if (setting === "off" || !rule.check) continue;
-    rule.check(input, ({ message, position, fix }) => diagnostics.push({ severity: setting, code: rule.code, message, position, fix }));
+    rule.check(input, ({ message, position, fix }) => diagnostics.push({ severity: setting, code: rule.code, message, position, hint: fix }));
   }
 }

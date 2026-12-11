@@ -92,7 +92,7 @@ function shapeProblem(value: unknown): string | null {
 export async function loadAdapterBuild(config: ResolvedConfig): Promise<AdapterBuildResult> {
   const specifier = config.data.build;
   const fail = (message: string, fix: string | null): AdapterBuildResult =>
-    ({ build: null, diagnostics: [{ severity: "error", code: "MESH_ADAPTER_BUILD", message, position: { ...CONFIG_POSITION }, fix }] });
+    ({ build: null, diagnostics: [{ severity: "error", code: "MESH_ADAPTER_BUILD", message, position: { ...CONFIG_POSITION }, hint: fix }] });
   let resolved: string;
   try { resolved = Bun.resolveSync(specifier, config.root); }
   catch {

@@ -281,7 +281,7 @@ describe("build errors", () => {
       code: "MESH_EMIT_UNFILLABLE",
       message: "Create action :create of blog.Article cannot fill `title`: it is not accepted, has no default and is not nullable",
       position: expect.objectContaining({ file: "blog/article.mesh.mx", line: 6 }),
-      fix: "Accept &title in the action's input, give it a default, make it nullable or fill it with a `set` step",
+      hint: "Accept &title in the action's input, give it a default, make it nullable or fill it with a `set` step",
     });
   });
 
@@ -383,7 +383,7 @@ ${actions}    create :add
           code: "MESH_EXPR_NOT_SQL",
           message: warning(reason),
           position: expect.objectContaining({ file: "shop/item.mesh.mx", offset: built.source.indexOf(at) }),
-          fix,
+          hint: fix,
         }]);
         // An error: no model is built.
         expect(built.document, filter).toBeNull();

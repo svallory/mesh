@@ -55,7 +55,7 @@ const files = (extra: Record<string, string> = {}, entity = invoice(`    update 
   files: Object.entries({ "billing/invoice-paid.mesh.mx": PAID, "billing/pay-invoice.mesh.mx": PAY, "billing/invoice.mesh.mx": entity, ...extra }).map(([file, source]) => ({ file, source })),
 });
 const build = (entity: string, extra: Record<string, string> = {}) => buildModel(files(extra, entity));
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
 const entityOf = (result: ReturnType<typeof buildModel>, name = "Invoice"): Entity => result.document!.entities.find((e) => e.name === name)!;
 const stepsOf = (entity: Entity, action: string): Step[] => entity.actions.find((a) => a.name === action)!.do;
 
@@ -353,7 +353,7 @@ describe("the bus at build time (MESH_EVENTS_CONFIG, MESH_CAPABILITY)", () => {
     expect(eventsDiagnostics(declared(), { data: data([]) }, at)).toEqual([{
       severity: "error", code: "MESH_EVENTS_CONFIG", position: at,
       message: "The project declares the event billing.InvoicePaid, and mesh.config.ts sets no events.bus: an event is delivered by a bus, and there is no default",
-      fix: "Set events: { bus: localBus() } in mesh.config.ts (localBus from @meshfw/bus-local)",
+      hint: "Set events: { bus: localBus() } in mesh.config.ts (localBus from @meshfw/bus-local)",
     }]);
     expect(eventsDiagnostics(declared(), { data: data([]), events: { bus: bus(["ordered-delivery"]) } }, at)).toEqual([]);
     expect(eventsDiagnostics(none(), { data: data([]) }, at)).toEqual([]);
@@ -361,7 +361,7 @@ describe("the bus at build time (MESH_EVENTS_CONFIG, MESH_CAPABILITY)", () => {
 
   test("requires: each capability the bus or the data adapter does not declare is MESH_CAPABILITY", () => {
     const config = { data: data(["gapless-positions"]), events: { bus: bus(["ordered-delivery", "replay"]), requires: ["replay", "gapless-positions", "subscribe", "upserts"] as never } };
-    expect(eventsDiagnostics(declared(), config, at).map(({ code, message, fix }) => ({ code, message, fix }))).toEqual([
+    expect(eventsDiagnostics(declared(), config, at).map(({ code, message, hint }) => ({ code, message, fix: hint }))).toEqual([
       { code: "MESH_CAPABILITY", message: "events.requires lists subscribe, and the event bus \"fake\" does not declare it", fix: "Use a bus that declares subscribe, or remove it from events.requires" },
       { code: "MESH_CAPABILITY", message: "events.requires lists upserts, and the data adapter \"sqlite\" does not declare it", fix: "Use a data adapter that declares upserts, or remove it from events.requires" },
     ]);
@@ -372,7 +372,7 @@ describe("the bus at build time (MESH_EVENTS_CONFIG, MESH_CAPABILITY)", () => {
 
   test("requires: multi-process on the local bus names its option in the fix; on another bus the fix stays generic; localBus({ processes: \"many\" }) declares it", () => {
     const local = (capabilities: readonly string[]) => ({ manifest: { adapter: "local", capabilities }, create: () => { throw new Error("never started"); } }) as never;
-    const fixes = (events: object) => eventsDiagnostics(declared(), { data: data([]), events: events as never }, at).map(({ code, message, fix }) => ({ code, message, fix }));
+    const fixes = (events: object) => eventsDiagnostics(declared(), { data: data([]), events: events as never }, at).map(({ code, message, hint }) => ({ code, message, fix: hint }));
     expect(fixes({ bus: local(["ordered-delivery", "replay", "subscribe"]), requires: ["multi-process"] })).toEqual([
       { code: "MESH_CAPABILITY", message: "events.requires lists multi-process, and the event bus \"local\" does not declare it", fix: "Use localBus({ processes: \"many\" }), or remove it from events.requires" },
     ]);
@@ -394,7 +394,7 @@ describe("the rename map at build time (events.renamed, MESH_EVENTS_CONFIG)", ()
   const document = () => buildModel(files({ "sales/refunds/refund-issued.mesh.mx": REFUND, "audit/invoice-paid.mesh.mx": "event :InvoicePaid\n  uuid :invoiceId\n" })).document!;
   const none = () => buildModel({ root: "/project", files: [{ file: "billing/invoice.mesh.mx", source: invoice("", "") }] }).document!;
   const check = (renamed: unknown, model = document(), positions: { renamed?: typeof key } | null = { renamed: key }) =>
-    eventsDiagnostics(model, { data, events: { bus, renamed: renamed as never } }, at, positions ?? undefined).map(({ code, message, fix, position }) => ({ code, message, fix, position }));
+    eventsDiagnostics(model, { data, events: { bus, renamed: renamed as never } }, at, positions ?? undefined).map(({ code, message, hint, position }) => ({ code, message, fix: hint, position }));
 
   test("legal: {}, full and shortened values, two former names to one event, and a project with no event and an empty map", () => {
     expect(check({})).toEqual([]);
@@ -434,7 +434,7 @@ describe("a per-event keep at build time (events.keep { default, events }, MESH_
   const none = () => buildModel({ root: "/project", files: [{ file: "billing/invoice.mesh.mx", source: invoice("", "") }] }).document!;
   const check = (events: Record<string, unknown>, renamed?: Record<string, string>, model = document(), positions: { keep?: typeof key } | null = { keep: key }) =>
     eventsDiagnostics(model, { data, events: { bus, keep: { default: "until-delivered", events } as never, ...(renamed ? { renamed } : {}) } }, at, positions ?? undefined)
-      .map(({ code, message, fix, position }) => ({ code, message, fix, position }));
+      .map(({ code, message, hint, position }) => ({ code, message, fix: hint, position }));
 
   test("legal: full and shortened names, an empty events, a former FQN of events.renamed, and a single rule with no event declared", () => {
     expect(check({ "billing.InvoicePaid": "all", RefundIssued: { days: 7 }, "audit.InvoicePaid": "until-delivered" })).toEqual([]);

@@ -251,7 +251,7 @@ describe("references the build refuses", () => {
   });
 
   test("two declarations of one name under `checks`: the fix says to rename or remove one", () => {
-    expect(build(invoice(DUE + DUE, ISSUE("        check &dueAfterIssue\n"))).diagnostics.map((d) => [d.position.line, d.code, d.message, d.fix])).toEqual([
+    expect(build(invoice(DUE + DUE, ISSUE("        check &dueAfterIssue\n"))).diagnostics.map((d) => [d.position.line, d.code, d.message, d.hint])).toEqual([
       [13, "MESH_DUPLICATE_MEMBER", "Duplicate member :dueAfterIssue", "give each rule its own name, or remove one"],
     ]);
   });
@@ -263,7 +263,7 @@ describe("references the build refuses", () => {
       expect(said(invoice(DUE, ISSUE(lines)))).toEqual([`${at} MESH_DUPLICATE_MEMBER Duplicate member :dueAfterIssue`]);
     // With `checks` written after `actions`, the declaration is the later line, and the pair is reported there.
     const after = invoice("", ISSUE(`${inline}        check &dueAfterIssue\n`)) + `  checks\n${DUE}`;
-    expect(build(after).diagnostics.map((d) => [d.position.line, d.code, d.fix])).toEqual([
+    expect(build(after).diagnostics.map((d) => [d.position.line, d.code, d.hint])).toEqual([
       [16, "MESH_DUPLICATE_MEMBER", "declare the check once under `checks` and use it with `check &dueAfterIssue` in each `validate`, or give each rule its own name"],
     ]);
   });
@@ -271,7 +271,7 @@ describe("references the build refuses", () => {
   test("D-9: a named check no `validate` uses is a warning; a refused reference counts as a use", () => {
     expect(build(invoice(DUE, ISSUE('        check :ok that=() => true code="ok" message="ok"\n'))).diagnostics).toEqual([{
       severity: "warning", code: "MESH_CHECK_UNUSED", message: "check :dueAfterIssue is declared and no `validate` uses it, so it never runs",
-      position: expect.objectContaining({ line: 8, column: 4 }), fix: "list it in the `validate` of each action it is a rule of: `check &dueAfterIssue`",
+      position: expect.objectContaining({ line: 8, column: 4 }), hint: "list it in the `validate` of each action it is a rule of: `check &dueAfterIssue`",
     }]);
     expect(codes(invoice(DUE, ISSUE("        check &dueAfterIssue when=() => true\n")))).toEqual(["19:29 MESH_UNKNOWN_OPTION"]);
   });
@@ -394,7 +394,7 @@ ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
       validate
         check &reads
 `);
-    expect(build(source).diagnostics.map((d) => [d.code, d.position.line, d.position.column, d.message, d.fix])).toEqual([
+    expect(build(source).diagnostics.map((d) => [d.code, d.position.line, d.position.column, d.message, d.hint])).toEqual([
       ["MESH_CHECK_INPUT", 8, 37, "`input.note` is read by a check that update :reschedule uses, and update :reschedule takes no `note`", "add `note` to the input of update :reschedule, or write the check for that action in its own `validate`"],
       ["MESH_CHECK_INPUT", 8, 37, "`input.note` is read by a check that destroy :drop uses, and destroy :drop takes no `note`", "add `note` to the input of destroy :drop, or write the check for that action in its own `validate`"],
     ]);
@@ -541,7 +541,7 @@ ${actions}  policies
     { file: "billing/customer.mesh.mx", source: "entity :Customer\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n" },
     { file: "billing/close.mesh.mx", source: "command :Close\n  uuid :id\n" },
   ] });
-  const duplicates = (source: string) => project(source).diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED").map((d) => [`${d.position.line}:${d.position.column}`, d.code, d.message, d.fix]);
+  const duplicates = (source: string) => project(source).diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED").map((d) => [`${d.position.line}:${d.position.column}`, d.code, d.message, d.hint]);
   const update = (name: string, lines: string) => `    update :${name}\n      validate\n${lines}`;
 
   test("one inline name in two actions, or in an action and an `always` block, is a duplicate at the later line", () => {

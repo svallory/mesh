@@ -84,7 +84,7 @@ export type ReadResult<T> = { value: T; diagnostic?: never } | { value?: never; 
 export function readAt<T>(tag: Tag, at: At, read: () => T): ReadResult<T> {
   try { return { value: read() }; }
   catch (cause) {
-    return { diagnostic: { severity: "error", code: "MESH_MODEL_SHAPE", message: cause instanceof Error ? cause.message : String(cause), position: at(tag.nameSpan.sourceStart), fix: null } };
+    return { diagnostic: { severity: "error", code: "MESH_MODEL_SHAPE", message: cause instanceof Error ? cause.message : String(cause), position: at(tag.nameSpan.sourceStart), hint: null } };
   }
 }
 /** The tags among a node list (`Tag` unwraps MX's `DelegatedTag` node); comments and text are skipped. */

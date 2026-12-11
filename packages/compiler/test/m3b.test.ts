@@ -287,7 +287,7 @@ describe("the data adapter's capabilities", () => {
       code: "MESH_CAPABILITY", severity: "error",
       message: 'Entity Item has the integer primary key :seq, which the data layer fills, and the data adapter "fake" does not declare the integer-key-fill capability',
       position: expect.objectContaining({ line: 3 }),
-      fix: "Use a data adapter that declares integer-key-fill, or make :seq a uuid",
+      hint: "Use a data adapter that declares integer-key-fill, or make :seq a uuid",
     })]);
   });
 
@@ -328,7 +328,7 @@ describe("the data adapter's capabilities", () => {
         code: "MESH_CAPABILITY", severity: "error",
         message: `Entity List has the ${fn} rollup :${computed.split(" ")[1]!.slice(1)}, which calls the data layer's ${operation}, and the data adapter "fake" does not declare the aggregates capability`,
         position: expect.objectContaining({ line: 9 }),
-        fix: "Use a data adapter that declares aggregates, or remove the rollup",
+        hint: "Use a data adapter that declares aggregates, or remove the rollup",
       })]);
     });
     // Over several relationships, or through a link entity, a rollup runs as a join; over one it reads one table.
@@ -346,7 +346,7 @@ describe("the data adapter's capabilities", () => {
         code: "MESH_CAPABILITY", severity: "error",
         message: `Entity List has the ${computed.split(" ")[0]} rollup :${name}, whose path &${computed.split("of=&")[1]} ${crosses}, which needs a join, and the data adapter "fake" does not declare the joins capability`,
         position: expect.objectContaining({ line: 11 }),
-        fix: "Use a data adapter that declares joins, or compute the value in a computed field's body from the loaded relationships",
+        hint: "Use a data adapter that declares joins, or compute the value in a computed field's body from the loaded relationships",
       }]);
       const joined = await loadProject((await loadConfig(await rollupProject(manifest("aggregates", "joins"), computed, true))).config!);
       expect(joined.diagnostics).toEqual([]);

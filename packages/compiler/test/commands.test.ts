@@ -37,7 +37,7 @@ const project = (entity: string, extra: Record<string, string> = {}, command = P
 /** A project with no `PayInvoice`, for the tests that bring their own commands. */
 const bare = (entity: string, extra: Record<string, string>) => ({ root: "/project", files: Object.entries({ "billing/invoice.mesh.mx": entity, ...extra }).map(([file, source]) => ({ file, source })) });
 const build = (actions: string, imports = IMPORT, extra: Record<string, string> = {}, command = PAY) => buildModel(project(invoice(actions, imports), extra, command));
-const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.fix]);
+const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
 const codes = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => d.code);
 const invoiceOf = (result: ReturnType<typeof buildModel>): Entity => result.document!.entities.find((entity) => entity.name === "Invoice")!;
 const PAY_ACTION = "    update on=PayInvoice\n      input\n        &paidAt\n";

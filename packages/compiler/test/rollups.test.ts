@@ -144,7 +144,7 @@ describe("a later has-many on the path whose target has several belongs-to back"
       code: "MESH_INVERSE_REQUIRED",
       message: "sum :value reads has-many :children of billing.Line, which cannot be loaded: billing.Line has 2 belongs-to back to billing.Line (:parent, :mentor) and has-many :children does not say which it follows",
       position: expect.objectContaining({ line: 9 }),
-      fix: "Choose one: `inverse=:parent`",
+      hint: "Choose one: `inverse=:parent`",
     }]);
     // The declaration's own error stays where it is.
     expect(result.diagnostics.filter((d) => d.position.file === "billing/line.mesh.mx").map((d) => d.code)).toEqual(["MESH_INVERSE_REQUIRED"]);

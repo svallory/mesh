@@ -122,7 +122,7 @@ describe("the layout", () => {
     expect((error as EmitError).diagnostic).toMatchObject({
       code: "MESH_EMIT_PATH",
       message: "Generated path collision: .mesh/domain/sales/index.ts and .mesh/domain/Sales/index.ts differ only in letter case",
-      fix: "Rename one of the two module folders so that they differ in more than letter case",
+      hint: "Rename one of the two module folders so that they differ in more than letter case",
       position: { file: "sales/line.mesh.mx" },
     });
   });
@@ -247,7 +247,7 @@ describe("names in one barrel", () => {
     expect(await failure({ "sales/order-management/a.mesh.mx": entity("A"), "sales/order_management/b.mesh.mx": entity("B") })).toMatchObject({
       code: "MESH_EMIT_NAME",
       message: "the folder sales/order-management and the folder sales/order_management would both be exported as order_management from #mesh/domain/sales",
-      fix: "Rename one of the two: an entity file, an entity, a service or a folder",
+      hint: "Rename one of the two: an entity file, an entity, a service or a folder",
       position: { file: "sales/order_management/b.mesh.mx" },
     });
   });

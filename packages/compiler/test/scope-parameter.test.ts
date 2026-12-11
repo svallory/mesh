@@ -142,7 +142,7 @@ ${attributes}  computed
   ])("%s: exactly one error, with the message and the fix", (_, line, at) => {
     const source = withComputed(line);
     const diagnostics = diagnosticsOf(source);
-    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.fix])).toEqual([["error", "MESH_COMPUTED_BEFORE", MESSAGE, FIX]]);
+    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "MESH_COMPUTED_BEFORE", MESSAGE, FIX]]);
     expect(source.slice(diagnostics[0]!.position.offset)).toStartWith(at);
     expect(diagnostics[0]!.position.line).toBe(source.slice(0, diagnostics[0]!.position.offset).split("\n").length);
   });

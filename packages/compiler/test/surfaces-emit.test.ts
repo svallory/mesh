@@ -248,7 +248,7 @@ describe("refusals", () => {
       code: "MESH_EMIT_PATH",
       message: "Generated path collision: .mesh/surfaces/Admin/index.ts and .mesh/surfaces/admin/index.ts differ only in letter case",
       position: { file: "src/surfaces/Admin/admin.mesh.mx", line: 1, column: 0 },
-      fix: "Rename one of the two surfaces so that they differ in more than letter case",
+      hint: "Rename one of the two surfaces so that they differ in more than letter case",
     });
   });
   test("legal neighbours: a surface with no expose line, and an expose line with no action and no fields=", async () => {
