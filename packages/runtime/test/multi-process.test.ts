@@ -1,10 +1,11 @@
 // Delivery from several processes, the parts that need no database: MESH_HANDLER_LOST, the several-processes wording of
 // MESH_DELIVERER_TAKEN, testBus ending a handler another process holds for the round without reporting it, and the
-// choice of the claim strategy by the bus's manifest over a fake data layer, and the argument checks of adopt and keep.
+// choice of the claim strategy by the bus's manifest over a fake data layer, the argument checks of adopt and keep, and
+// a multi-mode subscription open repeated past a serialization failure.
 import { describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
-  DelivererTakenError, FrameworkError, HandlerLostError, MeshError, adoptByName, adoptHandler, bindDomain, keepByValue, type BusCapability, type BusCore, type ClaimHolder, type DataLayer,
+  DatabaseBusyError, DelivererTakenError, FrameworkError, HandlerLostError, MeshError, adoptByName, adoptHandler, bindDomain, keepByValue, subscribe, type BusCapability, type BusCore, type ClaimHolder, type DataLayer,
 } from "@meshfw/runtime";
 import { testBus } from "@meshfw/runtime/testing";
 
@@ -168,5 +169,64 @@ describe("adoptByName, adoptHandler and keepByValue: arguments and mode (rules R
     const error = await rejection(() => adoptHandler(bind(empty(calls), ["ordered-delivery", "multi-process"]), "notify"));
     expect(error?.message).toBe('adoptHandler: no live process registers the handler "notify", so there is no list to adopt: if it was removed, drop its progress with `mesh events forget notify`');
     expect(calls.slice(0, 2)).toEqual(["lockDeliveryState", "readProcesses"]);
+  });
+});
+
+describe("subscribe in multi mode repeats its transaction past a serialization failure or a deadlock, and nothing else", () => {
+  /**
+   * A layer whose transactions read an empty delivery state, except that the first `failures` locks of
+   * mesh_outbox_state throw the given errors, as Postgres does when a live process's tick wrote that row (40001).
+   */
+  function busy(failures: unknown[], owners: unknown[] = [], processes: unknown[] = []) {
+    const calls: string[] = [];
+    const layer = {
+      database: `fake #${Math.random()}`,
+      transaction: async <T>(run: (ops: never) => Promise<T>) => run(new Proxy({}, {
+        get: (_target, name) => async () => {
+          calls.push(String(name));
+          if (name === "lockDeliveryState" && failures.length > 0) throw failures.shift();
+          if (String(name).endsWith("DeliveryState")) return { deletedThrough: 0, highest: 0, generation: 0, claim: null, now: new Date(), keep: null, holes: [] };
+          if (name === "readSubscriptionOwners") return owners;
+          if (name === "readProcesses") return processes;
+          return String(name).startsWith("read") ? [] : undefined;
+        },
+      }) as never),
+      refuseIfFailed: () => false,
+      close: async () => {},
+    } as unknown as DataLayer;
+    const binding = bindDomain({}, layer, { events: { bus: testBus({ capabilities: ["ordered-delivery", "subscribe", "multi-process"] }), load: async () => ({}) } }, new AsyncLocalStorage() as never);
+    return { binding, calls };
+  }
+  const serialization = () => new DatabaseBusyError("fake", 0, { reason: "serialization", sqlstate: "40001" });
+  const deadlock = () => new DatabaseBusyError("fake", 0, { reason: "deadlock", sqlstate: "40P01" });
+
+  test("an open that meets 40001 and 40P01 is run again and opens, writing its row once", async () => {
+    const { binding, calls } = busy([serialization(), deadlock(), serialization()]);
+    const subscription = await subscribe(binding as never, { name: "feed" }, () => {});
+    expect(calls.filter((name) => name === "lockDeliveryState")).toHaveLength(4);
+    expect(calls.filter((name) => name === "writeSubscriptionOwner")).toHaveLength(1);
+    await subscription.close();
+  });
+
+  test("a lock wait is not repeated: the open rejects with it at once", async () => {
+    for (const reason of ["lock-timeout", "locked"] as const) {
+      const waited = new DatabaseBusyError("fake", 100, { reason });
+      const { binding, calls } = busy([waited]);
+      const error = await subscribe(binding as never, { name: "feed" }, () => {}).then(() => undefined, (thrown: unknown) => thrown);
+      expect(error).toBe(waited);
+      expect(calls.filter((name) => name === "lockDeliveryState")).toHaveLength(1);
+      expect(calls).not.toContain("writeSubscriptionOwner");
+    }
+  });
+
+  test("a name open in another live process is refused after the repeat, and the refusal itself is not repeated", async () => {
+    const now = new Date();
+    const other = { runId: "other-run", host: "api-2", pid: 4242, startedAt: now, renewedAt: now, declared: [], handlers: {} };
+    const { binding, calls } = busy([serialization()], [{ name: "feed", position: 0, filter: {}, open: true, generation: 0, runId: "other-run" }], [other]);
+    const error = await subscribe(binding as never, { name: "feed" }, () => {}).then(() => undefined, (thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(FrameworkError);
+    expect((error as Error).message).toContain("pid 4242");
+    expect(calls.filter((name) => name === "lockDeliveryState")).toHaveLength(2);
+    expect(calls).not.toContain("writeSubscriptionOwner");
   });
 });

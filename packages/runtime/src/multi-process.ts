@@ -763,9 +763,21 @@ export function declarerOf(db: DatabaseState, event: string): string | undefined
  * `subscribe`'s transaction in multi mode (rules S1, S2): `mesh_outbox_state` locked first, so an open is serialised
  * against other opens and deletion batches; a row open under another live process row is refused; the row is written
  * with this process as its owner. Resolves with the position the subscription starts from.
+ *
+ * The transaction is run again past a serialization failure or a deadlock, as a registration is (`serializable`, up to
+ * the lapse): beside a live process it meets that process's tick, which writes the nil claim on `mesh_outbox_state`
+ * every renewal, and on Postgres at `SERIALIZABLE` an open whose lock of that row waited on such a write fails with
+ * 40001. That is not a race the application made, and it comes back every few seconds, so the open repeats it rather
+ * than hand the caller a `DatabaseBusyError` it can do nothing with but repeat. A lock wait is not repeated.
  */
 export async function openOwned(
-  ops: MultiOps, name: string, filter: SubscriptionFilter, after: number | undefined, renamed: ReadonlyMap<string, string> = NO_RENAMES,
+  layer: DataLayer, name: string, filter: SubscriptionFilter, after: number | undefined, renamed: ReadonlyMap<string, string> = NO_RENAMES,
+): Promise<number> {
+  return serializable(timing.lapseMs, () => layer.transaction((tx) => openOwnedIn(multiOperations(tx), name, filter, after, renamed)));
+}
+
+async function openOwnedIn(
+  ops: MultiOps, name: string, filter: SubscriptionFilter, after: number | undefined, renamed: ReadonlyMap<string, string>,
 ): Promise<number> {
   const state = await ops.lockDeliveryState();
   const row = (await ops.readSubscriptionOwners()).find((each) => each.name === name);
