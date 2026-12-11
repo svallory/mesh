@@ -4,7 +4,7 @@
 // `parseEntitySource` raises it to an error. Match the code, never the message.
 import { lowerSource } from "@mxlang/core";
 import { expect, test } from "bun:test";
-import { parseEntitySource } from "../src/front-end/build.ts";
+import { duplicateOptionMessage, parseEntitySource } from "../src/front-end/build.ts";
 import { SYNTAX_DIALECT } from "./syntax-dialect.ts";
 import { tags } from "../src/front-end/tree.ts";
 
@@ -35,13 +35,30 @@ test("MX alone reports a real duplicate option as a warning with the code MESH_D
 
 // D55: every duplicate option is an error in a Mesh file, a second spaced name included.
 test.each([
-  ["a repeated option", "    string :title max=5 max=6\n", 4, 18],
-  ["a second spaced name", "    string :title :other\n", 4, 11],
-  ["a repeated option on a step line", null, 8, 13],
-])("%s is the error MESH_DUPLICATE_OPTION", (_label, line, at, column) => {
+  ["a repeated option", "    string :title max=5 max=6\n", 4, 18, "option `max` is given twice (again at 4:25); keep one"],
+  ["a second spaced name", "    string :title :other\n", 4, 11, "option `name` is given twice (again at 4:19); keep one"],
+  ["a repeated option on a step line", null, 8, 13, "option `after` is given twice (again at 8:27); keep one"],
+])("%s is the error MESH_DUPLICATE_OPTION, in Mesh's words", (_label, line, at, column, message) => {
   const source = line === null
     ? entity("run [after=:write after=:write] ({ self }) { console.log(self.title) }")
     : `entity :Todo\n  attributes\n    uuid :id primary-key\n${line}`;
   const { diagnostics } = parseEntitySource(source, "/v/todo.mesh.mx");
-  expect(diagnostics.map((d) => [d.line, d.column, d.severity, d.code])).toEqual([[at, column, "error", "MESH_DUPLICATE_OPTION"]]);
+  expect(diagnostics.map((d) => [d.line, d.column, d.severity, d.code, d.message])).toEqual([[at, column, "error", "MESH_DUPLICATE_OPTION", message]]);
+});
+
+test("an option given three times is one error at each dropped one, each naming the last", () => {
+  const { diagnostics } = parseEntitySource("entity :Todo\n  attributes\n    uuid :id primary-key\n    string :title max=5 max=6 max=7\n", "/v/todo.mesh.mx");
+  expect(diagnostics.map((d) => [d.column, d.severity, d.message])).toEqual([
+    [18, "error", "option `max` is given twice (again at 4:31); keep one"],
+    [24, "error", "option `max` is given twice (again at 4:31); keep one"],
+  ]);
+});
+
+test.each([
+  ["a plain option", "duplicate option `max`: the later one at 4:25 wins, so this one is dropped", "option `max` is given twice (again at 4:25); keep one"],
+  ["a sugar", "duplicate option `:title` (`name`): the later one (`:other` (`name`)) at 4:19 wins, so this one is dropped", "option `name` is given twice (again at 4:19); keep one"],
+  ["a value set by a sugar", "duplicate option `value` (set by `=`): the later one at 2:9 wins, so this one is dropped", "option `value` is given twice (again at 2:9); keep one"],
+  ["a text MX may change", "something else", "an option is given twice on this line; keep one"],
+])("duplicateOptionMessage: %s", (_label, mx, mesh) => {
+  expect(duplicateOptionMessage(mx)).toBe(mesh);
 });

@@ -150,7 +150,7 @@ A caller's option overrides the dialect's, which is why Mesh passes none (2.3).
 **Result.** `LowerSourceResult` is `{ ir: SpannedIr | undefined; diagnostics: IrDiagnostic[]; partial?: true }`.
 
 - Any error means `ir: undefined`. Since alpha.36 a caller that passes `partial: true` may get a spanned IR with the failed subtrees left out, marked `partial: true`, when recovery can build one; a parse failure with no lowered tree, an unresolved dialect or a reserved-name refusal still gives `ir: undefined`. Mesh passes no option, so it never gets a partial IR.
-- Warnings come back with the IR: a duplicate option returns the IR and a `MESH_DUPLICATE_OPTION` warning, which `parseEntitySource` raises to an error (operator ruling D55, 2026-12-11), keeping the IR so the rest of the file is still checked. A dialect cannot change the severity of a core code, so an editor that runs MX's language tools on Mesh's dialect still shows it as a warning.
+- Warnings come back with the IR: a duplicate option returns the IR and a `MESH_DUPLICATE_OPTION` warning, which `parseEntitySource` raises to an error (operator ruling D55, 2026-12-11) with Mesh's own text, ``option `x` is given twice (again at L:C); keep one`` (D69), keeping the IR so the rest of the file is still checked. A dialect cannot change the severity of a core code, so an editor that runs MX's language tools on Mesh's dialect still shows it as a warning.
 - The IR is the caller's own copy, and every span in it is checked before it is returned.
 
 **Every independent error is reported.** All diagnostics are positioned, sorted by position, with a cause placed before its cascade. A file with three independent mistakes gives three diagnostics in one run:

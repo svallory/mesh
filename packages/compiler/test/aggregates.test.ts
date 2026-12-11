@@ -95,7 +95,7 @@ describe("the contracts", () => {
     ["an entity section", "  root entity=Task\n  attributes\n", [[4, 2, "error", "MESH_TAG_NOT_ALLOWED", "`aggregate`: `attributes` is not allowed here; allowed children: `root`, `entities`, `events`, `commands`, `handlers`"]]],
     ["a string prop", '  root entity=Task\n  entities\n    Dep prop="dependent"\n', [[5, 13, "error", "MESH_OPTION_VALUE", "`Dep` (inline contract): option `prop` must be atom, got string"]]],
     ["a list prop", "  root entity=Task\n  entities\n    Dep prop=[:a]\n", [[5, 13, "error", "MESH_OPTION_VALUE", "`Dep` (inline contract): option `prop` must be atom, got array"]]],
-    ["a repeated prop", "  root entity=Task\n  entities\n    Dep prop=:a prop=:b\n", [[5, 8, "error", "MESH_DUPLICATE_OPTION", "duplicate option `prop`: the later one at 5:17 wins, so this one is dropped"]]],
+    ["a repeated prop", "  root entity=Task\n  entities\n    Dep prop=:a prop=:b\n", [[5, 8, "error", "MESH_DUPLICATE_OPTION", "option `prop` is given twice (again at 5:17); keep one"]]],
     ["another option on a part", "  root entity=Task\n  entities\n    Dep link=:a\n", [[5, 8, "error", "MESH_UNKNOWN_OPTION", "`Dep` (inline contract): unknown option `link`"]]],
     ["a child under a part", "  root entity=Task\n  entities\n    Dep\n      uuid :x\n", [[6, 6, "error", "MESH_TAG_NOT_ALLOWED", "`Dep` (inline contract): `uuid` is not allowed here; allowed children: none"]]],
     ["a part line under the root", "  root entity=Task\n    Dep\n", [[4, 4, "error", "MESH_UNKNOWN_TAG", "`Dep` is not a known tag in the `mesh` dialect"]]],

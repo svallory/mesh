@@ -1784,7 +1784,7 @@ describe("review fixes (PR #63, round 1)", () => {
     test("the method after the attribute group is one value: no duplicate diagnostic, while a duplicate the author wrote is an error", () => {
       expect(build(make("        run [after=:write] ({ self }) { console.log(self) }\n")).diagnostics).toEqual([]);
       const twice = make("        run [after=:write after=:write] ({ self }) { console.log(self) }\n");
-      expect(build(twice).diagnostics).toMatchObject([{ severity: "error", code: "MESH_DUPLICATE_OPTION", message: expect.stringContaining("duplicate option `after`"), position: at(twice, twice.indexOf("after=")) }]);
+      expect(build(twice).diagnostics).toMatchObject([{ severity: "error", code: "MESH_DUPLICATE_OPTION", message: expect.stringMatching(/^option `after` is given twice \(again at \d+:\d+\); keep one$/), position: at(twice, twice.indexOf("after=")) }]);
     });
   });
   test("details: a comparison of non-null operands does not warn; one that can see a null does", () => {
