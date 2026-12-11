@@ -1,5 +1,8 @@
 // The event-bus conformance suite (`busConformance` from `@meshfw/runtime/testing`, spec, Events and commands,
-// "Conformance") run against localBus over data-sqlite, under both keep values, on a memory and a file database. The
+// "Conformance") run against localBus over data-sqlite, under both keep values, on a memory database. localBus reads and
+// writes only through core, so a file database adds no localBus path: the checks only a file reaches (claim renewal
+// outside the layer's queue, busy waits) are core's and data-sqlite's, run on a file by data-sqlite's own bus
+// conformance, and localBus's handling of a busy database is pinned by local-bus.test.ts. The
 // suite's retry schedule and polling interval map onto localBus's `retryDelays` and `pollInterval`. Then the suite again
 // against localBus({ processes: "many" }) on a schema built for it, its "multi-process" group included, with
 // `multi-worker.ts` as the other processes.
@@ -20,34 +23,28 @@ let remove: () => Promise<void>;
 beforeAll(async () => { ({ tables, remove } = await buildSchema()); });
 afterAll(async () => { await remove(); });
 
-for (const kind of ["memory", "file"] as const) {
-  describe(`bus conformance with localBus, ${kind} database`, () => {
-    const dirs: string[] = [];
-    afterAll(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-    const checks = busConformance({
-      async makeLayer() {
-        const scratch = kind === "file" ? mkdtempSync(join(tmpdir(), "mesh-bus-local-")) : undefined;
-        if (scratch) dirs.push(scratch);
-        const layer = sqlite({ file: scratch ? join(scratch, "app.db") : ":memory:" });
-        await createSchema(layer, tables);
-        return layer;
-      },
-      frame: () => new AsyncLocalStorage(),
-      bus: ({ retryDelays, pollMs }) => localBus({ retryDelays, pollInterval: pollMs }),
-    });
-    test("every check runs under both keep values, the subscribe and dead-letters groups included", () => {
-      const names = Object.keys(checks);
-      expect(names.filter((name) => name.startsWith("[keep: until-delivered]")).length).toBe(names.length / 2);
-      expect(names.some((name) => name.includes("subscribe:"))).toBe(true);
-      expect(names.some((name) => name.includes("replay:"))).toBe(true);
-      // localBus declares dead-letters: core's set-aside path and retryFailed run through it.
-      expect(names.filter((name) => name.includes("dead letters:")).length).toBeGreaterThan(20);
-    });
-    for (const [name, check] of Object.entries(checks)) test(name, check, 30_000);
+describe("bus conformance with localBus, memory database", () => {
+  const checks = busConformance({
+    async makeLayer() {
+      const layer = sqlite({ file: ":memory:" });
+      await createSchema(layer, tables);
+      return layer;
+    },
+    frame: () => new AsyncLocalStorage(),
+    bus: ({ retryDelays, pollMs }) => localBus({ retryDelays, pollInterval: pollMs }),
   });
-}
+  test("every check runs under both keep values, the subscribe and dead-letters groups included", () => {
+    const names = Object.keys(checks);
+    expect(names.filter((name) => name.startsWith("[keep: until-delivered]")).length).toBe(names.length / 2);
+    expect(names.some((name) => name.includes("subscribe:"))).toBe(true);
+    expect(names.some((name) => name.includes("replay:"))).toBe(true);
+    // localBus declares dead-letters: core's set-aside path and retryFailed run through it.
+    expect(names.filter((name) => name.includes("dead letters:")).length).toBeGreaterThan(20);
+  });
+  for (const [name, check] of Object.entries(checks)) test(name, check, 30_000);
+});
 
-describe("bus conformance with localBus({ processes: \"many\" }), memory and file databases", () => {
+describe("bus conformance with localBus({ processes: \"many\" }), on memory, the multi-process group on files", () => {
   let multi: Record<string, TableHandle>;
   let removeMulti: () => Promise<void>;
   const dirs: string[] = [];

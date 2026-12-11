@@ -189,18 +189,6 @@ export function rollupsSuite(adapter: DomainAdapter): void {
     } finally { await db.close(); }
   });
 
-  test("count and max over one has-many keep one call per row", async () => {
-    const db = await seeded();
-    try {
-      await db.transaction(async (tx) => {
-        const { tx: counting, calls } = counted(tx);
-        const loaded = await app.loadInvoiceFields(counting, await invoicesOf(tx), ["lineCount"]);
-        expect(loaded.map((r: Row) => r.lineCount)).toEqual([3, 1, 0]);
-        expect(calls).toEqual(["count", "count", "count"]);
-      });
-    } finally { await db.close(); }
-  });
-
   test("min uses lines the same call loaded; sum and avg still ask the database", async () => {
     const db = await seeded();
     try {

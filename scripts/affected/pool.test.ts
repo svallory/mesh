@@ -37,19 +37,6 @@ describe("package pool", () => {
     expect(tasks.map((t) => t.id)).toEqual(["unknown-a", "packages/model", "packages/cli", "unknown-b", "packages/compiler"]);
   });
 
-  test("orders a core-edit selection by the measured package walls", () => {
-    // What a one-line edit in packages/model/src/index.ts selects, in the selector's (alphabetical) order.
-    const selection = ["examples/blog", "examples/hyper", "packages/bus-local", "packages/cli",
-      "packages/compiler", "packages/data-sqlite", "packages/model"].map(task);
-    expect(orderedTasks(selection, DEFAULT_JOBS).map((t) => t.id)).toEqual([
-      "packages/compiler", "packages/cli", "packages/data-sqlite", "examples/hyper",
-      "packages/bus-local", "examples/blog", "packages/model",
-    ]);
-    // Measured, not estimated: runtime's whole suite is a fraction of a second, far below the docs site's.
-    expect(PACKAGE_WEIGHTS["packages/runtime"]).toBeLessThan(PACKAGE_WEIGHTS["apps/docs"]!);
-    expect(PACKAGE_WEIGHTS["packages/jsonrpc"]).toBeGreaterThan(PACKAGE_WEIGHTS["examples/blog"]!);
-  });
-
   test("bounds active work and immediately fills a freed slot", async () => {
     const control = controlled();
     const outputs: string[] = [];

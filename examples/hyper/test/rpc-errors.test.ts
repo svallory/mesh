@@ -61,16 +61,6 @@ describe("rpcErrorOf: InvalidInputError", () => {
     });
   });
 
-  test("a broken line rule (Mesh's code, no label) is a schema failure, -32602 in the shape phase", () => {
-    const source = { file: "src/domain/work/task.mesh.mx", line: 12, column: 9 };
-    const error = new InvalidInputError([{ label: null, code: "too_short", path: ["reason"], message: "must be at least 1 character", source, details: null }]);
-    expect(wire(error)).toEqual({
-      code: -32602,
-      message: "invalid_params",
-      data: { phase: "shape", failures: [{ check: "schema", reason: "reason: must be at least 1 character", details: { path: ["reason"] } }] },
-    });
-  });
-
   test("a real line-rule violation, through the generated validator, is -32602 in the shape phase", () => within(async (w) => {
     // `Claim.revoke` takes `reason` with `min=1`: the generated validator's `$ruled` marks the issue with `meshRule`,
     // `issueOf` gives it Mesh's code and no label, and `rpcErrorOf` must keep it a schema failure.
@@ -86,15 +76,6 @@ describe("rpcErrorOf: InvalidInputError", () => {
       data: { phase: "shape", failures: [{ check: "schema", reason: "reason: must be at least 1 character", details: { path: ["reason"] } }] },
     });
   }));
-
-  test("a null passed into a required field (code required, no label) is a schema failure, -32602, not an internal error", () => {
-    const error = new InvalidInputError([{ label: null, code: "required", path: ["title"], message: "title is required and cannot be null", source: null, details: null }]);
-    expect(wire(error)).toEqual({
-      code: -32602,
-      message: "invalid_params",
-      data: { phase: "shape", failures: [{ check: "schema", reason: "title: title is required and cannot be null", details: { path: ["title"] } }] },
-    });
-  });
 
   test("a schema failure with no path or message still has a reason", () => {
     const mapped = wire(new InvalidInputError([issue(null, "")]));

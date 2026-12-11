@@ -85,8 +85,8 @@ test("subscribe with names: surface.publishes receives the listed events only; t
   await actions.complete.run({ id: task.id });
   await actions.archive.run({ id: task.id });
   await until(() => received.length >= 2 && events.seen.length >= 3, "the subscription and the handler saw the events");
-  // A moment more, so an unlisted event that leaked through would have arrived.
-  await sleep(100);
+  // No wait for a leak: rows are fed in position order, so an unlisted TaskTouched that leaked through would have
+  // arrived before TaskCompleted, and the list below would hold it.
   expect(received).toEqual([
     { name: "work.TaskCompleted", payload: { taskId: task.id } },
     { name: "work.TaskArchived", payload: { taskId: task.id } },

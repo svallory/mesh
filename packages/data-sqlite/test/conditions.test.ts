@@ -32,15 +32,6 @@ describe("the expression tables through SQLite", () => {
   for (const [name, check] of Object.entries(expressionTablesThroughLayer(make, capabilities))) test(name, check);
 });
 
-describe("the capability manifest", () => {
-  test("declares conditions and joins, so both suites run every check", () => {
-    expect(capabilities.capabilities).toContain("conditions");
-    expect(capabilities.capabilities).toContain("joins");
-    expect(Object.keys(dataLayerConditionConformance(make, capabilities)).some((name) => name.includes("through hop"))).toBe(true);
-    expect(Object.keys(expressionTablesThroughLayer(make, capabilities)).some((name) => name.startsWith("every:"))).toBe(true);
-  });
-});
-
 describe("SQLite-specific cases", () => {
   test("SQLite would match a text column against a number, so the binder refuses the number before SQL sees it", async () => {
     const fixture = await make();

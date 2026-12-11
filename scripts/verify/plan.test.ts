@@ -291,10 +291,10 @@ describe("verify.ts", () => {
     return at;
   }
 
+  // The shape problems are unit-tested above (readGroups); here one of them, and a file that is not JSON, through verify.ts.
   test("--group refuses a groups file of the wrong shape, and one that is not JSON, without a stack trace", async () => {
     for (const [file, line] of [
       [JSON.stringify({ groups: { all: { root: true } } }), 'verify: group all in scripts/verify-groups.json must have "packages", a list of directories\n'],
-      [JSON.stringify({ $comment: "no groups" }), 'verify: scripts/verify-groups.json must have "groups", an object of groups\n'],
       ["{ not json", "verify: cannot read scripts/verify-groups.json: "],
     ] as const) {
       const at = await fixture(file);
@@ -329,8 +329,8 @@ describe("verify.ts", () => {
     });
   });
 
-  test("--group without a name and an unknown argument exit 2", async () => {
+  // parseVerifyArgs's refusals are unit-tested above; one run shows verify.ts prints the refusal and exits 2.
+  test("--group without a name exits 2", async () => {
     expect(await verify(["--group"])).toEqual({ code: 2, stderr: "verify: --group requires a group name\n" });
-    expect(await verify(["--fast"])).toEqual({ code: 2, stderr: "verify: unknown argument: --fast\n" });
   });
 });
