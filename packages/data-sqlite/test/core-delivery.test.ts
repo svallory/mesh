@@ -149,7 +149,7 @@ describe("core's claim renewal", () => {
   const module: EventsModule = { handlers: { process: { h: { events: [Alpha], run: () => {} } } } };
   const busy = (reason: DatabaseBusyReason) => new DatabaseBusyError(":memory:", 0, { reason, sqlstate: reason === "serialization" ? "40001" : undefined });
 
-  async function started(hooks: Hooks, timing: { renewMs: number; lapseMs: number }) {
+  async function started(hooks: Hooks, timing: { renewMs: number; lapseMs: number; renewRetryMs?: number }) {
     const { layer } = await wrapped(hooks);
     const lost: Error[] = [];
     const binding = bindDomain(domain, layer, { events: { bus: recordingBus(lost), load: async () => module } }, new AsyncLocalStorage());
@@ -158,16 +158,24 @@ describe("core's claim renewal", () => {
     return { layer, lost, stop: async () => { await delivery.stop().catch(() => undefined); await layer.close(); } };
   }
 
+  /** Wait until `check` holds, polling every few milliseconds; a test that never gets there fails, naming `what`. */
+  async function until(check: () => boolean, what: string, ms = 3_000): Promise<void> {
+    const end = Date.now() + ms;
+    while (!check()) {
+      if (Date.now() > end) throw new Error(`timed out waiting until ${what}`);
+      await Bun.sleep(2);
+    }
+  }
+
   for (const reason of ["serialization", "deadlock", "connection"] as const) {
     test(`a renewal that meets one DatabaseBusyError with reason ${reason} is retried and keeps the claim`, async () => {
       let calls = 0;
       let failures = 0;
       const world = await started({ renew: async (real) => { calls++; if (failures++ === 0) throw busy(reason); return real(); } }, { renewMs: 30, lapseMs: 2_000 });
       try {
-        await Bun.sleep(250);
+        // The failed renewal, its immediate retry, and the next scheduled renewal: the claim was renewed and kept.
+        await until(() => calls >= 3 || world.lost.length > 0, "a scheduled renewal after the retry");
         expect(world.lost).toEqual([]);
-        // The failed renewal, its immediate retry, and later scheduled renewals.
-        expect(calls).toBeGreaterThanOrEqual(3);
       } finally { await world.stop(); }
     });
   }
@@ -177,10 +185,14 @@ describe("core's claim renewal", () => {
       let calls = 0;
       const world = await started({ renew: async (real) => { if (calls++ === 0) throw busy(reason); return real(); } }, { renewMs: 30, lapseMs: 2_000 });
       try {
-        await Bun.sleep(150);
+        const asked = Date.now();
+        await until(() => world.lost.length > 0, "the claim is lost");
+        // At once, not at the 2 s lapse.
+        expect(Date.now() - asked).toBeLessThan(1_000);
         expect(world.lost).toHaveLength(1);
         expect(world.lost[0]).toBeInstanceOf(DelivererLostError);
         expect(world.lost[0]!.message).toContain("a renewal of the claim stayed blocked by another connection's lock until the claim lapsed");
+        // Lost at the first try, long before the 2 s lapse: no retry was made.
         expect(calls).toBe(1);
       } finally { await world.stop(); }
     });
@@ -190,7 +202,10 @@ describe("core's claim renewal", () => {
     let calls = 0;
     const world = await started({ renew: async (real) => { calls++; if (calls === 1) throw busy("serialization"); if (calls === 2) throw busy("locked"); return real(); } }, { renewMs: 30, lapseMs: 2_000 });
     try {
-      await Bun.sleep(150);
+      const asked = Date.now();
+      await until(() => world.lost.length > 0, "the claim is lost");
+      // At once, not at the 2 s lapse.
+      expect(Date.now() - asked).toBeLessThan(1_000);
       expect(world.lost).toHaveLength(1);
       expect(world.lost[0]!.message).toContain("a renewal of the claim stayed blocked by another connection's lock until the claim lapsed");
       expect(calls).toBe(2);
@@ -199,19 +214,17 @@ describe("core's claim renewal", () => {
 
   test("stopping delivery while a renewal waits to retry cancels the retry and reports no loss", async () => {
     let calls = 0;
-    let firstFailure: (() => void) | undefined;
-    const failed = new Promise<void>((resolve) => { firstFailure = resolve; });
-    const world = await started({ renew: async () => { calls++; firstFailure?.(); throw busy("connection"); } }, { renewMs: 30, lapseMs: 2_000 });
+    const world = await started({ renew: async () => { calls++; throw busy("connection"); } }, { renewMs: 30, lapseMs: 2_000, renewRetryMs: 100 });
     let stopped = false;
     try {
-      await failed;
-      // The failed renewal and its immediate retry; the next try waits 500 ms.
-      await Bun.sleep(100);
+      // The failed renewal and its immediate retry; the next try waits renewRetryMs (100 ms).
+      await until(() => calls >= 2, "the immediate retry");
       expect(calls).toBe(2);
       await world.stop();
       stopped = true;
       const seen = calls;
-      await Bun.sleep(700);
+      // Past the moment the retry was due: had stop() left its timer running, it would have called again.
+      await Bun.sleep(200);
       expect(calls).toBe(seen);
       expect(world.lost).toEqual([]);
     } finally { if (!stopped) await world.stop(); }
@@ -220,25 +233,26 @@ describe("core's claim renewal", () => {
   test("a renewal whose transient error keeps coming loses the claim once the lapse passes, naming the last reason", async () => {
     let calls = 0;
     const began = Date.now();
-    const world = await started({ renew: async () => { calls++; throw busy(calls < 3 ? "connection" : "serialization"); } }, { renewMs: 30, lapseMs: 400 });
+    const world = await started({ renew: async () => { calls++; throw busy(calls < 3 ? "connection" : "serialization"); } }, { renewMs: 30, lapseMs: 150, renewRetryMs: 20 });
     try {
-      await Bun.sleep(150);
-      expect(world.lost).toEqual([]);
-      const deadline = Date.now() + 3_000;
-      while (world.lost.length === 0 && Date.now() < deadline) await Bun.sleep(10);
+      await until(() => world.lost.length > 0, "the claim is lost");
+      // Not before the lapse: the claim was taken after `began`, and it lapses lapseMs after that.
+      expect(Date.now() - began).toBeGreaterThanOrEqual(150);
       expect(world.lost).toHaveLength(1);
-      expect(Date.now() - began).toBeGreaterThanOrEqual(400);
       expect(world.lost[0]!.message).toContain("a renewal of the claim kept failing (serialization) until the claim lapsed");
-      // Retried at once, then every 500 ms at most: a few tries, not a busy loop.
+      // Retried at once, then every renewRetryMs at most: a few tries over the 120 ms left, not a busy loop.
       expect(calls).toBeGreaterThanOrEqual(3);
-      expect(calls).toBeLessThan(10);
+      expect(calls).toBeLessThanOrEqual(2 + Math.ceil(150 / 20));
     } finally { await world.stop(); }
   });
 
   test("a renewal that fails with an error that is not transient loses the claim at once, as before", async () => {
     const world = await started({ renew: async () => { throw new FrameworkError("boom"); } }, { renewMs: 30, lapseMs: 2_000 });
     try {
-      await Bun.sleep(150);
+      const asked = Date.now();
+      await until(() => world.lost.length > 0, "the claim is lost");
+      // At once, not at the 2 s lapse.
+      expect(Date.now() - asked).toBeLessThan(1_000);
       expect(world.lost).toHaveLength(1);
       expect(world.lost[0]!.message).toContain("a renewal of the claim failed: boom");
     } finally { await world.stop(); }

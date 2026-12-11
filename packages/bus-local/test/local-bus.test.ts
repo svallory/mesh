@@ -688,6 +688,43 @@ describe("started delivery", () => {
     }
   });
 
+  // The test above meets the lock in the reads before a handler runs. Here it is met by runHandler itself: a listen
+  // body runs outside any transaction, another connection takes the write lock while it runs, and the short
+  // transaction that then moves the handler's position meets it. With no retries at all, a busy counted as a try would
+  // stop the handler at once; it ends the round instead, and the next round runs the body again (a listen handler is
+  // at least once) and moves on.
+  test("MESH_DATABASE_BUSY from runHandler's progress write is not a try: a handler with no retries does not stop", async () => {
+    const reports: unknown[] = [];
+    const seen: number[] = [];
+    const file = join(scratch, "busy-listen.db");
+    const layer = sqliteWith({ file }, { waitMs: 20 });
+    const other = new Database(file);
+    let release: ReturnType<typeof setTimeout> | undefined;
+    const { binding } = await open(createLocalBus({ retryDelays: [], pollInterval: 15 }, { report: (error) => { reports.push(error); } }), {
+      listen: { h: recorder(seen, () => {
+        if (seen.length !== 1) return;
+        other.run("BEGIN IMMEDIATE");
+        release = setTimeout(() => other.run("COMMIT"), 60);
+      }) },
+    }, layer);
+    const delivery = await binding.startDelivery();
+    try {
+      await publish(binding);
+      await until(() => seen.length === 2 || reports.length > 0, "the body runs again once the lock is free, or the handler stops");
+      expect(reports).toEqual([]);
+      await publish(binding);
+      await until(() => seen.length === 3 || reports.length > 0, "the next event");
+      expect(seen).toEqual([1, 1, 2]);
+      expect(reports).toEqual([]);
+    } finally {
+      clearTimeout(release);
+      if (other.inTransaction) other.run("ROLLBACK");
+      other.close();
+      await delivery.stop();
+      await layer.close();
+    }
+  });
+
   // Spec, Events and commands: a subscription's errors end only that subscription, and MESH_DATABASE_BUSY ends the
   // round, which the next one retries. A busy or lost read of a subscription's rows is the round's, never the reader's.
   test("a busy database or a lost claim while a subscription's rows are read ends the round, not the subscription; a failed read ends it", async () => {
