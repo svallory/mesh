@@ -1,6 +1,7 @@
 // M5 in Hyper: the effects inside the Task and Run aggregates run in the entity files' actions (entity calls,
-// `Mesh.privileged` reads, `after=:write`); the effects across aggregates, the late result and the warnings run in the command functions of
-// `src/domain/<module>/<module>.commands.ts`, each one application transaction. Roadmap M5 acceptance tests 1, 2, 3, 6
+// `Mesh.privileged` reads, `after=:write`); the effects across aggregates, the late result and the warnings run in the
+// operations of the `Work` service (`src/domain/work/work.mesh.mx`) and the command functions of
+// `src/domain/<module>/<module>.commands.ts`, each one transaction. Roadmap M5 acceptance tests 1, 2, 3, 6
 // and 10, the version rule of PROTOCOL.md §4.5, and the naming rule of the functions.
 import { describe, expect, test } from "bun:test";
 import { FrameworkError, type DataLayer, type DataOperations, type TableHandle } from "@meshfw/runtime";
@@ -12,13 +13,11 @@ import * as identity from "#mesh/domain/identity";
 import * as work from "#mesh/domain/work";
 import { Attempt, Machine, Run } from "#mesh/domain/execution";
 import { Collaborator, Membership } from "#mesh/domain/identity";
-import { Assignment, Claim, Completion, Dependency, LateResult, Review, Submission, SubmissionWithdrawn, Task } from "#mesh/domain/work";
+import { Assignment, Claim, Completion, Dependency, LateResult, Review, Submission, SubmissionWithdrawn, Task, Work } from "#mesh/domain/work";
 import * as executionCommands from "../src/domain/execution/execution.commands";
 import { attemptStart, sessionRecord } from "../src/domain/execution/execution.commands";
 import * as identityCommands from "../src/domain/identity/identity.commands";
 import { collaboratorRetire, membershipRevoke } from "../src/domain/identity/identity.commands";
-import * as workCommands from "../src/domain/work/work.commands";
-import { reviewAccept, submissionSubmit, taskCancel, taskComplete } from "../src/domain/work/work.commands";
 import { sweep } from "../src/daemon/sweeper";
 import { ENGINE } from "../src/rpc/context";
 import { as, asSystem, codes, deniedBy, issuesOf, minutes, NOW, one, within, type World } from "./world";
@@ -29,7 +28,7 @@ const claimsOf = (w: World, taskId: string) => Claim.read({ filter: { taskId: { 
 /** Bot claims `task` and submits: the pending submission. */
 async function submitted(w: World, task: string) {
   const held = await Claim.acquire({ task }, as(w.bot));
-  const result = await submissionSubmit({ task, fence: held.fence, summary: "ready" }, as(w.bot), w.binding);
+  const result = await Work.submissionSubmit({ task, fence: held.fence, summary: "ready" }, as(w.bot));
   if (result.outcome !== "submitted") throw new Error(result.outcome);
   return result.submission;
 }
@@ -60,7 +59,7 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
   test("with a summary: a Completion, a Submission recorded accepted and the claim released, in one commit", () => within(async (w) => {
     const claim = await Claim.acquire({ task: w.task.id }, as(w.alice));
     const before = await taskOf(w, w.task.id);
-    const result = await taskComplete({ id: w.task.id, fence: claim.fence, summary: "shipped" }, as(w.alice), w.binding);
+    const result = await Work.taskComplete({ id: w.task.id, fence: claim.fence, summary: "shipped" }, as(w.alice));
     if (result.outcome !== "completed") throw new Error(result.outcome);
     expect(result.task).toMatchObject({ state: "done", version: before.version + 1 });
     expect(result.completion).toMatchObject({ rule: "performer-is-reviewer", taskId: w.task.id, completedById: w.alice.id, submissionId: result.submission!.id });
@@ -74,7 +73,7 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
     const claim = await Claim.acquire({ task: w.task.id }, as(w.alice));
     const before = await taskOf(w, w.task.id);
     const failing = bind(refusing(w.db, (table, changes) => table === tables.claims && changes.state === "released"), { clock: w.clock });
-    await expect(taskComplete({ id: w.task.id, fence: claim.fence, summary: "shipped" }, as(w.alice), { transaction: failing.transaction })).rejects.toThrow("the last step failed");
+    await expect(failing.run(() => Work.taskComplete({ id: w.task.id, fence: claim.fence, summary: "shipped" }, as(w.alice)))).rejects.toThrow("the last step failed");
     expect(await Completion.read({}, as(w.alice))).toEqual([]);
     expect(await Submission.read({}, as(w.alice))).toEqual([]);
     expect(await claimsOf(w, w.task.id)).toMatchObject([{ id: claim.id, state: "active", endedAt: null }]);
@@ -92,9 +91,9 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
   test("without a summary, the actor's own pending submission is accepted (the assignment waives review)", () => within(async (w) => {
     await Task.assign({ id: w.task.id, assignee: w.bot.id, waiveReview: true }, as(w.alice));
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-    const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+    const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
-    const result = await taskComplete({ id: w.task.id }, as(w.bot), w.binding);
+    const result = await Work.taskComplete({ id: w.task.id }, as(w.bot));
     if (result.outcome !== "completed") throw new Error(result.outcome);
     expect(result.completion).toMatchObject({ rule: "review-waived", submissionId: submitted.submission.id, completedById: w.bot.id });
     expect(result.submission).toMatchObject({ id: submitted.submission.id, state: "accepted" });
@@ -102,9 +101,9 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
 
   test("review.accept settles the submission and completes the task as review-accepted, in one transaction", () => within(async (w) => {
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-    const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+    const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
-    const accepted = await reviewAccept({ submission: submitted.submission.id }, as(w.alice), w.binding);
+    const accepted = await Work.reviewAccept({ submission: submitted.submission.id }, as(w.alice));
     expect(accepted.review).toMatchObject({ decision: "accept", reviewerId: w.alice.id, ruleApplied: "task-creator" });
     expect(accepted.completion).toMatchObject({ rule: "review-accepted", submissionId: submitted.submission.id, completedById: w.alice.id });
     expect(accepted.task).toMatchObject({ state: "done", version: submitted.task.version + 1 });
@@ -119,19 +118,19 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
     const before = await taskOf(w, w.task.id);
     // A caller that sets `completion` without `system` is refused before the transaction (policy reviewCompletion, C5).
     const fromCaller = { ...as(w.alice), completion: { rule: "review-accepted" as const, submissionId: foreign.id } };
-    expect(await deniedBy(taskComplete({ id: w.task.id }, fromCaller, w.binding))).toEqual(["reviewCompletion"]);
+    expect(await deniedBy(Work.taskComplete({ id: w.task.id }, fromCaller))).toEqual(["reviewCompletion"]);
     expect(await deniedBy(Task.complete({ id: w.task.id }, fromCaller))).toEqual(["reviewCompletion"]);
     // With `system`, as only review.accept's nested call sets it, the completion is still checked: the rest of this
     // test is the guard behind the policy, for engine code that names the wrong submission.
     const forged = (submissionId: string, actor: { id: string } = w.alice) => ({ ...asSystem(actor), completion: { rule: "review-accepted" as const, submissionId } });
-    await expect(taskComplete({ id: w.task.id }, forged(foreign.id), w.binding)).rejects.toBeInstanceOf(FrameworkError);
+    await expect(Work.taskComplete({ id: w.task.id }, forged(foreign.id))).rejects.toBeInstanceOf(FrameworkError);
     await expect(Task.complete({ id: w.task.id }, forged(foreign.id))).rejects.toThrow(`submission ${foreign.id}`);
     // Another Task's submission that is accepted (through the exported internal settle, G20, called as the engine) is
     // refused for its Task alone (PR #65 round 2, N2): the `accepted` condition does not cover it.
     const elsewhere = await Task.create({ title: "Elsewhere" }, as(w.alice));
     const acceptedElsewhere = await submitted(w, elsewhere.id);
     await Submission.settle({ id: acceptedElsewhere.id, outcome: "accepted" }, asSystem(w.alice));
-    await expect(taskComplete({ id: w.task.id }, forged(acceptedElsewhere.id), w.binding)).rejects.toThrow(`submission ${acceptedElsewhere.id}`);
+    await expect(Work.taskComplete({ id: w.task.id }, forged(acceptedElsewhere.id))).rejects.toThrow(`submission ${acceptedElsewhere.id}`);
     // This Task's own submission while it is still pending, named by its submitter, whose assignment waives review.
     await Task.assign({ id: w.task.id, assignee: w.bot.id, waiveReview: true }, as(w.alice));
     const own = await submitted(w, w.task.id);
@@ -142,7 +141,7 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
     // The assignment, the claim and the submission bumped the Task once each; the refused completions did not.
     expect((await taskOf(w, w.task.id)).version).toBe(before.version + 3);
     // The honest path still passes: review.accept settles the submission, then completes with it.
-    const accepted = await reviewAccept({ submission: own.id }, as(w.alice), w.binding);
+    const accepted = await Work.reviewAccept({ submission: own.id }, as(w.alice));
     expect(accepted.completion).toMatchObject({ rule: "review-accepted", submissionId: own.id });
     // Once a completion names that submission, it cannot be named again after a reopen.
     await Task.reopen({ id: w.task.id, reason: "again" }, as(w.alice));
@@ -153,10 +152,10 @@ describe("acceptance 1: task.complete writes the completion, the submission and 
   test("review.accept that fails in the completion leaves the submission pending and writes no review", () => within(async (w) => {
     const child = await Task.create({ title: "child", parent: w.task.id }, as(w.alice));
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-    const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+    const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
     // The child is open, so the nested completeTask refuses with task.children-settled.
-    expect(codes(await issuesOf(reviewAccept({ submission: submitted.submission.id }, as(w.alice), w.binding)))).toEqual(["task.children-settled"]);
+    expect(codes(await issuesOf(Work.reviewAccept({ submission: submitted.submission.id }, as(w.alice))))).toEqual(["task.children-settled"]);
     expect(await Review.read({}, as(w.alice))).toEqual([]);
     expect(await one(Submission.read({}, as(w.alice)))).toMatchObject({ state: "pending" });
     void child;
@@ -171,7 +170,7 @@ describe("acceptance 2: task.cancel revokes the claims, withdraws the submission
     // Run :settle is internal (only attempt.finish settles a run): called as the engine.
     await Run.settle({ id: finished.id, result: "succeeded" }, asSystem(w.bot));
     const before = await taskOf(w, w.task.id);
-    const { task } = await taskCancel({ id: w.task.id, reason: "dropped" }, as(w.alice), w.binding);
+    const { task } = await Work.taskCancel({ id: w.task.id, reason: "dropped" }, as(w.alice));
     expect(task).toMatchObject({ state: "canceled", version: before.version + 1 });
     expect(await claimsOf(w, w.task.id)).toMatchObject([{ id: claim.id, state: "revoked", endReason: "task canceled" }]);
     const runs = await Run.read({ sort: ["startedAt", "id"] }, as(w.alice));
@@ -181,9 +180,9 @@ describe("acceptance 2: task.cancel revokes the claims, withdraws the submission
 
   test("a task in review: the pending submission is withdrawn, and submission.withdrawn carries the reason Task :cancel passes", () => within(async (w) => {
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-    const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+    const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
-    await taskCancel({ id: w.task.id, reason: "dropped" }, as(w.alice), w.binding);
+    await Work.taskCancel({ id: w.task.id, reason: "dropped" }, as(w.alice));
     expect(await one(Submission.read({}, as(w.alice)))).toMatchObject({ id: submitted.submission.id, state: "withdrawn" });
     // The event's reason is the spec's fixed word (PROTOCOL.md §6, conformance `06:117`), not the cancel's own reason.
     expect(await withdrawals()).toEqual([{ submissionId: submitted.submission.id, reason: "task-canceled" }]);
@@ -223,7 +222,7 @@ describe("acceptance 2: task.cancel revokes the claims, withdraws the submission
     await Run.start({ task: w.task.id }, as(w.bot));
     const before = await taskOf(w, w.task.id);
     const failing = bind(refusing(w.db, (table, changes) => table === tables.runs && changes.state === "canceled"), { clock: w.clock });
-    await expect(taskCancel({ id: w.task.id, reason: "dropped" }, as(w.alice), { transaction: failing.transaction })).rejects.toThrow("the last step failed");
+    await expect(failing.run(() => Work.taskCancel({ id: w.task.id, reason: "dropped" }, as(w.alice)))).rejects.toThrow("the last step failed");
     expect(await taskOf(w, w.task.id)).toEqual(before);
     expect(await claimsOf(w, w.task.id)).toMatchObject([{ id: claim.id, state: "active" }]);
   }));
@@ -340,8 +339,8 @@ describe("acceptance 10: warnings, and a late result instead of a failure", () =
     const claim = await Claim.acquire({ task: w.task.id }, as(w.alice));
     await Task.reopen({ id: reopened.id, reason: "redo" }, as(w.alice));
     await Task.reopen({ id: canceled.id, reason: "redo" }, as(w.alice));
-    await taskCancel({ id: canceled.id, reason: "not needed" }, as(w.alice), w.binding);
-    const result = await taskComplete({ id: w.task.id, fence: claim.fence }, as(w.alice), w.binding);
+    await Work.taskCancel({ id: canceled.id, reason: "not needed" }, as(w.alice));
+    const result = await Work.taskComplete({ id: w.task.id, fence: claim.fence }, as(w.alice));
     if (result.outcome !== "completed") throw new Error(result.outcome);
     expect(result.task.state).toBe("done");
     expect(result.warnings).toEqual([
@@ -353,11 +352,11 @@ describe("acceptance 10: warnings, and a late result instead of a failure", () =
   test("review.accept lists the same warnings", () => within(async (w) => {
     const { reopened } = await blockedLater(w);
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-    const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+    const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
     await Task.reopen({ id: reopened.id, reason: "redo" }, as(w.alice));
     // The reopen did not change this task, so the submission's task version still matches.
-    const accepted = await reviewAccept({ submission: submitted.submission.id }, as(w.alice), w.binding);
+    const accepted = await Work.reviewAccept({ submission: submitted.submission.id }, as(w.alice));
     expect(accepted.warnings).toEqual([{ kind: "dependency", taskId: reopened.id, message: "blocked: waiting for Design" }]);
   }));
 
@@ -365,7 +364,7 @@ describe("acceptance 10: warnings, and a late result instead of a failure", () =
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
     await Claim.revoke({ id: claim.id, reason: "taking over" }, as(w.alice));
     const before = await taskOf(w, w.task.id);
-    const result = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "too late" }, as(w.bot), w.binding);
+    const result = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "too late" }, as(w.bot));
     expect(result).toMatchObject({ outcome: "late-result-recorded", lateResult: { taskId: w.task.id, submitterId: w.bot.id, fence: claim.fence, summary: "too late", evidence: [] } });
     expect(await taskOf(w, w.task.id)).toEqual(before);
     expect(await Submission.read({}, as(w.alice))).toEqual([]);
@@ -376,7 +375,7 @@ describe("acceptance 10: warnings, and a late result instead of a failure", () =
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
     w.advance(15);
     const before = await taskOf(w, w.task.id);
-    const result = await taskComplete({ id: w.task.id, fence: claim.fence }, as(w.bot), w.binding);
+    const result = await Work.taskComplete({ id: w.task.id, fence: claim.fence }, as(w.bot));
     expect(result).toMatchObject({ outcome: "late-result-recorded", lateResult: { fence: claim.fence, summary: null, submitterId: w.bot.id } });
     expect(await taskOf(w, w.task.id)).toEqual(before);
     expect(await Completion.read({}, as(w.alice))).toEqual([]);
@@ -389,7 +388,7 @@ describe("acceptance 10: warnings, and a late result instead of a failure", () =
     let open!: () => void;
     const gate = new Promise<void>((resolve) => { open = resolve; });
     const holding = w.hyper.transaction(() => gate);
-    const queued = submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "late" }, as(w.bot), w.binding);
+    const queued = Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "late" }, as(w.bot));
     // The lease ends while the submit waits: when it runs, the fence is stale.
     w.advance(2);
     open();
@@ -402,11 +401,11 @@ describe("acceptance 10: warnings, and a late result instead of a failure", () =
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
     await Claim.revoke({ id: claim.id, reason: "taking over" }, as(w.alice));
     // Bob never held a claim on the task: claim.holder refuses the submit (PROTOCOL.md:249, C3).
-    expect(await deniedBy(submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "mine" }, as(w.bob), w.binding))).toEqual(["claimHolder"]);
+    expect(await deniedBy(Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "mine" }, as(w.bob)))).toEqual(["claimHolder"]);
     // Once Bob holds a claim of his own (fence 2), fence 1, which he never held, is claim.current-fence.
     await Task.unassign({ id: w.task.id }, as(w.alice));
     await Claim.acquire({ task: w.task.id }, as(w.bob));
-    const issues = await issuesOf(submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "mine" }, as(w.bob), w.binding));
+    const issues = await issuesOf(Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "mine" }, as(w.bob)));
     expect(codes(issues)).toEqual(["claim.current-fence"]);
     expect(issues[0]!.details).toEqual({ currentFence: 2, stale: false });
     expect(await LateResult.read({}, as(w.alice))).toEqual([]);
@@ -465,7 +464,7 @@ describe("the lease: context.leaseMs, and a lapsed claim the sweeper has not mar
     for (const task of [canceled, reassigned, unassigned]) lapsed.push(await Claim.acquire({ task: task.id }, as(w.bot)));
     w.advance(10);
     const versions = await Promise.all([canceled, reassigned, unassigned].map(async (task) => (await taskOf(w, task.id)).version));
-    await taskCancel({ id: canceled.id, reason: "dropped" }, as(w.alice), w.binding);
+    await Work.taskCancel({ id: canceled.id, reason: "dropped" }, as(w.alice));
     await Task.assign({ id: reassigned.id, assignee: w.bob.id }, as(w.alice));
     await Task.unassign({ id: unassigned.id }, as(w.alice));
     for (const claim of lapsed) expect(await one(Claim.read({ filter: { id: { eq: claim.id } } }, as(w.alice)))).toMatchObject({ state: "active", endedAt: null, endReason: null });
@@ -535,12 +534,12 @@ describe("PROTOCOL.md §4.5: the Task's version goes up by one per committed com
       ["task.assign", () => Task.assign({ id: w.task.id, assignee: w.bot.id }, as(w.alice))],
       ["claim.acquire", async () => { fence = (await Claim.acquire({ task: w.task.id }, as(w.bot))).fence; }],
       ["claim.renew", async () => Claim.renew({ id: (await claimsOf(w, w.task.id)).find((c) => c.fence === fence)!.id, fence }, as(w.bot))],
-      ["submission.submit", async () => { const r = await submissionSubmit({ task: w.task.id, fence, summary: "s" }, as(w.bot), w.binding); submissionId = r.outcome === "submitted" ? r.submission.id : ""; }],
+      ["submission.submit", async () => { const r = await Work.submissionSubmit({ task: w.task.id, fence, summary: "s" }, as(w.bot)); submissionId = r.outcome === "submitted" ? r.submission.id : ""; }],
       ["submission.withdraw", () => Submission.withdraw({ id: submissionId }, as(w.bot))],
       ["claim.acquire again", async () => { fence = (await Claim.acquire({ task: w.task.id }, as(w.bot))).fence; }],
       ["claim.release", async () => Claim.release({ id: (await claimsOf(w, w.task.id)).find((c) => c.fence === fence)!.id, fence }, as(w.bot))],
       ["claim.acquire, then submit", async () => { fence = (await Claim.acquire({ task: w.task.id }, as(w.bot))).fence; }],
-      ["submission.submit again", async () => { const r = await submissionSubmit({ task: w.task.id, fence, summary: "s" }, as(w.bot), w.binding); submissionId = r.outcome === "submitted" ? r.submission.id : ""; }],
+      ["submission.submit again", async () => { const r = await Work.submissionSubmit({ task: w.task.id, fence, summary: "s" }, as(w.bot)); submissionId = r.outcome === "submitted" ? r.submission.id : ""; }],
       ["review.return", () => Review.return({ submission: submissionId, reasons: "more tests" }, as(w.alice))],
       ["task.unassign", () => Task.unassign({ id: w.task.id }, as(w.alice))],
       ["claim.acquire by Alice", async () => { fence = (await Claim.acquire({ task: w.task.id }, as(w.alice))).fence; }],
@@ -552,14 +551,14 @@ describe("PROTOCOL.md §4.5: the Task's version goes up by one per committed com
       ["task.setPriority", () => Task.setPriority({ id: w.task.id, priority: 2 }, as(w.alice))],
       ["claim.acquire, then complete", async () => { fence = (await Claim.acquire({ task: w.task.id }, as(w.alice))).fence; }],
       // The completion, the accepted submission and the released claim are three writes in the aggregate: one bump.
-      ["task.complete with a summary, releasing the live claim", () => taskComplete({ id: w.task.id, fence, summary: "done" }, as(w.alice), w.binding)],
+      ["task.complete with a summary, releasing the live claim", () => Work.taskComplete({ id: w.task.id, fence, summary: "done" }, as(w.alice))],
       ["task.reopen", () => Task.reopen({ id: w.task.id, reason: "again" }, as(w.alice))],
       ["claim.acquire, then submit for review", async () => { fence = (await Claim.acquire({ task: w.task.id }, as(w.alice))).fence; }],
-      ["submission.submit for review", async () => { const r = await submissionSubmit({ task: w.task.id, fence, summary: "s" }, as(w.alice), w.binding); submissionId = r.outcome === "submitted" ? r.submission.id : ""; }],
+      ["submission.submit for review", async () => { const r = await Work.submissionSubmit({ task: w.task.id, fence, summary: "s" }, as(w.alice)); submissionId = r.outcome === "submitted" ? r.submission.id : ""; }],
       // Settling the submission and completing the Task: one bump.
-      ["review.accept", () => reviewAccept({ submission: submissionId }, as(w.alice), w.binding)],
+      ["review.accept", () => Work.reviewAccept({ submission: submissionId }, as(w.alice))],
       ["task.reopen again", () => Task.reopen({ id: w.task.id, reason: "again" }, as(w.alice))],
-      ["task.cancel", () => taskCancel({ id: w.task.id, reason: "stop" }, as(w.alice), w.binding)],
+      ["task.cancel", () => Work.taskCancel({ id: w.task.id, reason: "stop" }, as(w.alice))],
     );
     for (const [name, step] of steps) {
       const before = (await taskOf(w, w.task.id)).version;
@@ -572,12 +571,12 @@ describe("PROTOCOL.md §4.5: the Task's version goes up by one per committed com
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
     await Claim.revoke({ id: claim.id, reason: "stop" }, as(w.alice));
     const before = (await taskOf(w, w.task.id)).version;
-    expect((await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "late" }, as(w.bot), w.binding)).outcome).toBe("late-result-recorded");
+    expect((await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "late" }, as(w.bot))).outcome).toBe("late-result-recorded");
     expect((await taskOf(w, w.task.id)).version).toBe(before);
   }));
 });
 
-describe("the command functions", () => {
+describe("the command functions and the Work service", () => {
   test("follow Hyper's method names in camelCase, and none is a name `#mesh` or a module's index exports", () => {
     // `#mesh` holds only the framework's names; every entity value is its module's.
     expect(Object.keys(mesh).sort()).toEqual([
@@ -586,10 +585,15 @@ describe("the command functions", () => {
     ]);
     const exported = new Set([mesh, audit, execution, identity, work].flatMap((module) => Object.keys(module)));
     // The key lists, not a spread of the modules: a name two modules export would be one key of a spread.
-    const names = [workCommands, identityCommands, executionCommands].flatMap((module) => Object.keys(module));
+    const names = [identityCommands, executionCommands].flatMap((module) => Object.keys(module));
     expect(names.filter((name, at) => names.indexOf(name) !== at)).toEqual([]);
-    expect([...names].sort()).toEqual(["attemptStart", "collaboratorRetire", "membershipRevoke", "reviewAccept", "sessionRecord", "submissionSubmit", "taskCancel", "taskComplete"]);
+    expect([...names].sort()).toEqual(["attemptStart", "collaboratorRetire", "membershipRevoke", "sessionRecord"]);
     for (const name of names) expect(exported.has(name), name).toBe(false);
+    // The work commands are the operations of the `Work` service (`src/domain/work/work.mesh.mx`), which the work
+    // module exports beside its entity values, as its one name that is neither an entity, an event nor an input type.
+    expect(Object.keys(Work).sort()).toEqual(["reviewAccept", "submissionSubmit", "taskCancel", "taskComplete"]);
+    expect(work.Work).toBe(Work);
+    for (const name of Object.keys(Work)) expect(exported.has(name), name).toBe(false);
     // A module exports each entity's value, whose methods are the actions (`Task.complete`), and no function per action.
     expect(exported.has("Task") && exported.has("Membership")).toBe(true);
     expect(exported.has("completeTask") || exported.has("cancelTask") || exported.has("revokeMembership")).toBe(false);

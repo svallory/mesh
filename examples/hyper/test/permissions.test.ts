@@ -12,12 +12,11 @@ import { authorizer, ForbiddenError, NotFoundError, type ActionContext, type Dat
 import * as domain from "#mesh/domain";
 import { Attempt, Invocation, Machine, Run, SessionReference } from "#mesh/domain/execution";
 import { Collaborator, Membership, Workspace } from "#mesh/domain/identity";
-import { Assignment, Claim, Completion, Dependency, EvidenceReference, LateResult, Review, Submission, Task } from "#mesh/domain/work";
+import { Assignment, Claim, Completion, Dependency, EvidenceReference, LateResult, Review, Submission, Task, Work } from "#mesh/domain/work";
 import { $expressions as claimExpressions } from "../.mesh/domain/work/claim.expressions";
 import { $expressions as taskExpressions } from "../.mesh/domain/work/task.expressions";
 import { attemptStart, sessionRecord } from "../src/domain/execution/execution.commands";
 import { collaboratorRetire, membershipRevoke } from "../src/domain/identity/identity.commands";
-import { reviewAccept, submissionSubmit, taskCancel, taskComplete } from "../src/domain/work/work.commands";
 import { as, asSystem, codes, deniedBy, empty, issuesOf, one, populate, within, type Empty, type World } from "./world";
 
 type Role = "owner" | "member" | "guest";
@@ -44,7 +43,7 @@ const assignmentsOf = (w: World, task: string = w.task.id) => Assignment.read({ 
 /** Bot claims `task` and submits: the pending submission. */
 async function submitted(w: World, task: string, who: { readonly id: string } = w.bot) {
   const held = await Claim.acquire({ task }, as(who));
-  const result = await submissionSubmit({ task, fence: held.fence, summary: "done" }, as(who), w.binding);
+  const result = await Work.submissionSubmit({ task, fence: held.fence, summary: "done" }, as(who));
   if (result.outcome !== "submitted") throw new Error(result.outcome);
   return result.submission;
 }
@@ -148,7 +147,7 @@ describe("roadmap M8 acceptance tests on Hyper", () => {
 
   test("(6) review.accept's nested task.complete passes as system and records the human; the same direct calls are forbidden", () => within(async (w) => {
     const submission = await submitted(w, w.task.id);
-    const accepted = await reviewAccept({ submission: submission.id }, as(w.alice), w.binding);
+    const accepted = await Work.reviewAccept({ submission: submission.id }, as(w.alice));
     // The Completion records the human reviewer, as Hyper's event keeps the actor (`actor_id`).
     expect(accepted.completion).toMatchObject({ rule: "review-accepted", completedById: w.alice.id });
     // Completion :record is internal: a worker's direct call is forbidden.
@@ -392,21 +391,21 @@ describe("the permission cases of the other groups", () => {
     const other = await join(w, "other", "member");
     const task = await Task.create({ title: "Delegated" }, as(w.bob));
     await Task.assign({ id: task.id, assignee: w.bot.id }, as(w.bob));
-    expect(await deniedBy(taskCancel({ id: task.id, reason: "mine now" }, as(other), w.binding))).toEqual(["taskManager"]);
-    await taskCancel({ id: task.id, reason: "cannot do" }, as(w.bot), w.binding);
+    expect(await deniedBy(Work.taskCancel({ id: task.id, reason: "mine now" }, as(other)))).toEqual(["taskManager"]);
+    await Work.taskCancel({ id: task.id, reason: "cannot do" }, as(w.bot));
     expect(await deniedBy(Task.reopen({ id: task.id, reason: "x" }, as(other)))).toEqual(["taskManager"]);
     expect((await Task.reopen({ id: task.id, reason: "retry" }, as(w.bob))).state).toBe("open");
-    await taskCancel({ id: task.id, reason: "owner stops it" }, as(w.alice), w.binding);
+    await Work.taskCancel({ id: task.id, reason: "owner stops it" }, as(w.alice));
   }));
 
   test("03:97 the creator may cancel and reopen its Task while it is unassigned, not once someone else delegated it", () => within(async (w) => {
     const other = await join(w, "other2", "member");
     const task = await Task.create({ title: "Mine, unassigned" }, as(w.bob));
-    expect(await deniedBy(taskCancel({ id: task.id, reason: "not yours" }, as(other), w.binding))).toEqual(["taskManager"]);
-    await taskCancel({ id: task.id, reason: "changed my mind" }, as(w.bob), w.binding);
+    expect(await deniedBy(Work.taskCancel({ id: task.id, reason: "not yours" }, as(other)))).toEqual(["taskManager"]);
+    await Work.taskCancel({ id: task.id, reason: "changed my mind" }, as(w.bob));
     await Task.reopen({ id: task.id, reason: "changed it back" }, as(w.bob));
     await Task.assign({ id: task.id, assignee: other.id }, as(w.alice));
-    expect(await deniedBy(taskCancel({ id: task.id, reason: "now delegated" }, as(w.bob), w.binding))).toEqual(["taskManager"]);
+    expect(await deniedBy(Work.taskCancel({ id: task.id, reason: "now delegated" }, as(w.bob)))).toEqual(["taskManager"]);
   }));
 
   test("04:55 a guest cannot add a dependency (role)", () => within(async (w) => {
@@ -456,11 +455,11 @@ describe("the permission cases of the other groups", () => {
     const { lead, child } = await leadWithChild(w);
     const other = await join(w, "other", "member");
     const submission = await submitted(w, child.id);
-    expect(await deniedBy(reviewAccept({ submission: submission.id }, as(w.bot), w.binding))).toEqual(["reviewReviewer"]);
+    expect(await deniedBy(Work.reviewAccept({ submission: submission.id }, as(w.bot)))).toEqual(["reviewReviewer"]);
     expect(await deniedBy(Review.return({ submission: submission.id, reasons: "no" }, as(other)))).toEqual(["reviewReviewer"]);
-    expect(await deniedBy(reviewAccept({ submission: submission.id }, as(w.alice), w.binding))).toEqual(["reviewReviewer"]);
-    await reviewAccept({ submission: submission.id }, as(lead), w.binding);
-    await refused(reviewAccept({ submission: submission.id }, as(lead), w.binding), "submission.pending");
+    expect(await deniedBy(Work.reviewAccept({ submission: submission.id }, as(w.alice)))).toEqual(["reviewReviewer"]);
+    await Work.reviewAccept({ submission: submission.id }, as(lead));
+    await refused(Work.reviewAccept({ submission: submission.id }, as(lead)), "submission.pending");
   }));
 
   test("06:69 the submitter may withdraw a pending submission; others may not (submission.submitter)", () => within(async (w) => {
@@ -478,16 +477,16 @@ describe("the permission cases of the other groups", () => {
     const child = await Task.create({ title: "Child", parent: parent.id }, as(w.alice));
     await Task.assign({ id: child.id, assignee: w.bot.id }, as(w.alice));
     const submission = await submitted(w, child.id);
-    expect(await deniedBy(reviewAccept({ submission: submission.id }, as(w.alice), w.binding))).toEqual(["reviewReviewer"]);
-    expect((await reviewAccept({ submission: submission.id }, as(lead), w.binding)).review.ruleApplied).toBe("parent-assignee");
+    expect(await deniedBy(Work.reviewAccept({ submission: submission.id }, as(w.alice)))).toEqual(["reviewReviewer"]);
+    expect((await Work.reviewAccept({ submission: submission.id }, as(lead))).review.ruleApplied).toBe("parent-assignee");
   }));
 
   test("06:219 task.complete without a fence while another holds the claim is claim.holder (spec only, C3)", () => within(async (w) => {
     const { lead, child } = await leadWithChild(w);
     await Claim.acquire({ task: child.id }, as(w.bot));
-    expect(await deniedBy(taskComplete({ id: child.id }, as(lead), w.binding))).toEqual(["claimHolder"]);
+    expect(await deniedBy(Work.taskComplete({ id: child.id }, as(lead)))).toEqual(["claimHolder"]);
     // With a fence, the fence rule decides.
-    await refused(taskComplete({ id: child.id, fence: 4 }, as(lead), w.binding), "claim.current-fence");
+    await refused(Work.taskComplete({ id: child.id, fence: 4 }, as(lead)), "claim.current-fence");
   }));
 
   test("06:241 demoting the reviewer leaves the submission pending, and a guest reviewer cannot act (role)", () => within(async (w) => {
@@ -495,9 +494,9 @@ describe("the permission cases of the other groups", () => {
     const submission = await submitted(w, child.id);
     await Membership.changeRole({ id: lead.membership!.id, role: "guest" }, as(w.alice));
     expect(await one(Submission.read({ filter: { id: { eq: submission.id } } }, as(w.alice)))).toMatchObject({ state: "pending" });
-    expect(await deniedBy(reviewAccept({ submission: submission.id }, as(lead), w.binding))).toEqual(["ownerOrMember"]);
+    expect(await deniedBy(Work.reviewAccept({ submission: submission.id }, as(lead)))).toEqual(["ownerOrMember"]);
     await Membership.changeRole({ id: lead.membership!.id, role: "member" }, as(w.alice));
-    expect((await reviewAccept({ submission: submission.id }, as(lead), w.binding)).task.state).toBe("done");
+    expect((await Work.reviewAccept({ submission: submission.id }, as(lead))).task.state).toBe("done");
   }));
 
   test("a guest holder cannot renew or release its claim, nor withdraw its submission (C2: the gate on every Claim and Submission write)", () => within(async (w) => {
@@ -508,7 +507,7 @@ describe("the permission cases of the other groups", () => {
     expect(await deniedBy(Claim.renew({ id: held.id, fence: held.fence }, as(w.bot)))).toEqual(["ownerOrMember"]);
     expect(await deniedBy(Claim.release({ id: held.id, fence: held.fence }, as(w.bot)))).toEqual(["ownerOrMember"]);
     await restore();
-    const result = await submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done" }, as(w.bot), w.binding);
+    const result = await Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done" }, as(w.bot));
     if (result.outcome !== "submitted") throw new Error(result.outcome);
     await demote();
     expect(await deniedBy(Submission.withdraw({ id: result.submission.id }, as(w.bot)))).toEqual(["ownerOrMember"]);
@@ -521,11 +520,11 @@ describe("the permission cases of the other groups", () => {
     await Membership.changeRole({ id: w.memberships.bot.id, role: "guest" }, as(w.alice));
     w.advance(10);
     // The lapsed fence turns both commands into a late result, which only its role keeps the guest from recording.
-    expect(await deniedBy(taskComplete({ id: w.task.id, fence: held.fence }, as(w.bot), w.binding))).toEqual(["ownerOrMember"]);
-    expect(await deniedBy(submissionSubmit({ task: w.task.id, fence: held.fence, summary: "late" }, as(w.bot), w.binding))).toEqual(["ownerOrMember"]);
+    expect(await deniedBy(Work.taskComplete({ id: w.task.id, fence: held.fence }, as(w.bot)))).toEqual(["ownerOrMember"]);
+    expect(await deniedBy(Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "late" }, as(w.bot)))).toEqual(["ownerOrMember"]);
     expect(await LateResult.read({}, as(w.alice))).toEqual([]);
     await Membership.changeRole({ id: w.memberships.bot.id, role: "member" }, as(w.alice));
-    expect((await taskComplete({ id: w.task.id, fence: held.fence }, as(w.bot), w.binding)).outcome).toBe("late-result-recorded");
+    expect((await Work.taskComplete({ id: w.task.id, fence: held.fence }, as(w.bot))).outcome).toBe("late-result-recorded");
   }));
 });
 

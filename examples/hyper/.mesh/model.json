@@ -33077,5 +33077,993 @@
         "offset": 0
       }
     }
+  ],
+  "services": [
+    {
+      "file": "src/domain/work/work.mesh.mx",
+      "fqn": "work.Work",
+      "imports": [
+        {
+          "from": "meshfw",
+          "identifiers": [
+            "Mesh"
+          ],
+          "mesh": true,
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 11,
+            "offset": 984
+          }
+        },
+        {
+          "from": "./claim.mesh.mx",
+          "identifiers": [
+            "Claim"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 12,
+            "offset": 1014
+          }
+        },
+        {
+          "from": "./completion.mesh.mx",
+          "identifiers": [
+            "Completion"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 13,
+            "offset": 1054
+          }
+        },
+        {
+          "from": "./dependency.mesh.mx",
+          "identifiers": [
+            "Dependency"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 14,
+            "offset": 1104
+          }
+        },
+        {
+          "from": "./late-result.mesh.mx",
+          "identifiers": [
+            "LateResult"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 15,
+            "offset": 1154
+          }
+        },
+        {
+          "from": "./review.mesh.mx",
+          "identifiers": [
+            "Review"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 16,
+            "offset": 1205
+          }
+        },
+        {
+          "from": "./submission.mesh.mx",
+          "identifiers": [
+            "Submission"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 17,
+            "offset": 1247
+          }
+        },
+        {
+          "from": "./task.mesh.mx",
+          "identifiers": [
+            "Task"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 18,
+            "offset": 1297
+          }
+        },
+        {
+          "from": "../execution/run.mesh.mx",
+          "identifiers": [
+            "Run"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 19,
+            "offset": 1335
+          }
+        },
+        {
+          "from": "./work.helpers",
+          "helper": true,
+          "identifiers": [
+            "blockReasonsOf",
+            "found",
+            "staleClaimWithLapsed"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 20,
+            "offset": 1382
+          }
+        },
+        {
+          "from": "../../context",
+          "helper": true,
+          "identifiers": [
+            "nested"
+          ],
+          "position": {
+            "column": 0,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 21,
+            "offset": 1459
+          }
+        }
+      ],
+      "module": "work",
+      "name": "Work",
+      "operations": [
+        {
+          "input": [
+            {
+              "kind": "argument",
+              "name": "id",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 36,
+                "offset": 2266
+              },
+              "type": "uuid"
+            },
+            {
+              "kind": "argument",
+              "name": "fence",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 37,
+                "offset": 2281
+              },
+              "type": "integer"
+            },
+            {
+              "kind": "argument",
+              "name": "summary",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 38,
+                "offset": 2311
+              },
+              "type": "string"
+            },
+            {
+              "kind": "argument",
+              "name": "evidence",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 39,
+                "offset": 2342
+              },
+              "type": "json"
+            },
+            {
+              "kind": "argument",
+              "name": "expectedVersion",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 40,
+                "offset": 2363
+              },
+              "type": "integer"
+            }
+          ],
+          "name": "taskComplete",
+          "position": {
+            "column": 2,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 28,
+            "offset": 1966
+          },
+          "run": {
+            "params": [
+              "input",
+              "context"
+            ],
+            "plain": {
+              "acts": true,
+              "detail": "a run step is plain code",
+              "edits": [],
+              "entities": [
+                "Claim",
+                "Completion",
+                "LateResult",
+                "Submission",
+                "Task"
+              ],
+              "helpers": [
+                "blockReasonsOf",
+                "found",
+                "staleClaimWithLapsed"
+              ],
+              "mesh": [
+                "Mesh"
+              ],
+              "method": true,
+              "operators": true,
+              "position": {
+                "column": 7,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 41,
+                "offset": 2404
+              },
+              "privileged": true,
+              "roots": [],
+              "why": "run-step"
+            },
+            "position": {
+              "column": 7,
+              "file": "src/domain/work/work.mesh.mx",
+              "line": 41,
+              "offset": 2404
+            },
+            "source": "({ input, context }) {\n      // Read inside the transaction, with `lapsed`: a lease is judged at the transaction's instant, the one\n      // `Task.complete` checks the fence at, so a lease that runs out while the call waits or runs records a late result.\n      const claims = await Mesh.privileged(Claim).read({ filter: { taskId: { eq: input.id } }, load: [\"lapsed\"] })\n      const stale = staleClaimWithLapsed(claims, input.fence, context.actor.id)\n      if (stale) {\n        const lateResult = await LateResult.record({ task: input.id, fence: stale.fence, summary: input.summary ?? null, evidence: input.evidence ?? [] }, context)\n        return { outcome: \"late-result-recorded\", lateResult } as const\n      }\n      const earlier = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })).map((completion) => completion.id)\n      const task = await Task.complete(input, context)\n      const recorded = (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })).find((row) => !earlier.includes(row.id))\n      const completion = found(recorded, `Task.complete recorded no completion for Task ${task.id}`)\n      const [submission] = completion.submissionId === null ? [] : await Mesh.privileged(Submission).read({ filter: { id: { eq: completion.submissionId } } })\n      return { outcome: \"completed\", task, completion, submission: submission ?? null, warnings: await blockReasonsOf(task.id) } as const\n    }"
+          },
+          "uses": [
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 31,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 29,
+                    "offset": 2021
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./claim.mesh.mx",
+                "identifier": "Claim"
+              },
+              "fqn": "work.Claim",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 29,
+                "offset": 1994
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "record",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 30,
+                    "offset": 2064
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./late-result.mesh.mx",
+                "identifier": "LateResult"
+              },
+              "fqn": "work.LateResult",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 30,
+                "offset": 2032
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 31,
+                    "offset": 2109
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./completion.mesh.mx",
+                "identifier": "Completion"
+              },
+              "fqn": "work.Completion",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 31,
+                "offset": 2077
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "complete",
+                  "position": {
+                    "column": 30,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 32,
+                    "offset": 2146
+                  }
+                },
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 41,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 32,
+                    "offset": 2157
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./task.mesh.mx",
+                "identifier": "Task"
+              },
+              "fqn": "work.Task",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 32,
+                "offset": 2120
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 33,
+                    "offset": 2200
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./submission.mesh.mx",
+                "identifier": "Submission"
+              },
+              "fqn": "work.Submission",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 33,
+                "offset": 2168
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 34,
+                    "offset": 2243
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./dependency.mesh.mx",
+                "identifier": "Dependency"
+              },
+              "fqn": "work.Dependency",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 34,
+                "offset": 2211
+              }
+            }
+          ]
+        },
+        {
+          "input": [
+            {
+              "kind": "argument",
+              "name": "task",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 65,
+                "offset": 4284
+              },
+              "type": "uuid"
+            },
+            {
+              "kind": "argument",
+              "name": "fence",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 66,
+                "offset": 4301
+              },
+              "type": "integer"
+            },
+            {
+              "kind": "argument",
+              "name": "summary",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 67,
+                "offset": 4322
+              },
+              "type": "string"
+            },
+            {
+              "kind": "argument",
+              "name": "evidence",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 68,
+                "offset": 4344
+              },
+              "type": "json"
+            },
+            {
+              "kind": "argument",
+              "name": "expectedVersion",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 69,
+                "offset": 4365
+              },
+              "type": "integer"
+            }
+          ],
+          "name": "submissionSubmit",
+          "position": {
+            "column": 2,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 59,
+            "offset": 4075
+          },
+          "run": {
+            "params": [
+              "input",
+              "context"
+            ],
+            "plain": {
+              "acts": true,
+              "detail": "a run step is plain code",
+              "edits": [],
+              "entities": [
+                "Claim",
+                "LateResult",
+                "Submission",
+                "Task"
+              ],
+              "helpers": [
+                "found",
+                "staleClaimWithLapsed"
+              ],
+              "mesh": [
+                "Mesh"
+              ],
+              "method": true,
+              "position": {
+                "column": 7,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 70,
+                "offset": 4406
+              },
+              "privileged": true,
+              "roots": [],
+              "why": "run-step"
+            },
+            "position": {
+              "column": 7,
+              "file": "src/domain/work/work.mesh.mx",
+              "line": 70,
+              "offset": 4406
+            },
+            "source": "({ input, context }) {\n      // As in `taskComplete`: judged at the transaction's instant, the one `Submission.submit` checks the fence at.\n      const claims = await Mesh.privileged(Claim).read({ filter: { taskId: { eq: input.task } }, load: [\"lapsed\"] })\n      const stale = staleClaimWithLapsed(claims, input.fence, context.actor.id)\n      if (stale) {\n        const lateResult = await LateResult.record({ task: input.task, fence: stale.fence, summary: input.summary, evidence: input.evidence ?? [] }, context)\n        return { outcome: \"late-result-recorded\", lateResult } as const\n      }\n      const submission = await Submission.submit(input, context)\n      const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: submission.taskId } } })\n      return { outcome: \"submitted\", task: found(task, `Task ${submission.taskId} not found`), submission } as const\n    }"
+          },
+          "uses": [
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 31,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 60,
+                    "offset": 4134
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./claim.mesh.mx",
+                "identifier": "Claim"
+              },
+              "fqn": "work.Claim",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 60,
+                "offset": 4107
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "record",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 61,
+                    "offset": 4177
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./late-result.mesh.mx",
+                "identifier": "LateResult"
+              },
+              "fqn": "work.LateResult",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 61,
+                "offset": 4145
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "submit",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 62,
+                    "offset": 4222
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./submission.mesh.mx",
+                "identifier": "Submission"
+              },
+              "fqn": "work.Submission",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 62,
+                "offset": 4190
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 30,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 63,
+                    "offset": 4261
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./task.mesh.mx",
+                "identifier": "Task"
+              },
+              "fqn": "work.Task",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 63,
+                "offset": 4235
+              }
+            }
+          ]
+        },
+        {
+          "input": [
+            {
+              "kind": "argument",
+              "name": "submission",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 90,
+                "offset": 5654
+              },
+              "type": "uuid"
+            },
+            {
+              "kind": "argument",
+              "name": "expectedVersion",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 91,
+                "offset": 5677
+              },
+              "type": "integer"
+            }
+          ],
+          "name": "reviewAccept",
+          "position": {
+            "column": 2,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 84,
+            "offset": 5450
+          },
+          "run": {
+            "params": [
+              "input",
+              "context"
+            ],
+            "plain": {
+              "acts": true,
+              "detail": "a run step is plain code",
+              "edits": [],
+              "entities": [
+                "Completion",
+                "Review",
+                "Task"
+              ],
+              "helpers": [
+                "blockReasonsOf",
+                "found"
+              ],
+              "mesh": [
+                "Mesh"
+              ],
+              "method": true,
+              "position": {
+                "column": 7,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 92,
+                "offset": 5718
+              },
+              "privileged": true,
+              "roots": [],
+              "why": "run-step"
+            },
+            "position": {
+              "column": 7,
+              "file": "src/domain/work/work.mesh.mx",
+              "line": 92,
+              "offset": 5718
+            },
+            "source": "({ input, context }) {\n      const review = await Review.accept(input, context)\n      const [accepted] = await Mesh.privileged(Completion).read({ filter: { submissionId: { eq: review.submissionId } } })\n      const completion = found(accepted, `Review.accept recorded no completion for submission ${review.submissionId}`)\n      const [task] = await Mesh.privileged(Task).read({ filter: { id: { eq: completion.taskId } } })\n      return { task: found(task, `Task ${completion.taskId} not found`), review, completion, warnings: await blockReasonsOf(completion.taskId) }\n    }"
+          },
+          "uses": [
+            {
+              "actions": [
+                {
+                  "name": "accept",
+                  "position": {
+                    "column": 32,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 85,
+                    "offset": 5506
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./review.mesh.mx",
+                "identifier": "Review"
+              },
+              "fqn": "work.Review",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 85,
+                "offset": 5478
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 86,
+                    "offset": 5551
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./completion.mesh.mx",
+                "identifier": "Completion"
+              },
+              "fqn": "work.Completion",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 86,
+                "offset": 5519
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 30,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 87,
+                    "offset": 5588
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./task.mesh.mx",
+                "identifier": "Task"
+              },
+              "fqn": "work.Task",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 87,
+                "offset": 5562
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 88,
+                    "offset": 5631
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./dependency.mesh.mx",
+                "identifier": "Dependency"
+              },
+              "fqn": "work.Dependency",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 88,
+                "offset": 5599
+              }
+            }
+          ]
+        },
+        {
+          "input": [
+            {
+              "kind": "argument",
+              "name": "id",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 107,
+                "offset": 6821
+              },
+              "type": "uuid"
+            },
+            {
+              "kind": "argument",
+              "name": "reason",
+              "nullable": false,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 108,
+                "offset": 6836
+              },
+              "type": "string"
+            },
+            {
+              "kind": "argument",
+              "name": "expectedVersion",
+              "nullable": true,
+              "position": {
+                "column": 6,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 109,
+                "offset": 6857
+              },
+              "type": "integer"
+            }
+          ],
+          "name": "taskCancel",
+          "position": {
+            "column": 2,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 103,
+            "offset": 6699
+          },
+          "run": {
+            "params": [
+              "input",
+              "context"
+            ],
+            "plain": {
+              "acts": true,
+              "detail": "a run step is plain code",
+              "edits": [],
+              "entities": [
+                "Run",
+                "Task"
+              ],
+              "helpers": [
+                "nested"
+              ],
+              "mesh": [
+                "Mesh"
+              ],
+              "method": true,
+              "position": {
+                "column": 7,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 110,
+                "offset": 6898
+              },
+              "privileged": true,
+              "roots": [],
+              "why": "run-step"
+            },
+            "position": {
+              "column": 7,
+              "file": "src/domain/work/work.mesh.mx",
+              "line": 110,
+              "offset": 6898
+            },
+            "source": "({ input, context }) {\n      const task = await Task.cancel(input, context)\n      for (const run of await Mesh.privileged(Run).read({ filter: { taskId: { eq: task.id }, state: { eq: \"running\" } } }))\n        await Run.cancel({ id: run.id, reason: \"task canceled\" }, nested(context))\n      return { task }\n    }"
+          },
+          "uses": [
+            {
+              "actions": [
+                {
+                  "name": "cancel",
+                  "position": {
+                    "column": 30,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 104,
+                    "offset": 6751
+                  }
+                }
+              ],
+              "entity": {
+                "from": "./task.mesh.mx",
+                "identifier": "Task"
+              },
+              "fqn": "work.Task",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 104,
+                "offset": 6725
+              }
+            },
+            {
+              "actions": [
+                {
+                  "name": "read",
+                  "position": {
+                    "column": 29,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 105,
+                    "offset": 6789
+                  }
+                },
+                {
+                  "name": "cancel",
+                  "position": {
+                    "column": 36,
+                    "file": "src/domain/work/work.mesh.mx",
+                    "line": 105,
+                    "offset": 6796
+                  }
+                }
+              ],
+              "entity": {
+                "from": "../execution/run.mesh.mx",
+                "identifier": "Run"
+              },
+              "fqn": "execution.Run",
+              "position": {
+                "column": 4,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 105,
+                "offset": 6764
+              }
+            }
+          ]
+        }
+      ],
+      "policies": [
+        {
+          "authorizeIf": [
+            {
+              "params": [],
+              "plain": {
+                "detail": "a service function is plain code",
+                "edits": [],
+                "position": {
+                  "column": 19,
+                  "file": "src/domain/work/work.mesh.mx",
+                  "line": 120,
+                  "offset": 7490
+                },
+                "roots": [],
+                "why": "service"
+              },
+              "position": {
+                "column": 19,
+                "file": "src/domain/work/work.mesh.mx",
+                "line": 120,
+                "offset": 7490
+              },
+              "source": "() => true"
+            }
+          ],
+          "forbidIf": [],
+          "name": "eachCallDecides",
+          "position": {
+            "column": 4,
+            "file": "src/domain/work/work.mesh.mx",
+            "line": 119,
+            "offset": 7447
+          }
+        }
+      ],
+      "position": {
+        "column": 0,
+        "file": "src/domain/work/work.mesh.mx",
+        "line": 23,
+        "offset": 1499
+      }
+    }
   ]
 }

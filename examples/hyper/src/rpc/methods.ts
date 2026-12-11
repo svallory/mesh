@@ -1,19 +1,19 @@
 // Hyper's method table for `@meshfw/jsonrpc`: one entry per method of the spec (`schemas/protocol.ts`, `Methods`). A
-// command runs in one transaction, so a crash never leaves half of one behind (PROTOCOL.md:38), and calls the command
-// function where one exists (`src/domain/<module>/<module>.commands.ts`), never the generated action it wraps, which
-// would skip the effects on other aggregates (PORTING.md:54). Its result carries every event it committed, in seq order
-// (PROTOCOL.md §4.2), and is stored under its `commandId` in the same transaction (§4.3, `src/rpc/idempotency.ts`).
+// command runs in one transaction, so a crash never leaves half of one behind (PROTOCOL.md:38), and calls the operation
+// of the `Work` service (`src/domain/work/work.mesh.mx`) or the command function (`src/domain/<module>/<module>.commands.ts`)
+// where one exists, never the generated action it wraps, which would skip the effects on other aggregates (PORTING.md:54).
+// Its result carries every event it committed, in seq order (PROTOCOL.md §4.2), and is stored under its `commandId` in
+// the same transaction (§4.3, `src/rpc/idempotency.ts`).
 import type { Call, Method, MethodTable } from "@meshfw/jsonrpc";
 import type { ActionContext } from "@meshfw/runtime";
 import { Mesh } from "meshfw";
 import { z } from "zod";
 import { published, transaction } from "#mesh";
 import { Collaborator, Membership, Workspace } from "#mesh/domain/identity";
-import { Assignment, Claim, Dependency, EvidenceReference, Review, Submission, Task } from "#mesh/domain/work";
+import { Assignment, Claim, Dependency, EvidenceReference, Review, Submission, Task, Work } from "#mesh/domain/work";
 import { connected } from "../domain/binding";
 import { roleIn } from "../domain/identity/identity.helpers";
 import { collaboratorRetire, membershipRevoke } from "../domain/identity/identity.commands";
-import { reviewAccept, submissionSubmit, taskCancel, taskComplete } from "../domain/work/work.commands";
 import { currentAssignment, type BlockReason } from "../domain/work/work.helpers";
 import { toWire } from "../events";
 import { explained, notServed, rpcErrorOf } from "./errors";
@@ -230,7 +230,7 @@ export const methods: MethodTable<ActionContext> = {
   }),
   "task.complete": command(params["task.complete"], async ({ payload, expectedVersion }, context) => {
     const { id } = await existingTask(payload.taskId);
-    const done = await taskComplete(defined({ id, fence: payload.fence, summary: payload.summary, evidence: payload.evidence, expectedVersion }), context, connected);
+    const done = await Work.taskComplete(defined({ id, fence: payload.fence, summary: payload.summary, evidence: payload.evidence, expectedVersion }), context);
     if (done.outcome === "late-result-recorded") return { outcome: done.outcome, lateResult: lateResultView(done.lateResult) };
     return {
       outcome: done.outcome,
@@ -242,7 +242,7 @@ export const methods: MethodTable<ActionContext> = {
   }),
   "task.cancel": command(params["task.cancel"], async ({ payload, expectedVersion }, context) => {
     const { id } = await existingTask(payload.taskId);
-    await taskCancel(defined({ id, reason: payload.reason, expectedVersion }), context, connected);
+    await Work.taskCancel(defined({ id, reason: payload.reason, expectedVersion }), context);
     return { task: await currentTask(id) };
   }),
   "task.reopen": command(params["task.reopen"], async ({ payload, expectedVersion }, context) => {
@@ -295,7 +295,7 @@ export const methods: MethodTable<ActionContext> = {
   }),
   "submission.submit": command(params["submission.submit"], async ({ payload, expectedVersion }, context) => {
     const { id } = await existingTask(payload.taskId);
-    const done = await submissionSubmit(defined({ task: id, fence: payload.fence, summary: payload.summary, evidence: payload.evidence, expectedVersion }), context, connected);
+    const done = await Work.submissionSubmit(defined({ task: id, fence: payload.fence, summary: payload.summary, evidence: payload.evidence, expectedVersion }), context);
     if (done.outcome === "late-result-recorded") return { outcome: done.outcome, lateResult: lateResultView(done.lateResult) };
     return { outcome: done.outcome, task: await currentTask(id), submission: submissionView(done.submission, null) };
   }),
@@ -306,7 +306,7 @@ export const methods: MethodTable<ActionContext> = {
   }),
   "review.accept": command(params["review.accept"], async ({ payload, expectedVersion }, context) => {
     const { id, taskId } = await existingSubmission(payload.submissionId);
-    const accepted = await reviewAccept(defined({ submission: id, expectedVersion }), context, connected);
+    const accepted = await Work.reviewAccept(defined({ submission: id, expectedVersion }), context);
     return { task: await currentTask(taskId), review: reviewView(accepted.review), completion: completionView(accepted.completion), warnings: warningsOf(accepted.warnings) };
   }),
   "review.return": command(params["review.return"], async ({ payload, expectedVersion }, context) => {

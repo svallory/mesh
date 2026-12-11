@@ -7,8 +7,7 @@ import { FrameworkError, type AfterCommitEvent, type AfterWriteEvent, type Befor
 import { bind, tables } from "#mesh";
 import { Mesh } from "meshfw";
 import { Collaborator, Workspace } from "#mesh/domain/identity";
-import { Claim, Completion, Dependency, Review, Submission, Task } from "#mesh/domain/work";
-import { submissionSubmit } from "../src/domain/work/work.commands";
+import { Claim, Completion, Dependency, Review, Submission, Task, Work } from "#mesh/domain/work";
 import { as, empty, populate, setup, world } from "./world";
 
 const ENTITIES = [
@@ -108,7 +107,7 @@ describe("acceptance 2: a nested write reaches the seams in the order the rows a
     try {
       await w.hyper.run(async () => {
         const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-        const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+        const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
         if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
         // Bind again over the same data with the seams: only what follows is recorded.
         const watched = bind(w.db, { clock: w.clock, seams: rec.seams });
@@ -131,7 +130,7 @@ describe("acceptance 2: a nested write reaches the seams in the order the rows a
 function pending(w: Awaited<ReturnType<typeof world>>) {
   return w.hyper.run(async () => {
     const claim = await Claim.acquire({ task: w.task.id }, as(w.bot));
-    const submitted = await submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot), w.binding);
+    const submitted = await Work.submissionSubmit({ task: w.task.id, fence: claim.fence, summary: "ready" }, as(w.bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
     return submitted.submission;
   });

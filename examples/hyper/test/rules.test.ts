@@ -13,10 +13,9 @@ import { NotFoundError } from "@meshfw/runtime";
 import { readEvents } from "#mesh";
 import { Attempt, Invocation, Machine, Run, SessionReference } from "#mesh/domain/execution";
 import { Collaborator, Membership, Workspace, WorkspaceCreated } from "#mesh/domain/identity";
-import { Assignment, Claim, Completion, Dependency, EvidenceReference, LateResult, Review, Submission, Task } from "#mesh/domain/work";
+import { Assignment, Claim, Completion, Dependency, EvidenceReference, LateResult, Review, Submission, Task, Work } from "#mesh/domain/work";
 import { attemptStart, sessionRecord } from "../src/domain/execution/execution.commands";
 import { collaboratorRetire, membershipRevoke } from "../src/domain/identity/identity.commands";
-import { reviewAccept, submissionSubmit, taskCancel, taskComplete } from "../src/domain/work/work.commands";
 import { as, asSystem, codes, deniedBy, issuesOf, minutes, NOW, one, setup, within, type World } from "./world";
 
 const GHOST = "00000000-0000-4000-8000-0000000000ff";
@@ -41,14 +40,14 @@ const firstOwners = async () => (await readEvents({ after: 0, limit: 1000 })).ev
 /** `who` claims the task and submits: a pending submission, and the claim released. */
 async function submitted(w: World, who: Who = w.bot, task: string = w.task.id) {
   const held = await claim(w, who, task);
-  const result = await submissionSubmit({ task, fence: held.fence, summary: "done" }, as(who), w.binding);
+  const result = await Work.submissionSubmit({ task, fence: held.fence, summary: "done" }, as(who));
   if (result.outcome !== "submitted") throw new Error(result.outcome);
   return { claim: held, submission: result.submission };
 }
 
 /** Alice, the creator and so the reviewer of a top-level task, completes it. */
 async function completed(w: World, task: string = w.task.id) {
-  const result = await taskComplete({ id: task }, as(w.alice), w.binding);
+  const result = await Work.taskComplete({ id: task }, as(w.alice));
   if (result.outcome !== "completed") throw new Error(result.outcome);
   return result.task;
 }
@@ -249,9 +248,9 @@ const RULES: Record<string, Case> = {
       await refused(Task.update({ id: w.task.id, title: "New" }, as(w.alice)), "task.open");
       await refused(Task.move({ id: w.task.id, parent: null }, as(w.alice)), "task.open");
       await refused(Task.assign({ id: w.task.id, assignee: w.bob.id }, as(w.alice)), "task.open");
-      await refused(taskCancel({ id: w.task.id, reason: "late" }, as(w.alice), w.binding), "task.open");
-      await refused(taskComplete({ id: w.task.id }, as(w.alice), w.binding), "task.open");
-      await refused(submissionSubmit({ task: w.task.id, fence: 1, summary: "s" }, as(w.bot), w.binding), "task.open");
+      await refused(Work.taskCancel({ id: w.task.id, reason: "late" }, as(w.alice)), "task.open");
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.alice)), "task.open");
+      await refused(Work.submissionSubmit({ task: w.task.id, fence: 1, summary: "s" }, as(w.bot)), "task.open");
     },
   },
   "claim.current-fence": {
@@ -265,13 +264,13 @@ const RULES: Record<string, Case> = {
       await refused(Claim.renew({ id: held.id, fence: 2 }, as(w.bot)), "claim.current-fence", { currentFence: 1, stale: false });
       await refused(Claim.release({ id: held.id, fence: 2 }, as(w.bot)), "claim.current-fence");
       // On task.complete and submission.submit: a fence that is not the live claim's.
-      await refused(taskComplete({ id: w.task.id, fence: 2 }, as(w.alice), w.binding), "claim.current-fence", { currentFence: 1, stale: false });
-      await refused(submissionSubmit({ task: w.task.id, fence: 2, summary: "mine" }, as(w.bot), w.binding), "claim.current-fence", { currentFence: 1, stale: false });
+      await refused(Work.taskComplete({ id: w.task.id, fence: 2 }, as(w.alice)), "claim.current-fence", { currentFence: 1, stale: false });
+      await refused(Work.submissionSubmit({ task: w.task.id, fence: 2, summary: "mine" }, as(w.bot)), "claim.current-fence", { currentFence: 1, stale: false });
       // No fence while another holds the live claim, and a submit by someone who never held a claim on the task, are
       // the spec's claim.holder (PROTOCOL.md:326, :249), a permission check: policy claimHolder refuses both before
       // this rule runs (C3; Hyper's engine answers claim.current-fence here).
-      expect(await deniedBy(taskComplete({ id: w.task.id }, as(w.alice), w.binding))).toEqual(["claimHolder"]);
-      expect(await deniedBy(submissionSubmit({ task: w.task.id, fence: held.fence, summary: "mine" }, as(w.bob), w.binding))).toEqual(["claimHolder"]);
+      expect(await deniedBy(Work.taskComplete({ id: w.task.id }, as(w.alice)))).toEqual(["claimHolder"]);
+      expect(await deniedBy(Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "mine" }, as(w.bob)))).toEqual(["claimHolder"]);
     },
   },
   "submission.pending": {
@@ -283,10 +282,10 @@ const RULES: Record<string, Case> = {
       await Task.assign({ id: w.task.id, assignee: w.bot.id, waiveReview: true }, as(w.alice));
       const { submission } = await submitted(w);
       // task.complete with a new summary while the actor's own submission is pending.
-      await refused(taskComplete({ id: w.task.id, summary: "again" }, as(w.bot), w.binding), "submission.pending");
+      await refused(Work.taskComplete({ id: w.task.id, summary: "again" }, as(w.bot)), "submission.pending");
       await Submission.withdraw({ id: submission.id }, as(w.bot));
       await refused(Submission.withdraw({ id: submission.id }, as(w.bot)), "submission.pending");
-      await refused(reviewAccept({ submission: submission.id }, as(w.alice), w.binding), "submission.pending");
+      await refused(Work.reviewAccept({ submission: submission.id }, as(w.alice)), "submission.pending");
       await refused(Review.return({ submission: submission.id, reasons: "no" }, as(w.alice)), "submission.pending");
     },
   },
@@ -294,29 +293,29 @@ const RULES: Record<string, Case> = {
     pass: async (w) => {
       const reference = await evidence(w);
       const held = await claim(w);
-      const result = await submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done", evidence: [reference.id] }, as(w.bot), w.binding);
+      const result = await Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done", evidence: [reference.id] }, as(w.bot));
       expect(result).toMatchObject({ outcome: "submitted", submission: { evidence: [reference.id] } });
     },
     fail: async (w) => {
       const reference = await evidence(w);
       const held = await claim(w);
-      await refused(submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done", evidence: [reference.id, GHOST] }, as(w.bot), w.binding), "evidence.exists", { missing: [GHOST] });
-      await refused(taskComplete({ id: w.task.id, fence: held.fence, summary: "done", evidence: [GHOST] }, as(w.bot), w.binding), "evidence.exists");
+      await refused(Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done", evidence: [reference.id, GHOST] }, as(w.bot)), "evidence.exists", { missing: [GHOST] });
+      await refused(Work.taskComplete({ id: w.task.id, fence: held.fence, summary: "done", evidence: [GHOST] }, as(w.bot)), "evidence.exists");
       // Evidence is a list of ids (`schemas/protocol.ts:603`): a value that is not a list is reported, never stored.
-      await refused(submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done", evidence: "abc" }, as(w.bot), w.binding), "evidence.exists", { missing: ["abc"] });
-      await refused(taskComplete({ id: w.task.id, fence: held.fence, summary: "done", evidence: { id: GHOST } }, as(w.bot), w.binding), "evidence.exists", { missing: [JSON.stringify({ id: GHOST })] });
+      await refused(Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "done", evidence: "abc" }, as(w.bot)), "evidence.exists", { missing: ["abc"] });
+      await refused(Work.taskComplete({ id: w.task.id, fence: held.fence, summary: "done", evidence: { id: GHOST } }, as(w.bot)), "evidence.exists", { missing: [JSON.stringify({ id: GHOST })] });
       await Claim.revoke({ id: held.id, reason: "taking over" }, as(w.alice));
       await refused(LateResult.record({ task: w.task.id, fence: held.fence, evidence: [GHOST] }, as(w.bot)), "evidence.exists");
       // The late result a stale fence records, through both functions.
-      await refused(submissionSubmit({ task: w.task.id, fence: held.fence, summary: "late", evidence: "abc" }, as(w.bot), w.binding), "evidence.exists", { missing: ["abc"] });
-      await refused(taskComplete({ id: w.task.id, fence: held.fence, evidence: 5 }, as(w.bot), w.binding), "evidence.exists", { missing: ["5"] });
+      await refused(Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "late", evidence: "abc" }, as(w.bot)), "evidence.exists", { missing: ["abc"] });
+      await refused(Work.taskComplete({ id: w.task.id, fence: held.fence, evidence: 5 }, as(w.bot)), "evidence.exists", { missing: ["5"] });
       expect(await Submission.read({}, as(w.alice))).toEqual([]);
       expect(await LateResult.read({}, as(w.alice))).toEqual([]);
     },
   },
   "task.settled": {
     pass: async (w) => {
-      await taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice), w.binding);
+      await Work.taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice));
       expect(await Task.reopen({ id: w.task.id, reason: "now" }, as(w.alice))).toMatchObject({ state: "open" });
     },
     fail: async (w) => {
@@ -343,7 +342,7 @@ const RULES: Record<string, Case> = {
     },
     fail: async (w) => {
       const other = await Task.create({ title: "other" }, as(w.alice));
-      await taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice), w.binding);
+      await Work.taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice));
       await refused(Task.create({ title: "late child", parent: w.task.id }, as(w.alice)), "task.parent-open");
       await refused(Task.move({ id: other.id, parent: w.task.id }, as(w.alice)), "task.parent-open");
     },
@@ -366,26 +365,26 @@ const RULES: Record<string, Case> = {
       const child = await Task.create({ title: "child", parent: w.task.id }, as(w.alice));
       const canceled = await Task.create({ title: "dropped", parent: w.task.id }, as(w.alice));
       await completed(w, child.id);
-      await taskCancel({ id: canceled.id, reason: "dropped" }, as(w.alice), w.binding);
+      await Work.taskCancel({ id: canceled.id, reason: "dropped" }, as(w.alice));
       expect((await completed(w)).state).toBe("done");
     },
     fail: async (w) => {
       const child = await Task.create({ title: "child", parent: w.task.id }, as(w.alice));
-      await refused(taskComplete({ id: w.task.id }, as(w.alice), w.binding), "task.children-settled", { openChildren: [child.id] });
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.alice)), "task.children-settled", { openChildren: [child.id] });
     },
   },
   "task.review-required": {
     pass: async (w) => {
       // The reviewer completes without review; so does the assignee of an assignment that waives it.
       await Task.assign({ id: w.task.id, assignee: w.bob.id, waiveReview: true }, as(w.alice));
-      const result = await taskComplete({ id: w.task.id }, as(w.bob), w.binding);
+      const result = await Work.taskComplete({ id: w.task.id }, as(w.bob));
       expect(result).toMatchObject({ outcome: "completed", completion: { rule: "review-waived", completedById: w.bob.id } });
     },
     fail: async (w) => {
-      await refused(taskComplete({ id: w.task.id }, as(w.bob), w.binding), "task.review-required", { reviewerId: w.alice.id });
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.bob)), "task.review-required", { reviewerId: w.alice.id });
       // The waiver covers its assignee only.
       await Task.assign({ id: w.task.id, assignee: w.bot.id, waiveReview: true }, as(w.alice));
-      await refused(taskComplete({ id: w.task.id }, as(w.bob), w.binding), "task.review-required");
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.bob)), "task.review-required");
     },
   },
   "task.no-foreign-submission": {
@@ -397,7 +396,7 @@ const RULES: Record<string, Case> = {
     },
     fail: async (w) => {
       await submitted(w);
-      await refused(taskComplete({ id: w.task.id }, as(w.alice), w.binding), "task.no-foreign-submission");
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.alice)), "task.no-foreign-submission");
     },
   },
   "task.no-active-claim": {
@@ -422,23 +421,23 @@ const RULES: Record<string, Case> = {
       // With a fence, the rule does not apply: Bot claims again and completes with the new fence.
       const again = await claim(w);
       w.advance(1);
-      expect(await taskComplete({ id: w.task.id, fence: again.fence }, as(w.bot), w.binding)).toMatchObject({ outcome: "completed" });
+      expect(await Work.taskComplete({ id: w.task.id, fence: again.fence }, as(w.bot))).toMatchObject({ outcome: "completed" });
       // The revoke came before the last completion and the reopen after it, so Bot completes without a fence.
       w.advance(1);
       await Task.reopen({ id: w.task.id, reason: "again" }, as(w.alice));
       w.advance(1);
-      expect(await taskComplete({ id: w.task.id }, as(w.bot), w.binding)).toMatchObject({ outcome: "completed" });
+      expect(await Work.taskComplete({ id: w.task.id }, as(w.bot))).toMatchObject({ outcome: "completed" });
       // A cancel revokes Bot's claim after that completion; the reopen after the cancel is what clears it, and the Task
       // stores when it was reopened because a reopen leaves no other row.
       w.advance(1);
       await Task.reopen({ id: w.task.id, reason: "again" }, as(w.alice));
       await claim(w);
       w.advance(1);
-      await taskCancel({ id: w.task.id, reason: "paused" }, as(w.alice), w.binding);
+      await Work.taskCancel({ id: w.task.id, reason: "paused" }, as(w.alice));
       w.advance(1);
       expect((await Task.reopen({ id: w.task.id, reason: "resumed" }, as(w.alice))).reopenedAt).toEqual(minutes(6));
       w.advance(1);
-      expect(await taskComplete({ id: w.task.id }, as(w.bot), w.binding)).toMatchObject({ outcome: "completed" });
+      expect(await Work.taskComplete({ id: w.task.id }, as(w.bot))).toMatchObject({ outcome: "completed" });
 
       // A claim counts from its lease end even when a later command marks it expired (PROTOCOL.md:312), not from when
       // it was marked, as the Elixir engine's `ended_at` would (PR #65 round 2, N2). Bot's claim lapses; Alice
@@ -455,7 +454,7 @@ const RULES: Record<string, Case> = {
       const marked = await one(Claim.read({ filter: { id: { eq: lapsed.id } } }, as(w.alice)));
       expect(marked).toMatchObject({ state: "expired", endedAt: w.time.now, expiresAt: lapsed.expiresAt });
       await Claim.release({ id: fresh.id, fence: fresh.fence }, as(w.bot));
-      expect(await taskComplete({ id: later.id }, as(w.bot), w.binding)).toMatchObject({ outcome: "completed" });
+      expect(await Work.taskComplete({ id: later.id }, as(w.bot))).toMatchObject({ outcome: "completed" });
 
       // The completion review.accept makes is not subject to the rule (PROTOCOL.md:283, :332; PR #65 round 2, F1): the
       // reviewer once held a claim, revoked when she handed the Task to Bot, and the accept still succeeds.
@@ -464,14 +463,14 @@ const RULES: Record<string, Case> = {
       await Task.assign({ id: reviewed.id, assignee: w.bot.id }, as(w.alice));
       expect(await one(Claim.read({ filter: { id: { eq: hers.id } } }, as(w.alice)))).toMatchObject({ state: "revoked", endReason: "reassigned" });
       const { submission } = await submitted(w, w.bot, reviewed.id);
-      expect(await reviewAccept({ submission: submission.id }, as(w.alice), w.binding)).toMatchObject({ completion: { rule: "review-accepted", submissionId: submission.id } });
+      expect(await Work.reviewAccept({ submission: submission.id }, as(w.alice))).toMatchObject({ completion: { rule: "review-accepted", submissionId: submission.id } });
       // The same when her earlier claim lapsed instead.
       const lapsedReview = await Task.create({ title: "Claimed, lapsed, then delegated" }, as(w.alice));
       await claim(w, w.alice, lapsedReview.id);
       w.advance(11);
       await Task.assign({ id: lapsedReview.id, assignee: w.bot.id }, as(w.alice));
       const second = await submitted(w, w.bot, lapsedReview.id);
-      expect(await reviewAccept({ submission: second.submission.id }, as(w.alice), w.binding)).toMatchObject({ completion: { rule: "review-accepted" } });
+      expect(await Work.reviewAccept({ submission: second.submission.id }, as(w.alice))).toMatchObject({ completion: { rule: "review-accepted" } });
     },
     fail: async (w) => {
       await Task.assign({ id: w.task.id, assignee: w.bot.id, waiveReview: true }, as(w.alice));
@@ -479,7 +478,7 @@ const RULES: Record<string, Case> = {
       const revoked = await claim(w);
       await Claim.revoke({ id: revoked.id, reason: "taking over" }, as(w.alice));
       const before = await taskOf(w);
-      const issues = await issuesOf(taskComplete({ id: w.task.id }, as(w.bot), w.binding));
+      const issues = await issuesOf(Work.taskComplete({ id: w.task.id }, as(w.bot)));
       expect(codes(issues)).toEqual(["claim.invalidated"]);
       expect(issues[0]!.details).toEqual({ fences: [revoked.fence] });
       expect(await taskOf(w)).toEqual(before);
@@ -487,12 +486,12 @@ const RULES: Record<string, Case> = {
       // Expired: a claim whose lease ran out counts from its lease end, whether or not it was marked expired yet.
       const lapsed = await claim(w);
       w.advance(11);
-      await refused(taskComplete({ id: w.task.id }, as(w.bot), w.binding), "claim.invalidated", { fences: [revoked.fence, lapsed.fence] });
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.bot)), "claim.invalidated", { fences: [revoked.fence, lapsed.fence] });
       // The next acquire marks it expired; Bot releases the new claim, and both earlier fences still count.
       const third = await claim(w);
       expect(await one(Claim.read({ filter: { id: { eq: lapsed.id } } }, as(w.alice)))).toMatchObject({ state: "expired", endedAt: minutes(11) });
       await Claim.release({ id: third.id, fence: third.fence }, as(w.bot));
-      await refused(taskComplete({ id: w.task.id }, as(w.bot), w.binding), "claim.invalidated", { fences: [revoked.fence, lapsed.fence] });
+      await refused(Work.taskComplete({ id: w.task.id }, as(w.bot)), "claim.invalidated", { fences: [revoked.fence, lapsed.fence] });
       // The generated action alone applies the rule too.
       await refused(Task.complete({ id: w.task.id }, as(w.bot)), "claim.invalidated");
     },
@@ -614,11 +613,11 @@ const RULES: Record<string, Case> = {
       // A pending submission makes the task in review, so no live claim can exist beside it: the second submission
       // also fails claim.current-fence, and both are reported.
       const { claim: held } = await submitted(w);
-      await refused(submissionSubmit({ task: w.task.id, fence: held.fence, summary: "again" }, as(w.bot), w.binding), "submission.none-pending");
+      await refused(Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "again" }, as(w.bot)), "submission.none-pending");
       // No action reaches a live claim beside a pending submission (Hyper's rule is defensive, `submission/rules.ex:9`),
       // so the claim is inserted as it is; the rule then fails alone.
       await w.insert("claims", { taskId: w.task.id, holderId: w.bot.id, fence: held.fence + 1, acquiredAt: NOW, expiresAt: minutes(10), state: "active" });
-      const issues = await issuesOf(submissionSubmit({ task: w.task.id, fence: held.fence + 1, summary: "again" }, as(w.bot), w.binding));
+      const issues = await issuesOf(Work.submissionSubmit({ task: w.task.id, fence: held.fence + 1, summary: "again" }, as(w.bot)));
       expect(codes(issues)).toEqual(["submission.none-pending"]);
     },
   },
@@ -649,7 +648,7 @@ const RULES: Record<string, Case> = {
     pass: async (w) => {
       const held = await claim(w);
       await Claim.revoke({ id: held.id, reason: "taking over" }, as(w.alice));
-      const result = await submissionSubmit({ task: w.task.id, fence: held.fence, summary: "late" }, as(w.bot), w.binding);
+      const result = await Work.submissionSubmit({ task: w.task.id, fence: held.fence, summary: "late" }, as(w.bot));
       expect(result).toMatchObject({ outcome: "late-result-recorded", lateResult: { fence: held.fence } });
     },
     fail: async (w) => {
@@ -717,7 +716,7 @@ const RULES: Record<string, Case> = {
       expect(await Run.start({ task: w.task.id }, as(w.bot))).toMatchObject({ state: "running", startedById: w.bot.id });
     },
     fail: async (w) => {
-      await taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice), w.binding);
+      await Work.taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice));
       await refused(Run.start({ task: w.task.id }, as(w.bot)), "run.task-open");
     },
   },
@@ -941,7 +940,7 @@ const POLICIES: Record<string, Case> = {
       // session_reference.ex:39, machine.ex:34), by a guest: each is refused by ownerOrMember, before any rule.
       const guest = as(w.bot);
       expect(await deniedBy(Claim.acquire({ task: w.task.id }, guest))).toEqual(["ownerOrMember"]);
-      expect(await deniedBy(taskComplete({ id: w.task.id, fence: 1 }, guest, w.binding))).toEqual(["ownerOrMember"]);
+      expect(await deniedBy(Work.taskComplete({ id: w.task.id, fence: 1 }, guest))).toEqual(["ownerOrMember"]);
       expect(await deniedBy(Run.start({ task: w.task.id }, guest))).toEqual(["ownerOrMember"]);
       expect(await deniedBy(Invocation.record({ attempt: attempt.id, usageSource: "runtime" }, guest))).toEqual(["ownerOrMember"]);
       expect(await deniedBy(sessionRecord({ runtime: "claude", runtimeSessionId: "s-9", availability: "complete", machine: "laptop", agentProfile: w.bot.id }, guest, w.binding))).toEqual(["ownerOrMember"]);
@@ -1008,7 +1007,7 @@ describe("roadmap M5 test 9: each of Hyper's rules, a passing and a failing case
   test("submission.task-version is not ported: a Task changed after the submission is still accepted, and the submission keeps the version it saw", () => within(async (w) => {
     const { submission } = await submitted(w);
     const changed = await Task.update({ id: w.task.id, intent: "changed after submission" }, as(w.alice));
-    const accepted = await reviewAccept({ submission: submission.id }, as(w.alice), w.binding);
+    const accepted = await Work.reviewAccept({ submission: submission.id }, as(w.alice));
     expect(accepted.task.state).toBe("done");
     expect(accepted.task.version).toBeGreaterThan(changed.version);
     expect(accepted.review.submissionId).toBe(submission.id);
@@ -1099,7 +1098,7 @@ describe("a value sent as null is not a value left out", () => {
 
   test("task.parent-open: a parent sent as null moves the Task to the top, one left out keeps the stored parent", () => within(async (w) => {
     const child = await Task.create({ title: "child", parent: w.task.id }, as(w.alice));
-    await taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice), w.binding);
+    await Work.taskCancel({ id: w.task.id, reason: "not now" }, as(w.alice));
     await refused(Task.move({ id: child.id }, as(w.alice)), "task.parent-open");
     expect((await Task.move({ id: child.id, parent: null }, as(w.alice))).parentId).toBeNull();
   }));
