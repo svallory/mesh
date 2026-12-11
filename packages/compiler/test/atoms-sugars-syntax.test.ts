@@ -66,7 +66,7 @@ describe("atoms in every position", () => {
     expect(y.value.code).toBe('c ? "a" : "b"');
   });
 
-  test("a second `:name` is the duplicate rule (a warning, last wins), not a parse error", () => {
+  test("a second `:name` is the duplicate rule (MX warns and the last wins; Mesh's build makes it an error), not a parse error", () => {
     const result = lower("<div :a :b/>");
     expect(result.diagnostics).toHaveLength(1);
     expect(result.diagnostics[0]).toMatchObject({ severity: "warning", code: "MESH_DUPLICATE_OPTION" });

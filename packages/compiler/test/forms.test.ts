@@ -68,13 +68,13 @@ test("self.x stays legal and unmodified", () => {
     "({ self }) => self.id !== null",
   );
 });
-test("duplicate options preserve MX warnings and the last value", () => {
+test("a duplicate option is the error MESH_DUPLICATE_OPTION (D55)", () => {
   const source = keyed.replace(
     "entity :Todo",
     'entity :Todo table="first" table="last"',
   );
   const result = build(source);
-  expect(result.document!.entities[0]!.table).toBe("last");
-  expect(result.diagnostics).toHaveLength(1);
-  expect(result.diagnostics[0]!.severity).toBe("warning");
+  expect(result.diagnostics.map((d) => [d.severity, d.code, d.position.offset])).toEqual([
+    ["error", "MESH_DUPLICATE_OPTION", source.indexOf("table=")],
+  ]);
 });

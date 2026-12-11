@@ -39,8 +39,8 @@ describe("meshDiagnostic", () => {
     expect(meshDiagnostic({ ...base, code } as MxDiagnostic, "a.mesh.mx").code).toBe(code);
   });
   test("a warning keeps its severity and code", () => {
-    const d = meshDiagnostic({ ...base, severity: "warning", code: "MESH_DUPLICATE_OPTION" } as MxDiagnostic, "a.mesh.mx");
-    expect([d.severity, d.code]).toEqual(["warning", "MESH_DUPLICATE_OPTION"]);
+    const d = meshDiagnostic({ ...base, severity: "warning", code: "MESH_POLICY_NOT_APPLIED" } as MxDiagnostic, "a.mesh.mx");
+    expect([d.severity, d.code]).toEqual(["warning", "MESH_POLICY_NOT_APPLIED"]);
   });
 
   // MX names another file in `file` (a tag template's, a sidecar's, a concept's) and gives `offset: -1` there.
