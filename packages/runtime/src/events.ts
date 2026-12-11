@@ -393,6 +393,15 @@ function wake(listener: () => void): void {
 
 /** Called by `outermost` after a commit that published: wakes every listener of the database. A listener that throws is reported, never the commit's failure. */
 export function notifyPublished(layer: DataLayer): void {
+  wakeBus(layer);
+}
+
+/**
+ * Wakes this process's `onPublished` listeners of `layer`'s database with no commit behind it. `subscribe` calls it once
+ * a subscription is open, so the rows already above its position (its backlog, and anything committed while it was
+ * opening, which no round fed) reach it in the next round instead of at the next commit or poll.
+ */
+export function wakeBus(layer: DataLayer): void {
   for (const listener of [...publishListeners.get(layer)]) wake(listener);
 }
 

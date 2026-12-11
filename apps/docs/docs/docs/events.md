@@ -487,7 +487,7 @@ export default defineConfig({
 
 `pollInterval` and each delay are whole milliseconds, at most 2147483647 (about 24.8 days, the longest wait a timer keeps); `pollInterval` is at least 1. A wrong option, such as a `pollInterval` of 0, a negative delay, an `onStopped` that is not a function or a `processes` other than `"one"` or `"many"`, is a `FrameworkError` when `localBus()` is called, which is when `mesh.config.ts` loads.
 
-**Rounds.** Each round feeds every handler from its own progress row, in position order, one event at a time, then every live subscription from its own position, then deletes what every reader has passed. Once delivery is started (`connect()` or `startDelivery()`), a round runs at once, after each transaction in this process that published commits, after such a commit in another process when the data adapter reports it (Postgres does, through `LISTEN`/`NOTIFY`; SQLite does not), and every `pollInterval`. The poll stays on Postgres too, since a wake-up can be missed while its connection reconnects. Creating the bus starts nothing, and `disconnect()` or `delivery.stop()` waits for the running round and leaves no timer behind.
+**Rounds.** Each round feeds every handler from its own progress row, in position order, one event at a time, then every live subscription from its own position, then deletes what every reader has passed. Once delivery is started (`connect()` or `startDelivery()`), a round runs at once, after each transaction in this process that published commits, once a subscription opens in this process, after such a commit in another process when the data adapter reports it (Postgres does, through `LISTEN`/`NOTIFY`; SQLite does not), and every `pollInterval`. The poll stays on Postgres too, since a wake-up can be missed while its connection reconnects. Creating the bus starts nothing, and `disconnect()` or `delivery.stop()` waits for the running round and leaves no timer behind.
 
 **Retries.** After start, a handler that throws waits out its delay on its own timer, outside the rounds, so a handler that backs off delays no other handler or subscription; the next try is the same event. An error with `retryable: false`, such as a `ForbiddenError`, stops the handler at once, without the delays. A try that `DatabaseBusyError` ends is not counted: the round ends, and the next one tries again. In a `deliver()` round the retries run inline with no wait, because the started defaults add up to 11.1 seconds, past `bun test`'s 5-second timeout, which would turn a handler's error into a timeout.
 
@@ -503,7 +503,7 @@ await resumeHandler("receipt");
 
 `resumeHandler` feeds the handler again from its progress row in the next round, with a fresh retry schedule. It does nothing to a handler that is not stopped, and it is a `FrameworkError` for a name the deliverer did not register, or in a process where delivery is not started.
 
-**Subscriptions** are fed from the rounds, each from its own position, so a commit in another process reaches them within `pollInterval`, or at once on Postgres. Acknowledgements are core's and go through `ack`, never through the bus.
+**Subscriptions** are fed from the rounds, each from its own position, so a commit in another process reaches them within `pollInterval`, or at once on Postgres. Opening a subscription starts a round, so the events already above its position reach it at once, not at the next commit or poll. Acknowledgements are core's and go through `ack`, never through the bus.
 
 ## Live subscriptions
 

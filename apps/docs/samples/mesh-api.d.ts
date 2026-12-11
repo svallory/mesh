@@ -179,7 +179,7 @@ declare module "@meshfw/runtime" {
     subscriptions(): readonly LiveSubscription[];
     /** Core's deletion pass, by `keep`; a bus calls it after each round. */
     deletionPass(): Promise<void>;
-    /** After each commit that published in this process, and in other processes when the data layer reports them; best effort, so a bus keeps its poll. */
+    /** After each commit that published in this process, once a subscription opens in this process, and after commits in other processes when the data layer reports them; best effort, so a bus keeps its poll. */
     onPublished(listener: () => void): () => void;
     onClaimLost(listener: (error: Error) => void): () => void;
   }

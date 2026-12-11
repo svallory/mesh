@@ -33,14 +33,36 @@ export class UnexpectedExitError extends Error {}
 export class ProcessTree {
   readonly seen = new Set<number>();
   private timer: Timer;
+  private watching = true;
+  private polling = false;
   constructor(readonly root: number) {
-    this.timer = setInterval(() => this.scan(), 200);
+    this.timer = setInterval(() => void this.poll(), 200);
     this.timer.unref?.();
   }
+  /** One scan for the cleanup that follows it: synchronous, so it sees the tree as it is now. */
   scan() {
-    const r = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="]);
+    this.record(Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="]).stdout.toString());
+  }
+  /**
+   * The periodic scan, while the suite runs. `ps` runs without blocking this process, and a scan starts only once the
+   * last one is done: `ps -A` can take seconds on a loaded machine, and a `spawnSync` here froze the whole test process
+   * for that long, failing the cases that time a notification or renew a short lease.
+   */
+  private async poll() {
+    if (this.polling) return;
+    this.polling = true;
+    try {
+      const ps = Bun.spawn(["ps", "-A", "-o", "pid=,ppid="], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+      const text = await new Response(ps.stdout).text();
+      await ps.exited;
+      if (this.watching) this.record(text);
+    } finally {
+      this.polling = false;
+    }
+  }
+  private record(text: string) {
     const children = new Map<number, number[]>();
-    for (const line of r.stdout.toString().trim().split("\n")) {
+    for (const line of text.trim().split("\n")) {
       const [pid, ppid] = line.trim().split(/\s+/).map(Number);
       if (!pid || ppid === undefined) continue;
       children.set(ppid, [...(children.get(ppid) ?? []), pid]);
@@ -56,6 +78,7 @@ export class ProcessTree {
     }
   }
   stopWatching() {
+    this.watching = false;
     clearInterval(this.timer);
   }
   /** Gives descendants 1 s to exit on their own, then SIGKILLs the rest. */

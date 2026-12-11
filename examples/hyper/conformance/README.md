@@ -10,7 +10,7 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 
 | Here | Source path at `ccc00f9` | Copy |
 | --- | --- | --- |
-| `harness/engine.ts` | `harness/engine.ts` | whole |
+| `harness/engine.ts` | `harness/engine.ts` | edited |
 | `harness/rpc.ts` | `harness/rpc.ts` | whole |
 | `harness/world.ts` | `harness/world.ts` | whole |
 | `harness/validate.ts` | `harness/validate.ts` | edited |
@@ -30,6 +30,7 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 The source's `conformance/` folder is `cases/` here, and `harness/` and `schemas/` keep their places beside it, so every relative import is the source's. A whole copy is the source file byte for byte: every case of groups 01 to 09 is here, 120 in all (the source's 119 and one added below), and every one passes.
 
 - `schemas/protocol.ts`, `harness/validate.ts` and `cases/08-events-subscriptions.test.ts` add the `events.ended` notification, which ends one subscription the engine ends on its own (operator ruling D61, 2026-12-11; bead `mesh-rc17`): the `SubscriptionEndReason` and `EndedNotification` schemas, a `checkNotification` validator, and the 08.2 case "events.ended: an unsubscribed or a healthy subscription never gets it, and every notification validates". The same change is proposed to the specification (svallory/hyper-engine-spec, branch `feat/events-ended`), whose `PROTOCOL.md` §1 and §8 gain the rule.
+- `harness/engine.ts` runs its periodic `ps -A` scan (`ProcessTree`, which tracks the engine's descendants so cleanup can kill them) with `Bun.spawn` instead of `Bun.spawnSync`, one scan at a time (bead `mesh-oj8g`). On a loaded Mac `ps -A` sometimes takes 3 to 5 seconds, and the synchronous call froze the test process for that long every time it happened: a `claim.expired` notification that the engine sent on time was read seconds late (05.3, "delivered within 1250 ms of expiresAt"), and a 400 ms lease ran out between two commands of one case. The scans that run just before cleanup stay synchronous. The specification's copy has the same problem.
 - `tsconfig.json` drops the `paths` entry for `@hyper/plugin-sdk`, which no copied file imports. `bun run typecheck` checks this folder with it (`tsc --noEmit -p conformance`), under the specification's own compiler options.
 
 Until the event log (Mesh's M6) the files of groups 01 to 07 were edited copies that removed the cases reading the events a command returns or the event log, and the cases of command-id idempotency (`07.1`); groups 08 and 09 were not copied. The Hyper port on domain events (M6 PR 6) copied all nine files whole.

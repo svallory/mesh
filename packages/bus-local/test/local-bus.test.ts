@@ -722,6 +722,30 @@ describe("started delivery", () => {
     expect([failing.ended, failing.endedWith, fine.ended, fine.fed, passes]).toEqual([true, deleted, false, 1, 1]);
   });
 
+  // A subscription opened below the head gets its backlog from a round. Opening it wakes the bus, so the backlog does
+  // not wait for the next commit or poll: here the poll never fires and nothing commits after the open.
+  test("a subscription opened after its events committed gets them at once, without waiting for a commit or a poll", async () => {
+    const db = sqlite({ file: ":memory:" });
+    await createSchema(db, tables);
+    const binding = app.bind(db, { events: { bus: localBus({ pollInterval: 2_147_483_647 }), load: async () => ({ handlers: {} }), keep: "all" } });
+    const delivery = await binding.startDelivery();
+    try {
+      await publish(binding);
+      await publish(binding);
+      // Let the commits' own rounds finish with no reader. If one were still running at the open it would feed the
+      // subscription and the test would pass without the wake-up; it can never fail because of this pause.
+      await sleep(50);
+      const seen: number[] = [];
+      const subscription = await subscribe(binding as never, { name: "late", after: 0 }, (event: Record_) => { seen.push(event.position); });
+      await until(() => seen.length === 2, "the late subscription gets its backlog", 2000);
+      expect(seen).toEqual([1, 2]);
+      await subscription.close();
+    } finally {
+      await delivery.stop();
+      await db.close();
+    }
+  });
+
   test("a subscription whose queue passes maxQueue ends with MESH_SUBSCRIPTION_OVERFLOW", async () => {
     const { layer, binding } = await open(localBus({ maxQueue: 2, pollInterval: 20 }), {});
     let release!: () => void;

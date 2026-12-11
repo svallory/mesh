@@ -11,7 +11,7 @@ import {
 } from "./errors.ts";
 import { bindingParts, handlerScope, insideTransaction, type Binding } from "./entity.ts";
 import {
-  PerDatabase, causedIn, describe, holeError, keepDays, kindOf, loadEvents, onPublished, recordOf, renamedClause, renamedPage, renamedRow, rows, sameKey, storedKindProblem, type EventClass, type EventRecord, type EventsConfig, type EventsModule, type Keep, type KeepRules, type SectionHandlers,
+  PerDatabase, causedIn, describe, holeError, keepDays, kindOf, loadEvents, onPublished, recordOf, renamedClause, renamedPage, renamedRow, rows, sameKey, storedKindProblem, wakeBus, type EventClass, type EventRecord, type EventsConfig, type EventsModule, type Keep, type KeepRules, type SectionHandlers,
 } from "./events.ts";
 import type { ActionContext } from "./index.ts";
 import { NO_RENAMES, storedNamesOf, storedToDeclared } from "./stored-names.ts";
@@ -1577,6 +1577,9 @@ export async function subscribe(binding: Binding, query: SubscribeQuery, callbac
       return subscription.handle;
     }
     db.subscriptions.set(name, subscription);
+    // A round feeds it, and nothing else would start one: rows already above its position, and rows committed while
+    // it was opening (a round then skipped the placeholder), would wait for the next commit or the bus's poll.
+    wakeBus(layer);
     return subscription.handle;
   } catch (error) {
     if (db.subscriptions.get(name) === placeholder) db.subscriptions.delete(name);
