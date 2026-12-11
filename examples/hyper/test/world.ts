@@ -6,11 +6,10 @@ import { bind, tables } from "#mesh";
 import { Idempotency } from "#mesh/domain/audit";
 import { Invocation, Machine, Run } from "#mesh/domain/execution";
 import { Collaborator, Membership, Workspace } from "#mesh/domain/identity";
-import { Claim, Dependency, EvidenceReference, Task } from "#mesh/domain/work";
+import { Claim, Dependency, EvidenceReference, Task, Work } from "#mesh/domain/work";
 import type { Role } from "../src/context";
 import type { Binding } from "../src/domain/binding";
 import { attemptStart, sessionRecord } from "../src/domain/execution/execution.commands";
-import { reviewAccept, submissionSubmit } from "../src/domain/work/work.commands";
 
 export const NOW = new Date("2026-10-10T12:00:00.000Z");
 export const minutes = (n: number, from: Date = NOW) => new Date(from.getTime() + n * 60_000);
@@ -162,9 +161,9 @@ export async function populate({ hyper, binding }: Pick<Empty, "hyper" | "bindin
     await Task.assign({ id: child.id, assignee: bot.id }, as(alice));
     const childClaim = await Claim.acquire({ task: child.id }, as(bot));
     const evidence = await EvidenceReference.record({ kind: "file", locator: "notes.md" }, as(bot));
-    const submitted = await submissionSubmit({ summary: "done", evidence: [evidence.id], fence: childClaim.fence, task: child.id }, as(bot), binding);
+    const submitted = await Work.submissionSubmit({ summary: "done", evidence: [evidence.id], fence: childClaim.fence, task: child.id }, as(bot));
     if (submitted.outcome !== "submitted") throw new Error(submitted.outcome);
-    const accepted = await reviewAccept({ submission: submitted.submission.id }, as(alice), binding);
+    const accepted = await Work.reviewAccept({ submission: submitted.submission.id }, as(alice));
     const machine = await Machine.register({ name: "laptop", platform: "linux" }, as(bot));
     const { sessionReference: session } = await sessionRecord({ runtime: "claude", runtimeSessionId: "s-1", availability: "complete", machine: "laptop", agentProfile: bot.id }, as(bot), binding);
     const run = await Run.start({ inputs: { goal: "ship", steps: [1, 2] }, task: task.id }, as(alice));
@@ -172,7 +171,7 @@ export async function populate({ hyper, binding }: Pick<Empty, "hyper" | "bindin
     const { attempt } = await attemptStart({ run: run.id, machine: "laptop", session: session.id }, as(bot), binding);
     const invocation = await Invocation.record({ usageSource: "runtime", estimatedCost: 0.25, inputTokens: 10, outputTokens: 5, attempt: attempt.id }, as(bot));
     await Claim.revoke({ id: claim.id, reason: "taking over" }, as(alice));
-    const late = await submissionSubmit({ summary: "late", fence: claim.fence, task: task.id }, as(bot), binding);
+    const late = await Work.submissionSubmit({ summary: "late", fence: claim.fence, task: task.id }, as(bot));
     if (late.outcome !== "late-result-recorded") throw new Error(late.outcome);
     const idempotency = await Idempotency.record({ commandId: "populate", method: "task.create", hash: "0".repeat(64), result: { ok: true } }, asSystem(alice));
     return {

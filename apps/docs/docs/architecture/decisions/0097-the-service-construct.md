@@ -7,7 +7,7 @@ description: "Decision record 0097: the shape of a domain service (a `service :N
 
 ## Status
 
-Proposed (lead ruling D42, pending operator review). Built: the run-time half (service values, `runOperation`, the `uses` check and the nesting refusal), the file kind, read and checked into the model, and the generated service values (`<service>.service.ts` and `<service>.inputs.ts`, exported by the module barrel) are on `main`. The port of Hyper's cross-aggregate commands to a service waits for the operator (lead ruling D49), since it changes the example the 1.0 gate rests on.
+Proposed (lead ruling D42, pending operator review). Built: the run-time half (service values, `runOperation`, the `uses` check and the nesting refusal), the file kind, read and checked into the model, and the generated service values (`<service>.service.ts` and `<service>.inputs.ts`, exported by the module barrel) are on `main`. First real use: Hyper's four work commands (`task.complete`, `submission.submit`, `review.accept`, `task.cancel`) are the operations of the `Work` service in `examples/hyper/src/domain/work/work.mesh.mx`, which the operator ordered ported (ruling D63, replacing D49); the Hyper tests and conformance groups 01 to 09 pass over it.
 
 Decides DOM-09 of [ADR-0078](./0078-services-and-where-effects-go.md), whose 2026-10-17 amendment left the shape "decided after 1.0, and enforcing `uses` comes with it"; the operator's order of 2026-11-17 to build every unblocked bead (lead ruling D28) brought it forward.
 
@@ -60,4 +60,5 @@ Every refusal here can be lifted later without breaking a project (an `output`, 
 - [x] The file kind: contracts, the checks above, `ModelDocument.services`, and a `MESH_NOT_IMPLEMENTED` stopgap in `generateFiles` while nothing was generated (removed with the generated values).
 - [x] The generated service values: `<service>.service.ts` (the value, its operations' bodies, policies and `uses` lines) and `<service>.inputs.ts` (each operation's input type and schema, a file of its own so that the service file's helpers keep any name), the barrel exports and their name claims, the [Services](../../docs/services.md) page and the in-depth pages.
 - [ ] The architecture file switches the one-entity warning (the rule's check, with the cross-aggregate rule).
-- [ ] Operator: accept the construct, and decide the port of Hyper's work commands to a `Work` service (lead ruling D49).
+- [x] Port Hyper's work commands to a `Work` service (operator ruling D63, which replaces lead ruling D49).
+- [ ] Operator: accept the construct.

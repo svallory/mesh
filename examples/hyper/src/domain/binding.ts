@@ -1,6 +1,7 @@
-// What Hyper's command functions run on. A command whose effects cross aggregates is a plain function in
-// `src/domain/<module>/<module>.commands.ts` (decisions log, D5): it opens one application transaction and calls the
-// generated actions through it. The functions default to the binding `connect()` opens; a test passes the one it bound.
+// What Hyper's command functions run on. An identity or execution command whose effects cross aggregates is a plain
+// function in `src/domain/<module>/<module>.commands.ts` (decisions log, D5): it opens one application transaction and
+// calls the generated actions through it. The work commands are operations of the `Work` service
+// (`src/domain/work/work.mesh.mx`), which run on the binding in scope and take no `Binding`. The functions default to the binding `connect()` opens; a test passes the one it bound.
 import { transaction } from "#mesh";
 
 export interface Binding {
