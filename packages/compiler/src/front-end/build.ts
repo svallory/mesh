@@ -2599,7 +2599,7 @@ export function meshDiagnostic(
   const located = (position: Diagnostic["position"], text: string | undefined): Diagnostic => {
     let end = d.end && (d.end.offset >= 0 ? { ...d.end } : text === undefined ? undefined : { ...d.end, offset: offsetAt(text, d.end.line, d.end.column) });
     const fromMx = (d.fixes ?? []).filter((fix) => fix.edits.every((edit) => edit.offset >= 0 && edit.end >= edit.offset));
-    const fromMesh = text === undefined ? { fixes: [] } : mxDiagnosticFixes({ code, message: d.message, offset: position.offset, ...(end ? { end } : {}), source: text });
+    const fromMesh = text === undefined ? { fixes: [] } : mxDiagnosticFixes({ code, offset: position.offset, ...(end ? { end } : {}), source: text });
     if (!end && fromMesh.end !== undefined && text !== undefined) {
       const { line, column, offset } = positionAt(text, position.file, fromMesh.end);
       end = { line, column, offset };

@@ -80,6 +80,76 @@ describe("fixes Mesh writes for MX's diagnostics (meshDiagnostic)", () => {
   });
 });
 
+// Mesh never reads MX's message text (mesh-z9am): each fix comes from the code, the range and the file's text. Each
+// diagnostic below is the one MX gives (its code and range) with the message stubbed to unrelated words, so a fix that
+// still keys on the wording disappears here.
+describe("a fix does not depend on the message's wording", () => {
+  const STUB = "reworded: this text names nothing the fix could read";
+  /** The MX diagnostic of `code` placed at `written` (the `nth` time it occurs), with or without an end. */
+  const mx = (source: string, code: string, written: string, { end = true, nth = 0 } = {}): MxDiagnostic => {
+    let offset = -1;
+    for (let i = 0; i <= nth; i++) offset = source.indexOf(written, offset + 1);
+    expect(offset).toBeGreaterThanOrEqual(0);
+    const at = (o: number) => {
+      const before = source.slice(0, o);
+      return { line: before.split("\n").length, column: o - (before.lastIndexOf("\n") + 1), offset: o };
+    };
+    const start = at(offset);
+    return { severity: "error", code, message: STUB, line: start.line, column: start.column, offset, ...(end ? { end: at(offset + written.length) } : {}) } as unknown as MxDiagnostic;
+  };
+  const fixed = (source: string, d: MxDiagnostic) => {
+    const out = meshDiagnostic(d, "a.mesh.mx", undefined, source);
+    return out.fixes?.map((fix) => applyFix(source, fix));
+  };
+
+  test("MESH_OPTION_VALUE on a string `name=`: MX places it at the value, with no end", () => {
+    const source = TODO + '    Money name="price"\n';
+    const d = mx(source, "MESH_OPTION_VALUE", '"price"', { end: false });
+    expect(fixed(source, d)).toEqual([source.replace('name="price"', ":price")]);
+    expect(meshDiagnostic(d, "a.mesh.mx", undefined, source).end?.offset).toBe(source.indexOf('"price"') + '"price"'.length);
+    const single = TODO + "    Money :q name='r'\n";
+    expect(fixed(single, mx(single, "MESH_OPTION_VALUE", "'r'", { end: false }))).toEqual([single.replace("name='r'", ":r")]);
+  });
+
+  test("MESH_OPTION_VALUE with an end at the value's closing quote", () => {
+    const source = TODO + '    Money name="price" nullable\n';
+    expect(fixed(source, mx(source, "MESH_OPTION_VALUE", '"price"'))).toEqual([source.replace('name="price"', ":price")]);
+  });
+
+  test("MESH_OPTION_VALUE anywhere else on a `name=` line gets no fix", () => {
+    const source = TODO + '    Money name="price" scale="x"\n';
+    expect(fixed(source, mx(source, "MESH_OPTION_VALUE", '"x"'))).toBeUndefined();
+    expect(fixed(source, mx(source, "MESH_OPTION_VALUE", "name", { end: false }))).toBeUndefined();
+    expect(fixed(source, mx(source, "MESH_OPTION_VALUE", '"pri', { end: true }))).toBeUndefined();
+    const words = TODO + '    Money name="two words"\n';
+    expect(fixed(words, mx(words, "MESH_OPTION_VALUE", '"two words"', { end: false }))).toBeUndefined();
+  });
+
+  test("MESH_NAME: the hook reports at the option", () => {
+    const source = TODO + '  actions auto=[:read]\n    read name="settled"\n';
+    expect(fixed(source, mx(source, "MESH_NAME", 'name="settled"', { end: false }))).toEqual([source.replace('name="settled"', ":settled")]);
+  });
+
+  test("MESH_UNSPACED_NAME: the kind is what the name has before its first colon", () => {
+    const source = TODO + "    string:first-name\n";
+    expect(fixed(source, mx(source, "MESH_UNSPACED_NAME", "string:first-name"))).toEqual([source.replace("string:first-name", "string :first-name")]);
+    const html = "<entity:Todo/>";
+    expect(fixed(html, mx(html, "MESH_UNSPACED_NAME", "entity:Todo"))).toEqual(["<entity :Todo/>"]);
+  });
+
+  test("MESH_UNSPACED_NAME with no kind before the colon, or no end, gets no fix", () => {
+    const source = "<set>\n  <:x/>\n</set>";
+    expect(fixed(source, mx(source, "MESH_UNSPACED_NAME", ":x"))).toBeUndefined();
+    const concise = TODO + "    uuid:id\n";
+    expect(fixed(concise, mx(concise, "MESH_UNSPACED_NAME", "uuid:id", { end: false }))).toBeUndefined();
+  });
+
+  test("MESH_DUPLICATE_OPTION: the earlier option goes", () => {
+    const source = TODO + "    string :a min=1 min=2\n";
+    expect(fixed(source, mx(source, "MESH_DUPLICATE_OPTION", "min=1"))).toEqual([source.replace("min=1 min=2", "min=2")]);
+  });
+});
+
 describe("fixes of the builder's own checks", () => {
   test("an authored `member name=` line becomes the member line", () => {
     checkFix({ files: todo('  actions\n    update :change\n      input\n        member name="title"\n'), code: "MESH_SYNTAX", written: "member", from: 'member name="title"', to: "&title" });
