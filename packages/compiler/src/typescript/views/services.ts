@@ -8,7 +8,7 @@ import { emittedNothing, printExpression, type EntityLocals, type NamedInTypes }
 import { typeNames } from "../type-names.ts";
 import { conceptImports, type ConceptImport } from "./concepts.ts";
 import { policySpecs, type ExpressionEntry, type HelperImport } from "./expressions.ts";
-import { boundGlobals, globalsImport, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
+import { boundGlobals, globalsImport, NEWER_TYPES, newerTypeError, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
 import { conceptsUsed, entityLocal, entityPath, entitySegment, propertyName, schemaName, typeName, valueType } from "./inputs.ts";
 import { entityFileComment } from "./types.ts";
 import { fieldSchema, ruleTable, type SchemaField } from "./validators.ts";
@@ -248,7 +248,9 @@ export function serviceView({ document }: EmitInput, service: Service, generated
   // A global named in a type (`Set<string>`) is bound to its alias unless the file names something else so (ruling D68).
   const named = new Set<string>([...helperFrom.keys(), ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...meshLocals]);
   const typedGlobals = TYPED_GLOBALS.filter((name) => !named.has(name));
-  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...meshLocals, ...typedGlobals]);
+  // A library type newer than the project's `lib` (`Float16Array`) fails the build, unless the file names something so.
+  const newerTypes = [...NEWER_TYPES.keys()].filter((name) => !named.has(name));
+  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...meshLocals, ...typedGlobals, ...newerTypes]);
   const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   let emitted = emittedNothing();
   let usesExpr = false;
@@ -261,6 +263,8 @@ export function serviceView({ document }: EmitInput, service: Service, generated
   const entries = found.map((f): ExpressionEntry => {
     let code = print(f);
     const { types, values } = typeNames(code, candidates);
+    const newer = newerTypeError(types, newerTypes, f.expression.position);
+    if (newer) throw newer;
     const inTypes: NamedInTypes = {
       roots: ROOTS.filter((name) => values.has(name)),
       values: [...values].filter((name) => (targets.has(name) || namespaceTargets.has(name)) && !helperFrom.has(name)).sort(),

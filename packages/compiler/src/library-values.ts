@@ -52,7 +52,7 @@ export const LIBRARY_VALUES: ReadonlyMap<string, string> = new Map<string, strin
   ["Int16Array", "lib.es5.d.ts"],
   ["Int32Array", "lib.es5.d.ts"],
   ["Int8Array", "lib.es5.d.ts"],
-  ["Intl", "lib.es2016.intl.d.ts"],
+  ["Intl", "lib.es5.d.ts"],
   ["Iterator", "lib.es2025.iterator.d.ts"],
   ["JSON", "lib.es5.d.ts"],
   ["Loader", "bun-types/globals.d.ts"],

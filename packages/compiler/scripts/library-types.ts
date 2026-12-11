@@ -11,12 +11,18 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { parsers } from "prettier/plugins/typescript";
+import { libEdition } from "../src/project-lib.ts";
 
 type Node = { type: string; range: [number, number]; [key: string]: any };
 
 /** One library type: its type parameters as declared, and as an alias in a printed function restates them. */
 export interface LibraryTypeEntry {
   name: string;
+  /**
+   * The oldest library file that declares it (`lib.es5.d.ts`, `lib.es2025.float16.d.ts`), so the build can tell a type
+   * newer than the project's `lib` (`project-lib.ts`, bead mesh-g46u).
+   */
+  lib: string;
   /** The parameters as the library declares them (`<K extends keyof any, T>`), or the empty string. */
   params: string;
   /** `params` with every library type they name read through its alias (`<T extends $lib$ArrayBufferLike = $lib$ArrayBuffer>`). */
@@ -53,12 +59,15 @@ interface Parameter { node: Node; text: string }
  */
 export function libraryTypes(dir: string): LibraryTypeEntry[] {
   const declared = new Map<string, Parameter[]>();
+  const oldest = new Map<string, string>();
   for (const file of readdirSync(dir).filter(isEcmaScriptLib).sort()) {
     const text = readFileSync(join(dir, file), "utf8");
     const program = parsers.typescript.parse(text, {} as never) as Node;
     for (const statement of program.body as Node[]) {
       if (!["TSInterfaceDeclaration", "TSTypeAliasDeclaration", "ClassDeclaration", "TSEnumDeclaration"].includes(statement.type) || !statement.id) continue;
       const name: string = statement.id.name;
+      const first = oldest.get(name);
+      if (first === undefined || libEdition(file) < libEdition(first)) oldest.set(name, file);
       const params: Parameter[] = (statement.typeParameters?.params ?? []).map((node: Node) => ({ node, text }));
       const known = declared.get(name);
       if (!known) { declared.set(name, params); continue; }
@@ -71,7 +80,8 @@ export function libraryTypes(dir: string): LibraryTypeEntry[] {
   const flat = (s: string) => s.replace(/\s+/g, " ").trim();
   const entries: LibraryTypeEntry[] = [];
   for (const [name, params] of [...declared].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    if (params.length === 0) { entries.push({ name, params: "", bound: "", args: "", deps: [] }); continue; }
+    const lib = oldest.get(name)!;
+    if (params.length === 0) { entries.push({ name, lib, params: "", bound: "", args: "", deps: [] }); continue; }
     const own = new Set(params.map((p) => nameOf(p.node)));
     const deps = new Set<string>();
     const original: string[] = [];
@@ -98,7 +108,7 @@ export function libraryTypes(dir: string): LibraryTypeEntry[] {
       bound.push(flat(restated));
       for (const edit of edits) deps.add(edit.name);
     }
-    entries.push({ name, params: `<${original.join(", ")}>`, bound: `<${bound.join(", ")}>`, args: `<${[...own].join(", ")}>`, deps: [...deps].sort() });
+    entries.push({ name, lib, params: `<${original.join(", ")}>`, bound: `<${bound.join(", ")}>`, args: `<${[...own].join(", ")}>`, deps: [...deps].sort() });
   }
   return entries;
 }
@@ -156,7 +166,9 @@ function valueNames(statements: readonly Node[]): string[] {
 }
 
 /**
- * Every global value the project's type files declare, by name, with the first file (in name order) that declares it: the ECMAScript
+ * Every global value the project's type files declare, by name, with the file that declares it, the one a project loads
+ * under the oldest `lib` when several do (`libEdition`: a file of `bun-types` loads under every `lib`, so it wins over a
+ * library file newer than `lib.es5.d.ts`; between two of one edition, the first in name order): the ECMAScript
  * files of the TypeScript library (`lib.es5.d.ts`: `WeakMap`, `Reflect`, `Intl`), then Bun's (`bun-types/globals.d.ts`:
  * `TextEncoder`, `URL`, `queueMicrotask`, `fetch`; `bun-types/bun.ns.d.ts`: `Bun`), less `UNBOUND`. An authored
  * plain function that reads one binds it to its alias, `const WeakMap = $lib$WeakMap;` (bead mesh-6d59).
@@ -165,7 +177,11 @@ export function libraryValues(libDir: string, bunDir: string): [string, string][
   const found = new Map<string, string>();
   const add = (path: string, label: string): void => {
     const program = parsers.typescript.parse(readFileSync(path, "utf8"), {} as never) as Node;
-    for (const name of valueNames(program.body as Node[])) if (!found.has(name) && !UNBOUND.has(name)) found.set(name, label);
+    for (const name of valueNames(program.body as Node[])) {
+      if (UNBOUND.has(name)) continue;
+      const known = found.get(name);
+      if (known === undefined || libEdition(label) < libEdition(known)) found.set(name, label);
+    }
   };
   for (const file of readdirSync(libDir).filter(isEcmaScriptLib).sort()) add(join(libDir, file), file);
   for (const file of bunTypeFiles(bunDir)) add(join(bunDir, file), `bun-types/${file}`);
@@ -190,12 +206,14 @@ export function libraryValuesModule(values: readonly [string, string][]): string
 
 /** The text of `src/typescript/library-types.ts` for `entries`. */
 export function libraryTypesModule(entries: readonly LibraryTypeEntry[]): string {
-  const lines = entries.map((e) => `  [${JSON.stringify(e.name)}, { params: ${JSON.stringify(e.params)}, bound: ${JSON.stringify(e.bound)}, args: ${JSON.stringify(e.args)}, deps: ${JSON.stringify(e.deps)} }],`);
+  const lines = entries.map((e) => `  [${JSON.stringify(e.name)}, { lib: ${JSON.stringify(e.lib)}, params: ${JSON.stringify(e.params)}, bound: ${JSON.stringify(e.bound)}, args: ${JSON.stringify(e.args)}, deps: ${JSON.stringify(e.deps)} }],`);
   return [
     "// Generated by `bun scripts/library-types.ts` from the installed TypeScript library: do not edit by hand.",
     "",
     "/** A type the TypeScript library declares, with its type parameters (`scripts/library-types.ts`). */",
     "export interface LibraryType {",
+    "  /** The oldest library file that declares it (`lib.es5.d.ts`): a project whose `lib` does not load it cannot name it. */",
+    "  readonly lib: string;",
     "  /** The parameters as declared (`<K extends keyof any, T>`), or the empty string. */",
     "  readonly params: string;",
     "  /** `params` with each library type they name read through its alias in `$globals.ts` (`$lib$ArrayBuffer`). */",
