@@ -463,7 +463,7 @@ export function lifecycleSuite(adapter: DomainAdapter): void {
       const world = await fresh();
       try {
         const error = await invalid(openTask(world, { title: "STOP" }));
-        expect(error.code).toBe("invalid_input");
+        expect(error.code).toBe("MESH_INVALID_INPUT");
         expect(error.issues).toEqual([{
           label: "titleNotShouting", code: "task.shouting", path: [], message: "do not shout", details: null,
           source: { file: "src/domain/task.mesh.mx", line: 38, column: 9 },

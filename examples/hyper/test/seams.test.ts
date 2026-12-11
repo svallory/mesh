@@ -438,7 +438,7 @@ describe("a destroy gives its seams the row it deleted", () => {
       try {
         await fresh.hyper.run(async () => {
           const error = await Dependency.remove({ id: "00000000-0000-4000-8000-0000000000aa" }, setup).catch((cause: unknown) => cause);
-          expect(error).toMatchObject({ code: "not_found" });
+          expect(error).toMatchObject({ code: "MESH_NOT_FOUND" });
         });
       } finally { await fresh.db.close(); }
     }

@@ -156,7 +156,7 @@ test("a broken line rule reports Mesh's code and message and the line of the rul
       const caught = await Post.create({ title: "", author: alice.id }, context).catch((error: unknown) => error);
       expect(caught).toBeInstanceOf(InvalidInputError);
       const error = caught as InvalidInputError;
-      expect([error.code, error.issues[0]!.code, error.issues[0]!.message]).toEqual(["invalid_input", "too_short", "must be at least 1 character"]);
+      expect([error.code, error.issues[0]!.code, error.issues[0]!.message]).toEqual(["MESH_INVALID_INPUT", "too_short", "must be at least 1 character"]);
       expect(error.issues).toEqual([{ label: null, code: "too_short", path: ["title"], message: "must be at least 1 character", source: { file: "src/domain/blog/post.mesh.mx", line: 9, column: 5 }, details: null }]);
       const long = await Post.create({ title: "x".repeat(201), author: alice.id }, context).catch((error: unknown) => error);
       expect((long as InvalidInputError).issues.map((issue) => [issue.code, issue.message])).toEqual([["too_long", "must be at most 200 characters"]]);
@@ -223,7 +223,7 @@ describe("policies (M8a): every action is covered, and a caller the policies do 
         const post = await Post.create({ title: "Hello", author: author.id }, context);
         const error = await Post.publish({ id: post.id }, context).catch((cause: unknown) => cause);
         expect(error).toBeInstanceOf(ForbiddenError);
-        expect(error).toMatchObject({ code: "forbidden", entity: "blog.Post", action: "publish", policies: ["owner"], message: "blog.Post#publish is forbidden by policy :owner" });
+        expect(error).toMatchObject({ code: "MESH_FORBIDDEN", entity: "blog.Post", action: "publish", policies: ["owner"], message: "blog.Post#publish is forbidden by policy :owner" });
         // The breakdown is plain data: it survives JSON unchanged.
         const breakdown = (error as ForbiddenError).breakdown;
         expect(breakdown).toEqual([{ policy: "owner", kind: "authorize-if", check: "({ actor }) => &author.id === actor.id", result: false, decisive: true }]);
@@ -231,7 +231,7 @@ describe("policies (M8a): every action is covered, and a caller the policies do 
         await expect(Post.archive({ id: post.id }, context)).rejects.toBeInstanceOf(ForbiddenError);
         // The destroy is one guarded delete on SQLite: the database checks the policy, and the error is the one the
         // read-first path gives, breakdown included (ADR-0046, option B).
-        await expect(Post.destroy({ id: post.id }, context)).rejects.toMatchObject({ code: "forbidden", entity: "blog.Post", action: "destroy", policies: ["owner"], reason: "failed", breakdown });
+        await expect(Post.destroy({ id: post.id }, context)).rejects.toMatchObject({ code: "MESH_FORBIDDEN", entity: "blog.Post", action: "destroy", policies: ["owner"], reason: "failed", breakdown });
         expect(await Post.read({}, context)).toEqual([post]);
         // A post that does not exist is not found, whoever asks, before any policy that reads it.
         await expect(Post.publish({ id: crypto.randomUUID() }, context)).rejects.toBeInstanceOf(NotFoundError);
@@ -296,7 +296,7 @@ describe("policies (M8a): every action is covered, and a caller the policies do 
         await Post.create({ title: "Hello", author: author.id }, context);
         const anonymous = { actor: {} } as unknown as typeof context;
         expect(await Post.read({}, anonymous)).toHaveLength(1);
-        await expect(User.create({ name: "Eve" }, anonymous)).rejects.toMatchObject({ code: "forbidden", policies: ["signedIn"] });
+        await expect(User.create({ name: "Eve" }, anonymous)).rejects.toMatchObject({ code: "MESH_FORBIDDEN", policies: ["signedIn"] });
         await expect(Post.create({ title: "Spam", author: author.id }, anonymous)).rejects.toBeInstanceOf(ForbiddenError);
         // A read whose policies do not admit the caller gives no rows, never an error.
         expect(await User.read({}, anonymous)).toEqual([]);

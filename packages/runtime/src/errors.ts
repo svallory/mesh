@@ -11,7 +11,10 @@ export abstract class MeshError extends Error {
    * validation, policy, not-found or framework error; a class whose failure is transient (`DatabaseBusyError`) sets `true`.
    */
   static readonly retryableByDefault: boolean = false;
-  /** Stable machine-readable failure category. */
+  /**
+   * Stable machine-readable failure category. Every code Mesh raises is `MESH_*`; a lowercase code is a validation
+   * issue code (`Issue.code` inside `InvalidInputError.issues`), Mesh's or the author's.
+   */
   abstract readonly code: string;
   /**
    * Whether the same call may succeed if repeated unchanged. Set on each error when it is made; the class gives only
@@ -76,12 +79,12 @@ export interface PolicyDenial {
 
 /** A programming or configuration mistake, rather than invalid caller input. */
 export class FrameworkError extends MeshError {
-  readonly code = "framework";
+  readonly code = "MESH_FRAMEWORK";
 }
 
 /** Collected input failures, formatted one per line with their input paths. */
 export class InvalidInputError extends MeshError {
-  readonly code = "invalid_input";
+  readonly code = "MESH_INVALID_INPUT";
   /** A frozen copy of the supplied issue array. */
   readonly issues: readonly Issue[];
 
@@ -100,7 +103,7 @@ export class InvalidInputError extends MeshError {
  * entity, the action and each covering policy that failed; with no covering policy it shows an open policy to copy.
  */
 export class ForbiddenError extends MeshError {
-  readonly code = "forbidden";
+  readonly code = "MESH_FORBIDDEN";
   /** The entity's FQN, e.g. `blog.Post`. */
   readonly entity: string;
   /** The action, e.g. `publish`. */
@@ -193,7 +196,7 @@ function describeKey(key: unknown): string {
 
 /** The requested entity row does not exist or is not visible to the caller. */
 export class NotFoundError extends MeshError {
-  readonly code = "not_found";
+  readonly code = "MESH_NOT_FOUND";
 
   constructor(
     /** FQN of the entity whose row was requested, e.g. `work.Task`. */

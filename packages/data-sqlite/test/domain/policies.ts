@@ -239,7 +239,7 @@ export function policiesSuite(adapter: DomainAdapter): void {
       const { db, mesh } = await fresh();
       try {
         const error = await denial(mesh.addLoose({ text: "x" }, alice));
-        expect(error).toMatchObject({ code: "forbidden", entity: "Loose", action: "add", policies: [], breakdown: [] });
+        expect(error).toMatchObject({ code: "MESH_FORBIDDEN", entity: "Loose", action: "add", policies: [], breakdown: [] });
         expect(error.message).toContain("no policy of Loose covers it");
         expect(error.message).toContain("policy :open actions=[&add] authorize-if=() => true");
         // A read no policy covers is forbidden too: deny by default holds for reads.

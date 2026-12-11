@@ -288,15 +288,15 @@ Three things meet in `load`, and they are not one thing:
 
 ## Errors
 
-Every action throws on failure. All five classes come from `@meshfw/runtime`, extend `MeshError` and carry a `code` and a `retryable` boolean, which says whether the same call may succeed if repeated unchanged; it is set on each error, and the class gives the default. A program can switch on the code without importing the class.
+Every action throws on failure. All five classes come from `@meshfw/runtime`, extend `MeshError` and carry a `code` and a `retryable` boolean, which says whether the same call may succeed if repeated unchanged; it is set on each error, and the class gives the default. A program can switch on the code without importing the class. Every code Mesh raises is in capitals with a `MESH_` prefix; a lowercase code is a validation issue code, the `code` of one entry of `InvalidInputError.issues`, whether Mesh declared it (`too_short`, `expected-version`) or you did in a `check`.
 
 | Class | `code` | Default `retryable` | Thrown when |
 |:--|:--|:--|:--|
-| `InvalidInputError` | `invalid_input` | `false` | The input does not fit the action, or a `check` failed |
-| `NotFoundError` | `not_found` | `false` | The row the call names does not exist, or is not visible to this actor |
-| `ForbiddenError` | `forbidden` | `false` | A policy denied the call, no policy covers the action, or none of the policies that cover it applies (each one's `when` was false). Names the `entity`, the `action` and the `policies`, says which of the three in `reason` (`failed`, `not-covered` or `not-applied`), and carries a `breakdown` of the checks that ran |
-| `FrameworkError` | `framework` | `false` | A mistake in the program: an action called before `connect` and outside any `run` or `transaction`, a load that cannot be served, a check's `message=` function that throws or does not return non-blank text |
-| `DatabaseBusyError` | `MESH_DATABASE_BUSY` | `true` | Another connection held a lock (SQLite: the write lock, and a transaction was still blocked after 5 seconds of retries, or schema preparation met a lock; once the database is open it does not wait, the open's switch to WAL does. Postgres: a row or table lock for 5 seconds), the database could not serialize the transaction with a concurrent one (Postgres `40001`), or the connection was lost. A commit whose connection was lost has `retryable: false`, since it may have committed. Names the `file` and the wait in `waitedMs`, and why in `reason` (`"locked"` for every case SQLite raises; a server database may also report `"lock-timeout"`, `"serialization"`, `"deadlock"` or `"connection"`) with the server's error code in `sqlstate` (`null` on SQLite). Unlike the other classes, its `code` is in capitals with a `MESH_` prefix |
+| `InvalidInputError` | `MESH_INVALID_INPUT` | `false` | The input does not fit the action, or a `check` failed |
+| `NotFoundError` | `MESH_NOT_FOUND` | `false` | The row the call names does not exist, or is not visible to this actor |
+| `ForbiddenError` | `MESH_FORBIDDEN` | `false` | A policy denied the call, no policy covers the action, or none of the policies that cover it applies (each one's `when` was false). Names the `entity`, the `action` and the `policies`, says which of the three in `reason` (`failed`, `not-covered` or `not-applied`), and carries a `breakdown` of the checks that ran |
+| `FrameworkError` | `MESH_FRAMEWORK` | `false` | A mistake in the program: an action called before `connect` and outside any `run` or `transaction`, a load that cannot be served, a check's `message=` function that throws or does not return non-blank text |
+| `DatabaseBusyError` | `MESH_DATABASE_BUSY` | `true` | Another connection held a lock (SQLite: the write lock, and a transaction was still blocked after 5 seconds of retries, or schema preparation met a lock; once the database is open it does not wait, the open's switch to WAL does. Postgres: a row or table lock for 5 seconds), the database could not serialize the transaction with a concurrent one (Postgres `40001`), or the connection was lost. A commit whose connection was lost has `retryable: false`, since it may have committed. Names the `file` and the wait in `waitedMs`, and why in `reason` (`"locked"` for every case SQLite raises; a server database may also report `"lock-timeout"`, `"serialization"`, `"deadlock"` or `"connection"`) with the server's error code in `sqlstate` (`null` on SQLite). |
 
 Events add classes of their own, listed with their `retryable` values under [Events](./events.md#failures-and-retries): `readEvents` throws `EventsDeletedError`, `CursorAheadError` and `EventUndeclaredError`, none retryable; delivery throws `EventsConfigError`, `HandlerOptionError`, `DelivererLostError` and `HandlerStoppedError`, none retryable, and `DelivererTakenError` and `SubscriptionOverflowError`, both retryable. A project handler of `@meshfw/event-sourcing` adds `HandlerHistoryError`, not retryable (see [Event sourcing](./event-sourcing.md#errors)).
 
@@ -331,7 +331,7 @@ notDoneYet already_done this todo is already complete
 src/domain/todo/todo.mesh.mx 27 9
 ```
 
-That first line is one entry of `error.issues`: the check's label, the code the check declared, and its message. The second is the position of the `check` that produced it, in the file you wrote. `error.code` is `invalid_input`.
+That first line is one entry of `error.issues`: the check's label, the code the check declared, and its message. The second is the position of the `check` that produced it, in the file you wrote. `error.code` is `MESH_INVALID_INPUT`.
 
 A caught error has type `unknown` in strict TypeScript, so narrow it before reading `issues`.
 
@@ -612,7 +612,7 @@ const app = new Elysia().post("/lists", async ({ body, request, status }) => {
 // Your server entry point starts app and closes the connection on shutdown.
 ```
 
-The [error classes](#errors) stay the same: `invalid_input` is a bad request, `forbidden` is a denied call. A route that names an existing row should map `NotFoundError` to 404, whether the row is missing or invisible. Keep policy breakdowns and source positions in server-side diagnostics rather than exposing them to strangers; unexpected errors belong in your server's error handler.
+The [error classes](#errors) stay the same: `MESH_INVALID_INPUT` is a bad request, `MESH_FORBIDDEN` is a denied call. A route that names an existing row should map `NotFoundError` to 404, whether the row is missing or invisible. Keep policy breakdowns and source positions in server-side diagnostics rather than exposing them to strangers; unexpected errors belong in your server's error handler.
 
 ## Over a Unix socket
 

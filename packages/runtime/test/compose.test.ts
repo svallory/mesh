@@ -123,7 +123,7 @@ describe("castInput with a read cap", () => {
   test("a limit above the cap is one InvalidInputError issue at limit, too_big, pointing at the option", async () => {
     const error = await castInput(topLevel, query, { limit: 51 }, cap).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(InvalidInputError);
-    expect((error as InvalidInputError).code).toBe("invalid_input");
+    expect((error as InvalidInputError).code).toBe("MESH_INVALID_INPUT");
     expect((error as InvalidInputError).issues).toEqual([{ label: null, code: "too_big", path: ["limit"], message: "must be at most 50", source, details: null }]);
   });
 

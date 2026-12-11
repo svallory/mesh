@@ -136,7 +136,7 @@ describe("section handlers under bind and deliver() rounds", () => {
       const stopped = await rejection(binding.deliver());
       expect(stopped).toBeInstanceOf(HandlerStoppedError);
       expect(stopped).toMatchObject({ stopped: [{ handler: "billing.Archive.file", position: 1, event: "billing.InvoicePaid" }] });
-      expect((stopped as HandlerStoppedError).stopped[0]!.cause).toMatchObject({ code: "invalid_input", retryable: false });
+      expect((stopped as HandlerStoppedError).stopped[0]!.cause).toMatchObject({ code: "MESH_INVALID_INPUT", retryable: false });
       // Not retryable: the body ran once, not once per retry.
       expect(recorded.seen.filter((line) => line === "archive 1")).toEqual(["archive 1"]);
       expect((await layer.readOutbox!(0, 10)).rows.map((row) => row.position)).toEqual([1, 2]);
