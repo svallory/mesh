@@ -47,8 +47,9 @@ describeServer("renewClaim on Postgres, outside the layer's queue", () => {
 
 describeServer("bus conformance with testBus declaring multi-process, Postgres", () => {
   const database = testDatabase(multi.tables);
-  // The group lapses a process row after 300 ms (in production 15 s); a lock wait of the layer's default 5 s would make
-  // every process queued behind one miss its renewal. WAIT_MS keeps the production ratio: a lock wait well within a lapse.
+  // The group lapses a process row after 300 ms, or 1 s in its checks with a worker (in production 15 s); a lock wait
+  // of the layer's default 5 s would make every process queued behind one miss its renewal. WAIT_MS keeps the
+  // production ratio: a lock wait well within a lapse.
   const checks = busConformance({
     makeLayer: () => database.freshLayer({ waitMs: WAIT_MS }),
     frame: () => new AsyncLocalStorage(),
