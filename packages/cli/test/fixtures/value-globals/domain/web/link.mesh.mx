@@ -1,0 +1,13 @@
+entity :Link
+  attributes
+    uuid :id primary-key
+    string :href min=1
+  computed
+    string :host() { return new URL(&href).host }
+  actions auto=[:read]
+    create :add
+      input
+        &href
+  policies
+    policy :anyone types=[:create, :read]
+      authorize-if=() => true

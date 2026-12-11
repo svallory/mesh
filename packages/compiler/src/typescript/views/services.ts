@@ -374,5 +374,5 @@ export function serviceView({ document }: EmitInput, service: Service, generated
   // project's template that prints one gets it from `$globals.ts`. The globals the functions bind come from what the
   // front end and `typeNames` found (`boundGlobals`), never from the authored text.
   const bound = boundGlobals(globalReads);
-  return { ...view, globals: globalsImport(`${servicePath(service)}.service`, { scopeType, operations }, bound.fixed, false, bound.values, bound.library) };
+  return { ...view, globals: globalsImport(`${servicePath(service)}.service`, { scopeType, operations }, bound.fixed, false, bound.values, bound.library, bound.libraryValues) };
 }

@@ -4,7 +4,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { libraryDirectory, libraryTypes, libraryTypesModule } from "../scripts/library-types.ts";
+import { bunTypesDirectory, libraryDirectory, libraryTypes, libraryTypesModule, libraryValues, libraryValuesModule } from "../scripts/library-types.ts";
+import { LIBRARY_VALUES } from "../src/library-values.ts";
 import { LIBRARY_TYPES } from "../src/typescript/library-types.ts";
 
 describe("the library types table", () => {
@@ -27,5 +28,30 @@ describe("the library types table", () => {
     for (const entry of LIBRARY_TYPES.values()) for (const dep of entry.deps) expect(LIBRARY_TYPES.has(dep)).toBe(true);
     // No DOM type: a body runs on Bun.
     expect(LIBRARY_TYPES.has("HTMLElement")).toBe(false);
+  });
+});
+
+// `src/library-values.ts`, the global values an authored body may read (bead mesh-6d59), comes from the same script, from
+// the TypeScript library's ECMAScript files and the files `bun-types` loads.
+describe("the library values table", () => {
+  test("matches the installed TypeScript library and Bun types", () => {
+    const committed = readFileSync(resolve(import.meta.dir, "../src/library-values.ts"), "utf8");
+    expect(libraryValuesModule(libraryValues(libraryDirectory(), bunTypesDirectory()))).toBe(committed);
+  });
+
+  test("holds the ECMAScript globals and Bun's, and leaves out what a function cannot bind", () => {
+    expect(LIBRARY_VALUES.get("WeakMap")).toBe("lib.es2015.collection.d.ts");
+    expect(LIBRARY_VALUES.get("Reflect")).toBe("lib.es2015.reflect.d.ts");
+    expect(LIBRARY_VALUES.has("Intl")).toBe(true);
+    expect(LIBRARY_VALUES.get("TextEncoder")).toBe("bun-types/globals.d.ts");
+    expect(LIBRARY_VALUES.get("queueMicrotask")).toBe("bun-types/globals.d.ts");
+    expect(LIBRARY_VALUES.get("structuredClone")).toBe("bun-types/globals.d.ts");
+    expect(LIBRARY_VALUES.get("Bun")).toBe("bun-types/bun.ns.d.ts");
+    // A namespace of types only is no value.
+    expect(LIBRARY_VALUES.has("HTMLRewriterTypes")).toBe(false);
+    // Strict code cannot declare `eval`; the CommonJS names would be `$globals.ts`'s own.
+    for (const name of ["eval", "require", "module", "exports"]) expect(LIBRARY_VALUES.has(name)).toBe(false);
+    // Bun's test globals are not loaded by `"types": ["bun"]`, and Node's own globals are not followed.
+    for (const name of ["describe", "expect", "process", "Buffer"]) expect(LIBRARY_VALUES.has(name)).toBe(false);
   });
 });

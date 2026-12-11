@@ -1,0 +1,31 @@
+import { URL } from "./url.mesh.mx"
+
+entity :Page
+  attributes
+    uuid :id primary-key
+    string :text min=1
+  computed
+    integer :bytes() { return new TextEncoder().encode(&text).length }
+    integer :repeated() {
+      const boxes = new Map<string, object>()
+      const counts = new WeakMap<object, number>()
+      for (const word of &text.split(" ")) {
+        const box = boxes.get(word) ?? {}
+        boxes.set(word, box)
+        counts.set(box, (counts.get(box) ?? 0) + 1)
+      }
+      return [...boxes.values()].filter((box) => (counts.get(box) ?? 0) > 1).length
+    }
+  actions auto=[:read]
+    create :write
+      input
+        &text
+      do
+        run [after=:write] async ({ self, context }) {
+          const encoded = new TextEncoder().encode(self.text)
+          const lengths = new WeakMap<Uint8Array, number>([[encoded, encoded.length]])
+          await URL.add({ href: `page:${self.id}#${lengths.get(encoded)}` }, context)
+        }
+  policies
+    policy :anyone types=[:create, :read]
+      authorize-if=() => true

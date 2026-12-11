@@ -287,5 +287,5 @@ export function handlersView({ document }: EmitInput, owner: HandlerOwner, gener
     listenHandlers,
   };
   const bound = boundGlobals(globalReads);
-  return { ...view, globals: globalsImport(handlersPath(owner), { processHandlers, listenHandlers }, bound.fixed, false, bound.values, bound.library) };
+  return { ...view, globals: globalsImport(handlersPath(owner), { processHandlers, listenHandlers }, bound.fixed, false, bound.values, bound.library, bound.libraryValues) };
 }

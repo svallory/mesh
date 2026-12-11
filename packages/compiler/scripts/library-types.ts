@@ -1,4 +1,4 @@
-// Writes `src/typescript/library-types.ts`: every type the TypeScript library declares at the top level of its
+// Writes `src/typescript/library-types.ts` and `src/library-values.ts`. The first holds every type the TypeScript library declares at the top level of its
 // ECMAScript files (`lib.es5.d.ts` to `lib.esnext.*.d.ts`, and the decorator files), with its type parameters. An
 // authored plain function that names one (`Record<string, number>`, `ReadonlyArray<T>`) binds it to an alias in
 // `$globals.ts`, which needs the parameters to restate (ruling D70, bead mesh-3sqv). The table is generated, not
@@ -103,6 +103,91 @@ export function libraryTypes(dir: string): LibraryTypeEntry[] {
   return entries;
 }
 
+/**
+ * The directory of the installed Bun types (`bun-types`, which the project's `"types": ["bun"]` loads through
+ * `@types/bun`).
+ */
+export function bunTypesDirectory(): string {
+  const require = createRequire(import.meta.url);
+  const types = dirname(require.resolve("@types/bun/package.json"));
+  return dirname(createRequire(join(types, "package.json")).resolve("bun-types/package.json"));
+}
+
+/**
+ * The files of `bun-types` that its `index.d.ts` loads (`/// <reference path>`): what a project with `"types": ["bun"]`
+ * sees. `test-globals.d.ts` (`describe`, `expect`) is not among them. The `/// <reference types="node" />` is not
+ * followed: Node's own globals (`process`, `Buffer`) are left out (bead mesh-6d59).
+ */
+export function bunTypeFiles(dir: string): string[] {
+  const index = readFileSync(join(dir, "index.d.ts"), "utf8");
+  return [...index.matchAll(/^\/\/\/ <reference path="\.\/([\w.-]+\.d\.ts)" \/>$/gm)].map((match) => match[1]!);
+}
+
+/**
+ * The globals a function cannot bind under their own name. `eval`: strict code (every module) cannot declare it. The
+ * CommonJS names Bun declares (`require`, `module`, `exports`): each is a binding of one module, so read through
+ * `$globals.ts` it would be that file's, not the function's; a body imports what it needs instead.
+ */
+const UNBOUND: ReadonlySet<string> = new Set(["eval", "require", "module", "exports"]);
+
+/** Whether a namespace declares a value (a variable, a function, a class, an enum or such a namespace), not only types. */
+function instantiated(n: Node): boolean {
+  const body: Node[] = n.body?.type === "TSModuleBlock" ? n.body.body : n.body?.type === "TSModuleDeclaration" ? [n.body] : [];
+  return body.some((s) => {
+    const d = s.type === "ExportNamedDeclaration" && s.declaration ? s.declaration : s;
+    return ["VariableDeclaration", "TSDeclareFunction", "FunctionDeclaration", "ClassDeclaration"].includes(d.type)
+      || (d.type === "TSEnumDeclaration" && !d.const) || (d.type === "TSModuleDeclaration" && instantiated(d));
+  });
+}
+
+/** The names of the global values `statements` declare: variables, functions, classes, value namespaces, `import X = ...`. */
+function valueNames(statements: readonly Node[]): string[] {
+  const names: string[] = [];
+  for (const s of statements) {
+    const d = s.type === "ExportNamedDeclaration" && s.declaration ? s.declaration : s;
+    if (d.type === "VariableDeclaration") for (const v of d.declarations as Node[]) { if (v.id.type === "Identifier") names.push(v.id.name); }
+    else if ((d.type === "TSDeclareFunction" || d.type === "FunctionDeclaration" || d.type === "ClassDeclaration") && d.id) names.push(d.id.name);
+    else if (d.type === "TSEnumDeclaration" && !d.const) names.push(d.id.name);
+    else if (d.type === "TSImportEqualsDeclaration" && d.importKind !== "type") names.push(d.id.name);
+    else if (d.type === "TSModuleDeclaration" && d.kind === "global") names.push(...valueNames(d.body?.body ?? []));
+    else if (d.type === "TSModuleDeclaration" && d.id?.type === "Identifier" && instantiated(d)) names.push(d.id.name);
+  }
+  return names;
+}
+
+/**
+ * Every global value the project's type files declare, by name, with the first file (in name order) that declares it: the ECMAScript
+ * files of the TypeScript library (`lib.es5.d.ts`: `WeakMap`, `Reflect`, `Intl`), then Bun's (`bun-types/globals.d.ts`:
+ * `TextEncoder`, `URL`, `queueMicrotask`, `fetch`; `bun-types/bun.ns.d.ts`: `Bun`), less `UNBOUND`. An authored
+ * plain function that reads one binds it to its alias, `const WeakMap = $lib$WeakMap;` (bead mesh-6d59).
+ */
+export function libraryValues(libDir: string, bunDir: string): [string, string][] {
+  const found = new Map<string, string>();
+  const add = (path: string, label: string): void => {
+    const program = parsers.typescript.parse(readFileSync(path, "utf8"), {} as never) as Node;
+    for (const name of valueNames(program.body as Node[])) if (!found.has(name) && !UNBOUND.has(name)) found.set(name, label);
+  };
+  for (const file of readdirSync(libDir).filter(isEcmaScriptLib).sort()) add(join(libDir, file), file);
+  for (const file of bunTypeFiles(bunDir)) add(join(bunDir, file), `bun-types/${file}`);
+  return [...found].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The text of `src/library-values.ts` for `values`. */
+export function libraryValuesModule(values: readonly [string, string][]): string {
+  return [
+    "// Generated by `bun scripts/library-types.ts` from the installed TypeScript library and Bun types: do not edit by hand.",
+    "",
+    "/**",
+    " * Every global value the ECMAScript files of the TypeScript library and the files of `bun-types` declare, by name,",
+    " * with the file that declares it (`scripts/library-types.ts`). An authored plain function may read any of them.",
+    " */",
+    "export const LIBRARY_VALUES: ReadonlyMap<string, string> = new Map<string, string>([",
+    ...values.map(([name, file]) => `  [${JSON.stringify(name)}, ${JSON.stringify(file)}],`),
+    "]);",
+    "",
+  ].join("\n");
+}
+
 /** The text of `src/typescript/library-types.ts` for `entries`. */
 export function libraryTypesModule(entries: readonly LibraryTypeEntry[]): string {
   const lines = entries.map((e) => `  [${JSON.stringify(e.name)}, { params: ${JSON.stringify(e.params)}, bound: ${JSON.stringify(e.bound)}, args: ${JSON.stringify(e.args)}, deps: ${JSON.stringify(e.deps)} }],`);
@@ -133,4 +218,7 @@ if (import.meta.main) {
   const target = join(import.meta.dir, "../src/typescript/library-types.ts");
   await Bun.write(target, libraryTypesModule(libraryTypes(libraryDirectory())));
   console.log(`wrote ${target}`);
+  const values = join(import.meta.dir, "../src/library-values.ts");
+  await Bun.write(values, libraryValuesModule(libraryValues(libraryDirectory(), bunTypesDirectory())));
+  console.log(`wrote ${values}`);
 }
