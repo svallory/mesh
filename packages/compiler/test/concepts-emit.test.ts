@@ -60,10 +60,8 @@ describe("the concept generator", () => {
     await golden("reports.index.ts.golden", await text(".mesh/domain/reports/index.ts"));
   });
 
-  test("a regular expression goes through `$RegExp` and a json field through `$jsonValue`; a file that needs neither imports neither", async () => {
-    expect(await text(".mesh/domain/money.concept.ts")).toContain('import { $RegExp } from "../$globals";');
-    expect(await text(".mesh/domain/money.concept.ts")).not.toContain("jsonValue");
-    expect(await text(".mesh/domain/billing/fee.concept.ts")).toContain('import { jsonValue as $jsonValue } from "@meshfw/runtime";');
+  // money's `$RegExp` import and fee's `$jsonValue` import are in the goldens above.
+  test("a concept file that needs neither `$RegExp` nor `$jsonValue` imports neither", async () => {
     const range = await text(".mesh/domain/reports/range.concept.ts");
     expect(range).not.toContain("$globals");
     expect(range).not.toContain("@meshfw/runtime");
@@ -105,12 +103,4 @@ describe("the concept generator", () => {
     });
   });
 
-  test("legal neighbour: a concept beside an entity whose names differ", async () => {
-    const document = documentOf({
-      [`${D}billing/concepts/Money.mesh.mx`]: "concept :Money\n  integer :x\n",
-      [`${D}billing/invoice.mesh.mx`]: FILES[`${D}billing/invoice.mesh.mx`]!,
-    });
-    const files = await generateFiles({ document, config: configOf("/project", ".mesh") });
-    expect(files.find((file) => file.path === ".mesh/domain/billing/index.ts")!.contents).toContain('export { moneySchema, type Money } from "./money.concept";');
-  });
 });

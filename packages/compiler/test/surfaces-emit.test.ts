@@ -130,9 +130,6 @@ describe("the surfaces generator", () => {
     expect(without.some((path) => path.includes("surfaces"))).toBe(false);
   });
 
-  test("publishes holds the listed events' FQNs in written order (an inline event by its own FQN)", async () => {
-    expect(await manifest()).toContain('  publishes: ["work.TaskCompleted", "other.LabelSet"],\n');
-  });
   test("the manifest: golden", async () => {
     const path = resolve(import.meta.dir, "fixtures/surfaces-golden/admin.index.ts.golden");
     const actual = await manifest();

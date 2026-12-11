@@ -72,11 +72,11 @@ describe("MESH_ENTITY_NAME: a name that converts to no identifier", () => {
     expect(result.document!.entities[0]!.name).toBe(name);
   });
 
-  test("a character the name slot refuses never reaches the check: it is MESH_SYNTAX", () => {
-    for (const written of ["invoice-line", "todo$", "1todo"]) {
-      const codes = build({ "thing.mesh.mx": entity(written) }).diagnostics.map((d) => d.code);
-      expect(codes, written).not.toContain("MESH_ENTITY_NAME");
-      expect(codes.length, written).toBeGreaterThan(0);
+  test("a character the name slot refuses never reaches the check: it is MX's refusal of the atom", () => {
+    // `1todo` is no atom at all, so MX reads `:1todo` as an unknown option.
+    for (const [written, code] of [["invoice-line", "MESH_SYNTAX"], ["todo$", "MESH_SYNTAX"], ["1todo", "MESH_UNKNOWN_OPTION"]] as const) {
+      const diagnostics = build({ "thing.mesh.mx": entity(written) }).diagnostics;
+      expect(diagnostics.map((d) => [d.code, d.position.line, d.position.column]), written).toEqual([[code, 1, 7]]);
     }
   });
 });

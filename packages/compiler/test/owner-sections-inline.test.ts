@@ -335,18 +335,6 @@ describe("what is generated", () => {
   // A line rule's issue names the field's file and line (`$ruled`'s table), which differ between the two forms.
   const rulePositions = (code: string) => code.replace(/line: \d+, column: \d+/g, "line: L, column: C");
 
-  test("the inline event's class file is the file form's, apart from the file its header names and its line rules' positions", async () => {
-    const inline = await generate(build());
-    const own = await generate(build({ "billing/invoice-voided.mesh.mx": `event :InvoiceVoided\n${VOIDED("  ")}` }, FILE_FORM));
-    const path = ".mesh/domain/billing/invoiceVoided.event.ts";
-    expect(rulePositions(text(inline, path).replaceAll("billing/invoice.mesh.mx", "FILE"))).toBe(rulePositions(text(own, path).replaceAll("billing/invoice-voided.mesh.mx", "FILE")));
-    // the class import of the entity's functions is the same either way: it is derived from the declaration, not the import
-    expect(text(inline, ".mesh/domain/billing/invoice.expressions.ts")).toContain('import { InvoiceVoided as $billing$InvoiceVoided$class } from "./invoiceVoided.event";');
-    // the file form's entity file has one import line more, so its comments name other lines
-    const lines = (code: string) => code.replace(/invoice\.mesh\.mx:\d+:\d+/g, "invoice.mesh.mx:L");
-    expect(lines(text(inline, ".mesh/domain/billing/invoice.expressions.ts"))).toBe(lines(text(own, ".mesh/domain/billing/invoice.expressions.ts")));
-  });
-
   test("every generated file but model.json is the file form's, apart from the source names and lines its comments and line rules give", async () => {
     const inline = await generate(build());
     const own = await generate(build({ "billing/invoice-voided.mesh.mx": `event :InvoiceVoided\n${VOIDED("  ")}` }, FILE_FORM));
@@ -356,6 +344,8 @@ describe("what is generated", () => {
     expect(Object.keys(tree(inline)).sort()).toEqual(Object.keys(tree(own)).sort());
     expect(Object.keys(tree(inline))).toEqual(expect.arrayContaining([".mesh/domain/billing/invoice.actions.ts", ".mesh/index.ts", ".mesh/domain/billing/invoiceVoided.event.ts"]));
     expect(tree(inline)).toEqual(tree(own));
+    // the class import of the entity's functions is the same either way: it is derived from the declaration, not the import
+    expect(text(inline, ".mesh/domain/billing/invoice.expressions.ts")).toContain('import { InvoiceVoided as $billing$InvoiceVoided$class } from "./invoiceVoided.event";');
   });
 
   test("two inline events of one file come out in written order in the event table", async () => {

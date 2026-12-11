@@ -35,8 +35,7 @@ describe("legal service files", () => {
 `)).toEqual([]);
   });
   test.each([
-    ["no policies section", operation("uses entity=Task actions=[:read]")],
-    ["no input", operation("uses entity=Task actions=[:read]")],
+    ["no policies section and no input", operation("uses entity=Task actions=[:read]")],
     ["whitespace around the namespace member's dot", operation("uses entity=work. Task actions=[:read]")],
     ["a run with after= (the builder refuses it)", operation("uses entity=Task actions=[:read]", "    run [after=:write] () {}\n")],
   ])("%s", (_, source) => expect(mx(source)).toEqual([]));

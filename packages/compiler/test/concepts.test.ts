@@ -174,17 +174,8 @@ describe("a concept file's own problems", () => {
   });
 
   test.each([
-    ["a name other than the file's (R5)", "concepts/Wrong.mesh.mx", "concept :Right\n  integer :x\n",
-      "concepts/Wrong.mesh.mx:1:8 MESH_CONCEPT_NAME concepts/Wrong.mesh.mx declares `concept :Right`: a concept's name is its file name, so write `concept :Wrong` or rename the file Right.mesh.mx"],
-    ["a lower-case file (R6)", "concepts/money.mesh.mx", "concept :money\n  integer :x\n",
-      "concepts/money.mesh.mx:1:8 MESH_CONCEPT_NAME concept :money is not PascalCase: a concept is used as a PascalCase line head (`Money :price`), so name the file Money.mesh.mx and write `concept :Money`"],
-    ["no field line (OD9)", "concepts/Empty.mesh.mx", "concept :Empty\n", "concepts/Empty.mesh.mx:1:0 MESH_MISSING_CHILD `concept`: a concept needs at least one field line"],
-    ["two fields of one name (R18)", "concepts/Two.mesh.mx", "concept :Two\n  integer :x\n  string :x\n", "concepts/Two.mesh.mx:3:2 MESH_DUPLICATE_MEMBER Duplicate member :x"],
-    ["a `__proto__` field (R19)", "concepts/Proto.mesh.mx", "concept :Proto\n  string :__proto__\n",
-      "concepts/Proto.mesh.mx:2:2 MESH_ATTRIBUTE_NAME :__proto__ cannot be a field name: __proto__ sets an object's prototype instead of adding a property. Choose another name."],
-    ["a date field (OD5)", "concepts/Dated.mesh.mx", "concept :Dated\n  timestamp :at\n",
-      "concepts/Dated.mesh.mx:2:2 MESH_CONCEPT_FIELD `timestamp :at` cannot be a field of a concept yet: a concept is stored as one JSON value, which keeps no date; write it as a `string`, or declare it on the entity"],
-    ["two roots", "concepts/Twice.mesh.mx", "concept :Twice\n  integer :x\nconcept :Again\n  integer :x\n", "concepts/Twice.mesh.mx:3:0 MESH_DUPLICATE_ENTITY A concept file declares exactly one concept"],
+    // The concept file's own refusals (R5, R6, OD9, R18, R19, OD5, two roots) are pinned on the hook in
+    // concept-file.test.ts, and a build reporting a hook's error once is R17 above; these rows are what only the build reaches.
     ["an import", "concepts/Imp.mesh.mx", "import { A } from \"../a.mesh.mx\"\nconcept :Imp\n  integer :x\n",
       "concepts/Imp.mesh.mx:1:0 MESH_UNKNOWN_IMPORT A concept file takes no import: its fields are attribute types and concepts"],
     ["an option on the root (R4)", "concepts/Opt.mesh.mx", "concept :Opt table=\"t\"\n  integer :x\n", "concepts/Opt.mesh.mx:1:13 MESH_UNKNOWN_OPTION `concept`: unknown option `table`"],
