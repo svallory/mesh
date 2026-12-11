@@ -327,6 +327,12 @@ export function multiProcessChecks(
   const OTHER = "00000000-0000-4000-8000-0000000000e1";
   const IN_PROCESS = { renewMs: 30, lapseMs: 1500 };
   /**
+   * The longest one try of `pause` keeps the worker stopped before it resumes it: half the group's 300 ms lapse. A worker
+   * stopped holding a lock blocks this process's renewal (every 50 ms) for at most this long, which leaves it time to
+   * renew before its own row lapses; a worker stopped holding none passes both probes in a few tens of milliseconds.
+   */
+  const PAUSE_TRY_MS = 150;
+  /**
    * Pause `worker` where it holds no transaction: a process paused inside one keeps its locks (on SQLite the write lock;
    * on a server the rows it locked, such as mesh_outbox_state and a progress row), so every other process waits for it.
    * A short transaction that takes the locks a takeover takes tells; until one goes through, resume it and try again. On a
@@ -334,6 +340,12 @@ export function multiProcessChecks(
    * probe must go through twice. A probe waits briefly: a lock the stopped worker holds is never released, so a short
    * wait tells as well as a long one, and the probe runs in this process's transaction queue, where each millisecond it
    * waits delays this process's own renewal (a 150 ms wait there, behind a round's 100 ms one, let its row lapse).
+   *
+   * Each try is also bounded as a whole, by `PAUSE_TRY_MS` from the `SIGSTOP`: once that has passed the worker is
+   * resumed, whatever the probes are doing. The probe's own `waitMs` does not bound it: it counts from the front of this
+   * process's queue, and a delivery round queued ahead of it waits for the stopped worker's lock for the layer's default
+   * wait (5 s on SQLite). A worker stopped that long while holding the write lock blocks this process's renewal past
+   * the lapse, so both processes lose their rows and nothing is left to take the handlers over (mesh-60t5).
    */
   const pause = async (ctx: Ctx, worker: MultiProcessWorker) => {
     const free = (tx: DataOperations) => (async () => {
@@ -341,15 +353,26 @@ export function multiProcessChecks(
       for (const lease of await ops(tx).readHandlerLeases()) await ops(tx).lockHandlerProgress(lease.name);
       return true;
     })();
-    // `kill` returns once the signal is queued, not once the worker stopped: on a loaded machine the worker can run on
-    // past both probes and stop holding a lock. So the probes start only once the OS reports it stopped (`worker.stopped()`).
+    const probe = () => ctx.layer.transaction(free, { waitMs: 30 }).catch(() => false);
     for (let attempt = 0; attempt < 50; attempt++) {
       worker.kill("SIGSTOP");
-      for (const end = Date.now() + 1000; !worker.stopped() && Date.now() < end;) await sleep(5);
-      await sleep(10);
-      const probe = () => ctx.layer.transaction(free, { waitMs: 30 }).catch(() => false);
-      if (await probe() && (await sleep(20), await probe())) return;
-      worker.kill("SIGCONT");
+      let resumed = false;
+      const resume = () => { if (!resumed) { resumed = true; worker.kill("SIGCONT"); } };
+      const bound = setTimeout(resume, PAUSE_TRY_MS);
+      try {
+        // `kill` returns once the signal is queued, not once the worker stopped: on a loaded machine the worker can run on
+        // past both probes and stop holding a lock. So the probes start only once the OS reports it stopped (`worker.stopped()`).
+        while (!resumed && !worker.stopped()) await sleep(5);
+        if (!resumed) await sleep(10);
+        // A probe still running when the bound resumes the worker is awaited all the same, so no two tries overlap.
+        if (!resumed && await probe() && !resumed) {
+          await sleep(20);
+          if (!resumed && await probe() && !resumed) return;
+        }
+      } finally {
+        clearTimeout(bound);
+      }
+      resume();
       await sleep(15 + attempt);
     }
     throw new Error("Bus conformance (multi-process): could not pause the worker outside a transaction");
