@@ -16,7 +16,7 @@ import { testBus } from "@meshfw/runtime/testing";
 import { runCli } from "../src/cli.ts";
 import { freeGlobals } from "../../compiler/test/free-globals.ts";
 import { closeTypeServer } from "../../compiler/test/type-server.ts";
-import { mesh as meshSpawn, project as sharedProject, repo, removeProjects } from "./project.ts";
+import { meshProcess as meshSpawn, project as sharedProject, repo, removeProjects } from "./project.ts";
 
 afterAll(closeTypeServer);
 

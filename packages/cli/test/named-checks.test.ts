@@ -15,7 +15,7 @@ const project = () => sharedProject({ prefix: "named-checks-", name: "named-chec
 let root: string;
 beforeAll(async () => {
   root = await project();
-  expect(mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+  expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
 }, 30_000);
 afterAll(removeProjects);
 

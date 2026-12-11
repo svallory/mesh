@@ -53,7 +53,7 @@ async function entityWith(checks: string[], sets: string[], head = ""): Promise<
 describe("a function's scope roots are typed", () => {
   test("the fixture reads each root correctly, builds and passes tsc under the strictest flags", async () => {
     const root = await project();
-    expect(mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+    expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
     expect(await tsc(root)).toEqual({ code: 0, errors: [] });
   }, 60_000);
 
@@ -76,7 +76,7 @@ describe("a function's scope roots are typed", () => {
       ],
       'import * as context from "./staff"\n',
     ));
-    const built = mesh(root, "build");
+    const built = await mesh(root, "build");
     expect(built.stderr).toMatch(/(^|\n)0 errors, \d+ warnings?\n$/);
     expect(built.code).toBe(0);
     const { code, errors } = await tsc(root);
@@ -125,7 +125,7 @@ entity :Note
       authorize-if=() => true
 `, false);
     await writeFile(join(root, "domain/note/staff.ts"), "export const takesString = (s: string): boolean => s.length > 0;\n");
-    const built = mesh(root, "build");
+    const built = await mesh(root, "build");
     expect(built.stderr).toMatch(/(^|\n)0 errors, \d+ warnings?\n$/);
     const { code, errors } = await tsc(root);
     const messages = errors.map((line) => line.replace(/^.*error (TS\d+): /, "$1 "));
@@ -157,7 +157,7 @@ entity :Note
     const end = source.indexOf("\n  actions auto");
     expect(start).toBeGreaterThan(0);
     const root = await project(`${source.slice(0, start)}  computed\n${unguarded.map((line) => `    ${line}\n`).join("")}${source.slice(end)}`);
-    expect(mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+    expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
     const { code, errors } = await tsc(root);
     expect(code).not.toBe(0);
     // Every error is in a computed function: `:plainRoots` reads `actor.id` and `context.locale` in a check, where both are declared.

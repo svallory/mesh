@@ -12,7 +12,7 @@ import { mesh, project, removeProjects, repo } from "./project.ts";
 let root: string;
 beforeAll(async () => {
   root = await project({ prefix: "shipped-mixins-", name: "shipped-mixins", domain: join(import.meta.dir, "fixtures/shipped-mixins/domain") });
-  expect(mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+  expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
 }, 30_000);
 afterAll(removeProjects);
 

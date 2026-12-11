@@ -16,7 +16,7 @@ const project = () => sharedProject({ prefix: "namespace-imports-", name: "names
 let root: string;
 beforeAll(async () => {
   root = await project();
-  const built = mesh(root, "build");
+  const built = await mesh(root, "build");
   expect({ code: built.code, stdout: built.stdout, stderr: built.stderr }).toEqual({ code: 0, stdout: "", stderr: expect.not.stringContaining(" error ") });
 }, 30_000);
 afterAll(removeProjects);
