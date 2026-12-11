@@ -10,8 +10,10 @@ const [file, scenario, ...args] = process.argv.slice(2) as [string, string, ...s
 const worker = await runMultiProcessWorker(scenario, args, {
   bus: localBus({ processes: "many", retryDelays: [0, 0], pollInterval: 20 }), layer: sqlite({ file }), frame: new AsyncLocalStorage(),
 });
-console.log(`READY ${process.pid}`);
+// The handler goes in before READY: console.log writes at once, so the group may send SIGTERM as soon as it reads the
+// line, and a SIGTERM that came before the handler would end the process without a stop (and without STOPPED).
 process.on("SIGTERM", () => {
   void worker.stop().then(() => { console.log("STOPPED"); process.exit(0); });
 });
+console.log(`READY ${process.pid}`);
 setInterval(() => {}, 1000);

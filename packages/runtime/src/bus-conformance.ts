@@ -672,7 +672,11 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
     });
 
     add("a deliverer claims after the first stops, and after a claim of another process lapses", async (world) => {
-      setDeliveryTiming({ lapseMs: 150 });
+      // A short lapse, so the other process's claim lapses within the sleep below, and renewals well inside it: on a
+      // bus that declares multi-process every deliver() writes this process's row, and the default 5 s renewal let
+      // that row lapse whenever a round outlasted the lapse, losing the instance (seen on Postgres in CI). These are
+      // the multi-process group's numbers.
+      setDeliveryTiming({ renewMs: 50, lapseMs: 300 });
       const first = world.bind({ handlers: { process: { h: world.recorder("h", [Alpha]) } } });
       const delivery = await start(world, first);
       await delivery.stop();
@@ -684,7 +688,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       });
       const taken = await rejection(() => second.deliver());
       assert(taken instanceof DelivererTakenError && !taken.holder.thisProcess && taken.holder.pid === 4242 && taken.holder.host === "elsewhere", `a live claim of another process gave ${String(taken)}`);
-      await sleep(200);
+      await sleep(400);
       await second.deliver();
     });
 
