@@ -20,9 +20,10 @@ export interface MultiProcessWorker {
   kill(signal: "SIGKILL" | "SIGTERM" | "SIGSTOP" | "SIGCONT"): void;
   /**
    * Whether the OS reports the process stopped (after `kill("SIGSTOP")`), for instance `ps -o stat=` showing state T.
-   * The fixture answers it, so that the runtime itself keeps to web-standard APIs.
+   * The fixture answers it, so that the runtime itself keeps to web-standard APIs. It must not block the process: the
+   * group polls it while its own claim and process row must keep renewing.
    */
-  stopped(): boolean;
+  stopped(): Promise<boolean>;
   /** What it wrote to stdout so far. */
   output(): string;
   /** Resolves with all it wrote to stdout once it exits. */
@@ -420,7 +421,7 @@ export function multiProcessChecks(
       try {
         // `kill` returns once the signal is queued, not once the worker stopped: on a loaded machine the worker can run on
         // past both probes and stop holding a lock. So the probes start only once the OS reports it stopped (`worker.stopped()`).
-        while (!resumed && !worker.stopped()) await sleep(5);
+        while (!resumed && !(await worker.stopped())) await sleep(5);
         if (!resumed) await sleep(10);
         // A probe still running when the bound resumes the worker is awaited all the same, so no two tries overlap.
         if (!resumed && await probe() && !resumed) {

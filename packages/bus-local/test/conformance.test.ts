@@ -16,7 +16,7 @@ import { busConformance } from "@meshfw/runtime/testing";
 import { createSchema, sqlite } from "@meshfw/data-sqlite";
 import { localBus } from "../src/index.ts";
 import { buildSchema } from "./schema.ts";
-import { spawnWorker } from "./spawn-worker.ts";
+import { spawnWorker } from "../../data-sqlite/test/spawn-worker.ts";
 
 let tables: Record<string, TableHandle>;
 let remove: () => Promise<void>;
