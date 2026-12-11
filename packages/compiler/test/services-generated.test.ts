@@ -517,6 +517,82 @@ describe("the generated service type-checks", () => {
     expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
   }, 60_000);
 
+  // Bead mesh-fmat: an authored body may also name, as a type, every type the files of `bun-types` declare globally
+  // (`library-types.ts`: `TextEncoder`, `Headers`, `ReadableStream`), as it may read their values (bead mesh-6d59). Each
+  // one it names is bound inside the function to `$lib$<name>`; a class read as a value too shares the one import. A type
+  // the body declares itself hides the global, and the free-globals guard finds no global in the generated tree.
+  test("a body that names Bun's global types binds each, and the generated tree names no global", async () => {
+    const root = await mkdtemp(resolve(import.meta.dir, "../.scratch-mesh-services-bun-types-"));
+    disposers.push(() => rm(root, { recursive: true, force: true }));
+    const sources: Files = {
+      "src/domain/web/note.mesh.mx": `entity :Note\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n${OPEN}`,
+      "src/domain/web/encode.mesh.mx": [
+        'import { Note } from "./note.mesh.mx"',
+        "",
+        "service :Encode",
+        "  operation :text",
+        "    uses entity=Note actions=[:read]",
+        "    input",
+        "      string :text",
+        "    run({ input }) {",
+        "      void Note",
+        "      let e: TextEncoder = new TextEncoder()",
+        '      const headers: Headers = new Headers({ "content-type": "text/plain" })',
+        "      const stream: ReadableStream<Uint8Array> | null = null",
+        "      const params: URLSearchParams | undefined = undefined",
+        "      type Blob = { size: number }",
+        "      const blob: Blob = { size: 1 }",
+        '      return { bytes: e.encode(input.text).length, type: headers.get("content-type") ?? "", open: stream === null && params === undefined, size: blob.size }',
+        "    }",
+        OPEN,
+      ].join("\n"),
+    };
+    for (const [file, source] of Object.entries(sources)) await Bun.write(join(root, file), source);
+    const config = configOf(root, ".mesh");
+    const files = await generateFiles({ document: documentOf(root, sources), config });
+    await writeGeneratedFiles(files, config);
+    await writeFile(join(root, ".mesh/schema.ts"), "export const tables: any = {};\n");
+    await writeFile(join(root, "mesh.config.ts"), "export default { data: { kind: \"data-adapter\", name: \"memory\", build: \"./none\", options: {} } };\n");
+    const contents = (path: string) => files.find((file) => file.path === path)!.contents.replace(/\s+/g, " ");
+
+    const encode = contents(".mesh/domain/web/encode.service.ts");
+    for (const binding of [
+      "const TextEncoder = $lib$TextEncoder;",
+      "const Headers = $lib$Headers;",
+      "type TextEncoder = $lib$TextEncoder;",
+      "type Headers = $lib$Headers;",
+      "type ReadableStream<R = any> = $lib$ReadableStream<R>;",
+      "type URLSearchParams = $lib$URLSearchParams;",
+    ]) expect(encode).toContain(binding);
+    // The body's own `Blob` hides the global type: nothing binds it.
+    expect(encode).not.toContain("$lib$Blob");
+
+    const globals = contents(".mesh/$globals.ts");
+    for (const alias of [
+      "export const $lib$TextEncoder = TextEncoder;",
+      "export type $lib$TextEncoder = TextEncoder;",
+      "export const $lib$Headers = Headers;",
+      "export type $lib$Headers = Headers;",
+      "export type $lib$ReadableStream<R = any> = ReadableStream<R>;",
+      "export type $lib$URLSearchParams = URLSearchParams;",
+    ]) expect(globals).toContain(alias);
+    expect(globals).not.toContain("$lib$Blob");
+
+    await writeFile(join(root, "use.ts"), [
+      'import { Encode } from "./.mesh/domain/web/index";',
+      "export async function use() {",
+      '  const { bytes, type, open, size } = await Encode.text({ text: "café" });',
+      "  const n: number = bytes + type.length + size + (open ? 1 : 0);",
+      "  return n;",
+      "}",
+      "",
+    ].join("\n"));
+    const generated = files.filter((file) => file.path.endsWith(".ts")).map((file) => join(root, file.path));
+    expect(await checkTypes(root, [...generated, join(root, "mesh.config.ts"), join(root, "use.ts")])).toEqual({ code: 0, output: "" });
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { noEmit: true, strict: true, module: "esnext", moduleResolution: "bundler", target: "es2022", skipLibCheck: true, allowImportingTsExtensions: true, types: ["bun"] }, include: [".mesh/**/*.ts"] }));
+    expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
+  }, 60_000);
+
   // Design section 8's edge cases: a service in the domain root module, and operations named like a reserved word or an
   // `Object.prototype` member. Such a key once took its contextual type from Object, so the policy kinds widened to string.
   test("a service in the domain root module with operations `toString`, `constructor` and `delete`: the root barrel exports it, and each method has its body's result", async () => {
