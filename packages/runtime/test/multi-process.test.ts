@@ -1,11 +1,12 @@
 // Delivery from several processes, the parts that need no database: MESH_HANDLER_LOST, the several-processes wording of
 // MESH_DELIVERER_TAKEN, testBus ending a handler another process holds for the round without reporting it, and the
 // choice of the claim strategy by the bus's manifest over a fake data layer, the argument checks of adopt and keep, and
-// a multi-mode subscription open repeated past a serialization failure.
+// the calls that lock mesh_outbox_state outside the delivery loop (open, forget, adopt, keep) repeated past a
+// serialization failure or a deadlock.
 import { describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
-  DatabaseBusyError, DelivererTakenError, FrameworkError, HandlerLostError, MeshError, adoptByName, adoptHandler, bindDomain, keepByValue, subscribe, type BusCapability, type BusCore, type ClaimHolder, type DataLayer,
+  DatabaseBusyError, DelivererTakenError, FrameworkError, HandlerLostError, MeshError, adoptByName, adoptHandler, bindDomain, forgetByName, forgetHandler, forgetSubscription, keepByValue, subscribe, type BusCapability, type BusCore, type ClaimHolder, type DataLayer,
 } from "@meshfw/runtime";
 import { testBus } from "@meshfw/runtime/testing";
 
@@ -172,34 +173,41 @@ describe("adoptByName, adoptHandler and keepByValue: arguments and mode (rules R
   });
 });
 
-describe("subscribe in multi mode repeats its transaction past a serialization failure or a deadlock, and nothing else", () => {
-  /**
-   * A layer whose transactions read an empty delivery state, except that the first `failures` locks of
-   * mesh_outbox_state throw the given errors, as Postgres does when a live process's tick wrote that row (40001).
-   */
-  function busy(failures: unknown[], owners: unknown[] = [], processes: unknown[] = []) {
-    const calls: string[] = [];
-    const layer = {
-      database: `fake #${Math.random()}`,
-      transaction: async <T>(run: (ops: never) => Promise<T>) => run(new Proxy({}, {
-        get: (_target, name) => async () => {
-          calls.push(String(name));
-          if (name === "lockDeliveryState" && failures.length > 0) throw failures.shift();
-          if (String(name).endsWith("DeliveryState")) return { deletedThrough: 0, highest: 0, generation: 0, claim: null, now: new Date(), keep: null, holes: [] };
-          if (name === "readSubscriptionOwners") return owners;
-          if (name === "readProcesses") return processes;
-          return String(name).startsWith("read") ? [] : undefined;
-        },
-      }) as never),
-      refuseIfFailed: () => false,
-      close: async () => {},
-    } as unknown as DataLayer;
-    const binding = bindDomain({}, layer, { events: { bus: testBus({ capabilities: ["ordered-delivery", "subscribe", "multi-process"] }), load: async () => ({}) } }, new AsyncLocalStorage() as never);
-    return { binding, calls };
-  }
-  const serialization = () => new DatabaseBusyError("fake", 0, { reason: "serialization", sqlstate: "40001" });
-  const deadlock = () => new DatabaseBusyError("fake", 0, { reason: "deadlock", sqlstate: "40P01" });
+/**
+ * A layer whose transactions read an empty delivery state, except that the first `failures` locks of mesh_outbox_state
+ * throw the given errors, as Postgres does when a live process's tick wrote that row (40001). `answers` gives what an
+ * operation resolves with, by name; `calls` records every operation called, in order.
+ */
+function busy(failures: unknown[], answers: Record<string, unknown> = {}) {
+  const calls: string[] = [];
+  const layer = {
+    database: `fake #${Math.random()}`,
+    transaction: async <T>(run: (ops: never) => Promise<T>) => run(new Proxy({}, {
+      get: (_target, name) => async () => {
+        calls.push(String(name));
+        if (name === "lockDeliveryState" && failures.length > 0) throw failures.shift();
+        if (Object.hasOwn(answers, name)) return answers[name as string];
+        if (String(name).endsWith("DeliveryState")) return { deletedThrough: 0, highest: 0, generation: 0, claim: null, now: new Date(), keep: null, holes: [] };
+        return String(name).startsWith("read") ? [] : undefined;
+      },
+    }) as never),
+    refuseIfFailed: () => false,
+    close: async () => {},
+  } as unknown as DataLayer;
+  const binding = bindDomain({}, layer, { events: { bus: testBus({ capabilities: ["ordered-delivery", "subscribe", "multi-process"] }), load: async () => ({}) } }, new AsyncLocalStorage() as never);
+  const count = (name: string) => calls.filter((each) => each === name).length;
+  return { layer, binding, calls, count };
+}
+const serialization = () => new DatabaseBusyError("fake", 0, { reason: "serialization", sqlstate: "40001" });
+const deadlock = () => new DatabaseBusyError("fake", 0, { reason: "deadlock", sqlstate: "40P01" });
+const rejectionOf = (run: () => Promise<unknown>) => run().then(() => undefined, (error: unknown) => error);
+/** A live process row other than this one, as another process's registration writes it. */
+const otherProcess = (fields: Record<string, unknown> = {}) => {
+  const now = new Date();
+  return { runId: "other-run", host: "api-2", pid: 4242, startedAt: now, renewedAt: now, keep: "until-delivered", declared: [], handlers: {}, ...fields };
+};
 
+describe("subscribe in multi mode repeats its transaction past a serialization failure or a deadlock, and nothing else", () => {
   test("an open that meets 40001 and 40P01 is run again and opens, writing its row once", async () => {
     const { binding, calls } = busy([serialization(), deadlock(), serialization()]);
     const subscription = await subscribe(binding as never, { name: "feed" }, () => {});
@@ -220,13 +228,89 @@ describe("subscribe in multi mode repeats its transaction past a serialization f
   });
 
   test("a name open in another live process is refused after the repeat, and the refusal itself is not repeated", async () => {
-    const now = new Date();
-    const other = { runId: "other-run", host: "api-2", pid: 4242, startedAt: now, renewedAt: now, declared: [], handlers: {} };
-    const { binding, calls } = busy([serialization()], [{ name: "feed", position: 0, filter: {}, open: true, generation: 0, runId: "other-run" }], [other]);
+    const { binding, calls } = busy([serialization()], {
+      readSubscriptionOwners: [{ name: "feed", position: 0, filter: {}, open: true, generation: 0, runId: "other-run" }],
+      readProcesses: [otherProcess()],
+    });
     const error = await subscribe(binding as never, { name: "feed" }, () => {}).then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(FrameworkError);
     expect((error as Error).message).toContain("pid 4242");
     expect(calls.filter((name) => name === "lockDeliveryState")).toHaveLength(2);
     expect(calls).not.toContain("writeSubscriptionOwner");
+  });
+});
+
+describe("forget, adopt and keep in multi mode repeat their transaction past a serialization failure or a deadlock, and nothing else", () => {
+  const leftover = { name: "feed", position: 7, filter: {}, open: true, generation: 0, runId: "crashed-run" };
+  const progress = { name: "notify", position: 3, events: ["billing.InvoicePaid", "billing.InvoiceVoided"], holder: null, generation: 1 };
+
+  test("forgetting a crash's leftover subscription meets 40001 and 40P01, is run again and deletes the row once", async () => {
+    const { layer, count } = busy([serialization(), deadlock()], { readSubscriptionOwners: [leftover] });
+    expect(await forgetByName(layer, "feed", { multiProcess: true })).toEqual({ kind: "subscription", name: "feed", position: 7 });
+    expect(count("lockDeliveryState")).toBe(3);
+    expect(count("deleteSubscriptionProgress")).toBe(1);
+  });
+
+  test("forgetHandler and forgetSubscription on a multi-process binding repeat as well", async () => {
+    const handler = busy([serialization()], { readHandlerLeases: [progress] });
+    await forgetHandler(handler.binding as never, "notify");
+    expect(handler.count("lockDeliveryState")).toBe(2);
+    expect(handler.count("deleteHandlerProgress")).toBe(1);
+    const subscription = busy([deadlock()], { readSubscriptionOwners: [leftover] });
+    await forgetSubscription(subscription.binding as never, "feed");
+    expect(subscription.count("lockDeliveryState")).toBe(2);
+    expect(subscription.count("deleteSubscriptionProgress")).toBe(1);
+  });
+
+  test("adopting meets 40001, is run again and writes the shrunk union once", async () => {
+    const { layer, count } = busy([serialization(), deadlock()], {
+      readProcesses: [otherProcess({ handlers: { notify: ["billing.InvoicePaid"] } })],
+      lockHandlerProgress: progress,
+    });
+    const adopted = await adoptByName(layer, "notify", { drop: ["billing.InvoiceVoided"], multiProcess: true });
+    expect(adopted.union).toEqual(["billing.InvoicePaid"]);
+    expect(adopted.changed).toBe(true);
+    expect(count("lockDeliveryState")).toBe(3);
+    expect(count("writeHandlerLease")).toBe(1);
+    const again = busy([serialization()], { readProcesses: [otherProcess({ handlers: { notify: ["billing.InvoicePaid"] } })], lockHandlerProgress: progress });
+    expect((await adoptHandler(again.binding as never, "notify")).changed).toBe(false);
+    expect(again.count("lockDeliveryState")).toBe(2);
+  });
+
+  test("setting the keep meets 40001 and 40P01, is run again and writes it once", async () => {
+    const { layer, count } = busy([deadlock(), serialization()]);
+    expect(await keepByValue(layer, "all", { multiProcess: true })).toEqual({ before: null, after: "all" });
+    expect(count("lockDeliveryState")).toBe(3);
+    expect(count("writeKeep")).toBe(1);
+  });
+
+  test("a lock wait is not repeated: each rejects with it at once and writes nothing", async () => {
+    for (const reason of ["lock-timeout", "locked"] as const) {
+      const runs: [string, (fake: ReturnType<typeof busy>) => Promise<unknown>][] = [
+        ["forget", (fake) => forgetByName(fake.layer, "feed", { multiProcess: true })],
+        ["adopt", (fake) => adoptByName(fake.layer, "notify", { drop: ["billing.InvoiceVoided"], multiProcess: true })],
+        ["keep", (fake) => keepByValue(fake.layer, "all", { multiProcess: true })],
+      ];
+      for (const [what, run] of runs) {
+        const waited = new DatabaseBusyError("fake", 100, { reason });
+        const fake = busy([waited], { readSubscriptionOwners: [leftover], readProcesses: [otherProcess({ handlers: { notify: ["billing.InvoicePaid"] } })], lockHandlerProgress: progress });
+        expect([what, await rejectionOf(() => run(fake))]).toEqual([what, waited]);
+        expect([what, fake.count("lockDeliveryState")]).toEqual([what, 1]);
+        expect(fake.calls.filter((name) => /^(write|delete)/.test(name))).toEqual([]);
+      }
+    }
+  });
+
+  test("a refusal after the repeat is not itself repeated: each names the live process and writes nothing", async () => {
+    const open = busy([serialization()], { readSubscriptionOwners: [{ ...leftover, runId: "other-run" }], readProcesses: [otherProcess()] });
+    expect(String((await rejectionOf(() => forgetByName(open.layer, "feed", { multiProcess: true })) as Error).message)).toContain("open in a live process (pid 4242");
+    const listed = busy([serialization()], { readProcesses: [otherProcess({ handlers: { notify: ["billing.InvoicePaid"] } })], lockHandlerProgress: progress });
+    expect(String((await rejectionOf(() => adoptByName(listed.layer, "notify", { drop: ["billing.InvoicePaid"], multiProcess: true })) as Error).message)).toContain("by a live process (pid 4242");
+    const keeper = busy([deadlock()], { readProcesses: [otherProcess({ keep: "all" })] });
+    expect(String((await rejectionOf(() => keepByValue(keeper.layer, "until-delivered", { multiProcess: true })) as Error).message)).toContain('pid 4242');
+    for (const fake of [open, listed, keeper]) {
+      expect(fake.count("lockDeliveryState")).toBe(2);
+      expect(fake.calls.filter((name) => /^(write|delete)/.test(name))).toEqual([]);
+    }
   });
 });
