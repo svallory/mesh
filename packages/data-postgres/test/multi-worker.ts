@@ -11,8 +11,10 @@ const { url, schema, waitMs } = JSON.parse(target) as { url: string; schema: str
 const worker = await runMultiProcessWorker(scenario, args, {
   bus: testBus({ capabilities: MULTI_CAPABILITIES, retryDelays: [0, 0], pollMs: 20 }), layer: postgresWith({ url }, { schema, waitMs }), frame: new AsyncLocalStorage(),
 });
-console.log(`READY ${process.pid}`);
+// The handler goes in before READY: console.log writes at once, so the group may send SIGTERM as soon as it reads the
+// line, and a SIGTERM that came before the handler would end the process without a stop (and without STOPPED).
 process.on("SIGTERM", () => {
   void worker.stop().then(() => { console.log("STOPPED"); process.exit(0); });
 });
+console.log(`READY ${process.pid}`);
 setInterval(() => {}, 1000);

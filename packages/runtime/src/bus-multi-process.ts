@@ -180,8 +180,9 @@ export interface MultiProcessWorkerParts {
  * The body of a worker process of the multi-process group: binds the scenario's handlers with the bus on the layer and
  * starts delivery with the group's timing (renewal every 50 ms, lapse at 300 ms); it prints lines for what it sees
  * (`SEEN <handler> <position>`, `BODY`, `DONE`, `LOST <code>`, `SUBSCRIBED`) to stdout. Resolves once it has registered,
- * with `stop()`, which closes its subscription, stops delivery and closes the layer. The script prints `READY <pid>`
- * then, and calls `stop()` on `SIGTERM` before it prints `STOPPED` and exits. Flags in `args`: `--keep=all`, `--single`
+ * with `stop()`, which closes its subscription, stops delivery and closes the layer. The script then installs its
+ * `SIGTERM` handler, which calls `stop()`, prints `STOPPED` and exits, and only then prints `READY <pid>`, since the
+ * group may signal it as soon as it reads that line. Flags in `args`: `--keep=all`, `--single`
  * (the bus without `multi-process`), `--subscribe=<name>`.
  */
 export async function runMultiProcessWorker(name: string, args: readonly string[], parts: MultiProcessWorkerParts): Promise<{ stop(): Promise<void> }> {
@@ -758,11 +759,18 @@ export function multiProcessChecks(
     let answer!: () => void;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
     let outside = 0;
+    /** Transactions made through the wrapper and not settled: those it held run once answered, and are awaited. */
+    const held = new Set<Promise<unknown>>();
     const layer: DataLayer = Object.freeze({
       ...ctx.layer,
-      transaction: (async (run, options) => {
-        if (hanging) await answered;
-        return ctx.layer.transaction(run, options);
+      transaction: ((run, options) => {
+        const call = (async () => {
+          if (hanging) await answered;
+          return ctx.layer.transaction(run, options);
+        })();
+        held.add(call);
+        void call.catch(() => undefined).finally(() => held.delete(call));
+        return call;
       }) as DataLayer["transaction"],
       renewProcess: outsideQueue
         ? (runId: string, lapseMs: number, options: { readonly deadline: number }) => {
@@ -783,6 +791,8 @@ export function multiProcessChecks(
     await until(() => lost !== undefined, "the hanging renewal lost the instance", 3000);
     const took = Date.now() - started;
     answer();
+    // The transactions held while hanging now run on the layer; the check closes it, which refuses while one runs.
+    while (held.size > 0) await Promise.allSettled([...held]);
     const error = lost as unknown; // set by the callback; the assert above narrowed it to undefined
     assert(error instanceof DelivererLostError && /was still unsettled when the row lapsed: the database or the renewal's connection stopped answering/.test(error.message), String(error));
     assert(took < 300 + 30 + 500, `lost within the lapse and the grace, after ${took} ms`);
@@ -1226,7 +1236,8 @@ export function multiProcessChecks(
   add("after every multi process stops, a single-mode start claims and delivers", { file: true }, async (ctx) => {
     const worker = await ctx.spawn("basic");
     worker.kill("SIGTERM");
-    assert((await worker.done).includes("STOPPED"), "the worker stopped cleanly");
+    const output = await worker.done;
+    assert(output.includes("STOPPED"), `the worker stopped cleanly, its output: ${JSON.stringify(output)}`);
     const single = ctx.scenario("basic", { bus: singleMode(ctx.bus), keep: "all" });
     await single.deliver();
     const [p] = await ctx.publish(single, [Alpha, 1]);
