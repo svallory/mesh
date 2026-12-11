@@ -165,6 +165,21 @@ Comparisons, `&&`, `||`, `!`, numeric `+ - * /`, `.length`, `%.now` and `%.today
 
 Names in an expression resolve as JavaScript resolves them. Mesh's own functions are members of `Mesh` (`Mesh.isSystem(context)`, `Mesh.privileged(User)`, imported with `import { Mesh } from "meshfw"`), and the current transaction's values are `%.` names: `%` is the current transaction, `%.now` its instant and `%.today` its date (a `Date` at 00:00 UTC). They are properties, not calls (`%.now`, never `%.now()`), they need no import, and they are the same everywhere in one transaction. So no bare name in an expression is Mesh's and an import never shadows one. Code outside an entity file that needs the instant takes it as a parameter: `dueIn(%.today, 30)`. The roots `self`, `input`, `actor`, `context` and `before` are like the expression's parameters: inside an expression they shadow an import of the same name, which stays usable everywhere else in the file. No name is refused.
 
+### Globals a function may read
+
+A function you write in an entity file, a handler body and a service operation's `run` body are your code, and they may name the globals any TypeScript module on Bun names:
+
+- **Global values of JavaScript and of Bun.** `Error`, `Map`, `Set`, `Math`, `JSON`, `WeakMap` and `Intl`; and the globals Bun declares, such as `TextEncoder`, `URL`, `URLSearchParams`, `fetch`, `crypto`, `queueMicrotask` and `Bun`. `structuredClone` returns a plain mutable copy of a read-only value (`self`, `input`, `before`).
+- **Types of the TypeScript library and of Bun.** `Record`, `Partial`, `ReadonlyArray`, `Iterable`, `Uint8Array`, `Awaited`; and the types Bun declares globally, such as `TextEncoder`, `Headers`, `Request`, `Response`, `URLSearchParams` and `ReadableStream`.
+
+**The library stops at ES2023.** A Mesh project compiles against the ES2023 library. A global from a later edition, such as `Temporal` or `Float16Array`, is the build error `MESH_EXPR_FREE_VARIABLE`. The message names the library file that declares it, and the fix is to use an older global or to import an implementation from a helper module.
+
+**Node's own globals are not included.** Bun's types load Node's, but `process`, `Buffer` and `global` are not globals a function may read: reading one is `MESH_EXPR_FREE_VARIABLE`. Configuration reaches your code through Mesh, not through `process.env`: pass what a function needs in through `context`, or read it in a helper module. `eval`, `require`, `module` and `exports` are never available: import what you need instead.
+
+**A name you declare hides the global.** Names resolve as in JavaScript. An entity, an import or a local of the function with the same name as a global is what the name means. So in a file that imports an entity `URL`, `URL` is the entity, and `new URL(...)` is not the global. A local `const TextDecoder = ...` or `type Blob = ...` is the local.
+
+Mesh generates code around your function. That code never reads a global by its own name, so an entity named `Promise`, `Date` or `Set` hides nothing Mesh needs ([Generated code and the guard](../architecture/in-depth/generated-code-and-guard.md)).
+
 ## The entity line
 
 | Option | Required | Meaning |
