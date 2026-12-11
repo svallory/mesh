@@ -140,6 +140,8 @@ const GLOBALS = new Set([
   "Error", "RegExp", "Symbol", "console", "undefined", "NaN", "Infinity", "isNaN", "isFinite", "parseInt", "parseFloat",
   "structuredClone",
 ]);
+/** The globals a printed plain function binds from `$globals.ts` when it reads them: all but `undefined`, which names no declaration, and `structuredClone`, bound to `cloneValue`. */
+const BOUND_GLOBALS: ReadonlySet<string> = new Set([...GLOBALS].filter((name) => name !== "undefined" && name !== "structuredClone"));
 /**
  * Mesh's own functions, which a function in an entity file reads as members of `Mesh`, imported from "meshfw"
  * (`import { Mesh } from "meshfw"`, or under an alias). `privileged` and `checkPolicies` and `can` have no
@@ -647,6 +649,9 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         }
         // The global `structuredClone`, unless the file imports something under its name.
         if (n.name === "structuredClone" && !ctx.imported.has(n.name) && !entities.has(n.name)) names.structuredClone = true;
+        // Any other global the function may use (`Set`, `Error`), unless the file imports something under its name: the
+        // printed function binds it from `$globals.ts`, so no name of the generated file can hide it.
+        else if (BOUND_GLOBALS.has(n.name!) && !ctx.imported.has(n.name!) && !entities.has(n.name!)) names.globals.add(n.name!);
       }
       if (!property && !objectKey && !label && !known(n.name!) && n.start !== undefined && !ctx.exemptFree?.has(n)) {
         ctx.report({
@@ -747,7 +752,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
  * node has no types (MX strips them), so a helper named only in a type is left to the TypeScript back end (`typeNames` in
  * `typescript/type-names.ts`).
  */
-interface Names { entities: Set<string>; events: Set<string>; acts: boolean; helpers: Set<string>; mesh: Set<string>; structuredClone?: true; privileged?: SourcePosition[]; asks?: SourcePosition[]; calls?: EntityCall[]; record?: true; values?: CapturedValue[] }
+interface Names { entities: Set<string>; events: Set<string>; acts: boolean; helpers: Set<string>; mesh: Set<string>; globals: Set<string>; structuredClone?: true; privileged?: SourcePosition[]; asks?: SourcePosition[]; calls?: EntityCall[]; record?: true; values?: CapturedValue[] }
 /** A read of a helper module's name that is no call of it: the name as written (`LIMIT`, `h.LIMIT`), and whether a call is handed it. */
 interface CapturedValue { name: string; position: SourcePosition; handed?: true }
 
@@ -1294,7 +1299,7 @@ function checkPublished(fn: N, ctx: ConvertContext): PublishTarget[] {
 export function translate(fn: SyntaxNode, span: { sourceStart: number; sourceEnd: number }, ctx: ConvertContext): { tree?: ExprNode; plain?: PlainReason; demotion?: Demotion; privilegedCalls?: SourcePosition[]; askCalls?: SourcePosition[]; entityCalls?: EntityCall[]; publishTargets?: PublishTarget[] } {
   const f = fn as N;
   const called = new Set<string>();
-  const names: Names = { entities: new Set(), events: new Set(), acts: false, helpers: new Set(), mesh: new Set() };
+  const names: Names = { entities: new Set(), events: new Set(), acts: false, helpers: new Set(), mesh: new Set(), globals: new Set() };
   if (ctx.publishStep) ctx = { ...ctx, exemptFree: new Set(returnedNews(f).map((made) => rootIdentifier(unwrapped(made.callee as N)))) };
   const free = freeVariables(f, ctx, called, names);
   removedScopeNames(f, ctx);
@@ -1323,6 +1328,7 @@ export function translate(fn: SyntaxNode, span: { sourceStart: number; sourceEnd
     ...(names.acts ? { acts: true as const } : {}),
     ...(names.helpers.size ? { helpers: [...names.helpers].sort() } : {}),
     ...(names.structuredClone ? { structuredClone: true as const } : {}),
+    ...(names.globals.size ? { globals: [...names.globals].sort() } : {}),
   };
   const roots = new Map<string, string>();
   /**

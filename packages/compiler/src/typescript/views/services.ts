@@ -8,7 +8,7 @@ import { emittedNothing, printExpression, type EntityLocals, type NamedInTypes }
 import { typeNames } from "../type-names.ts";
 import { conceptImports, type ConceptImport } from "./concepts.ts";
 import { policySpecs, type ExpressionEntry, type HelperImport } from "./expressions.ts";
-import { globalsImport, type GlobalsImport } from "./globals.ts";
+import { boundGlobals, globalsImport, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
 import { conceptsUsed, entityLocal, entityPath, entitySegment, propertyName, schemaName, typeName, valueType } from "./inputs.ts";
 import { entityFileComment } from "./types.ts";
 import { fieldSchema, ruleTable, type SchemaField } from "./validators.ts";
@@ -245,7 +245,11 @@ export function serviceView({ document }: EmitInput, service: Service, generated
   const namespaceTypes = new Set<string>();
   const meshValues = new Set<string>(found.flatMap(({ expression }) => expression.plain?.mesh ?? []));
   const meshTypes = new Set<string>();
-  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...meshLocals]);
+  // A global named in a type (`Set<string>`) is bound to its alias unless the file names something else so (ruling D68).
+  const named = new Set<string>([...helperFrom.keys(), ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...meshLocals]);
+  const typedGlobals = TYPED_GLOBALS.filter((name) => !named.has(name));
+  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...meshLocals, ...typedGlobals]);
+  const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   let emitted = emittedNothing();
   let usesExpr = false;
   const print = (f: Found, inTypes?: NamedInTypes) => {
@@ -261,11 +265,13 @@ export function serviceView({ document }: EmitInput, service: Service, generated
       roots: ROOTS.filter((name) => values.has(name)),
       values: [...values].filter((name) => (targets.has(name) || namespaceTargets.has(name)) && !helperFrom.has(name)).sort(),
       types: [...types].filter((name) => targets.has(name) && !helperFrom.has(name)).sort(),
+      globals: typedGlobals.filter((name) => types.has(name)),
     };
+    globalReads.push({ values: f.expression.plain?.globals ?? [], types: inTypes.globals! });
     for (const name of types) if (namespaceTargets.has(name) && !helperFrom.has(name)) namespaceTypes.add(name);
     for (const name of values) if (meshLocals.has(name)) meshTypes.add(name);
     for (const name of [...types, ...values]) if (unread.has(name)) typed.add(name);
-    if (inTypes.roots.length || inTypes.values.length || inTypes.types.length) {
+    if (inTypes.roots.length || inTypes.values.length || inTypes.types.length || inTypes.globals!.length) {
       inTypes.values.forEach((name) => valued.add(name));
       inTypes.types.forEach((name) => recordTypes.add(name));
       code = print(f, inTypes);
@@ -365,6 +371,8 @@ export function serviceView({ document }: EmitInput, service: Service, generated
     operations,
   };
   // The method's result is the body's (`$Returns`, declared in the file), so the file names no global of its own; a
-  // project's template that prints one gets it from `$globals.ts`.
-  return { ...view, globals: globalsImport(`${servicePath(service)}.service`, { scopeType, operations }) };
+  // project's template that prints one gets it from `$globals.ts`. The globals the functions bind come from what the
+  // front end and `typeNames` found (`boundGlobals`), never from the authored text.
+  const bound = boundGlobals(globalReads);
+  return { ...view, globals: globalsImport(`${servicePath(service)}.service`, { scopeType, operations }, bound.fixed, false, bound.values) };
 }

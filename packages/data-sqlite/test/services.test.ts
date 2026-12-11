@@ -95,21 +95,47 @@ service :Work
       authorize-if=({ actor }) => actor != null
 `;
 
+// Ruling D68: a body names JavaScript globals as any helper module does, and reads them even beside entities named
+// `Set` and `Error` in its module (each body binds the globals it reads from `$globals.ts`).
+const named = (name: string) => `entity :${name}\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n${open}`;
+const tally = `import { Task } from "./task.mesh.mx"
+
+service :Tally
+  operation :collect
+    uses entity=Task actions=[:read]
+    input
+      string :words
+    run({ input }) {
+      const seen: Set<string> = new Set(input.words.split(" "))
+      const counts = new Map<string, number>()
+      for (const word of input.words.split(" ")) counts.set(word, (counts.get(word) ?? 0) + 1)
+      const [max] = await Promise.all([Promise.resolve(Math.max(...counts.values()))])
+      return { distinct: [...seen].sort(), counts: Object.fromEntries(counts), max, seenIsSet: seen instanceof Set }
+    }
+  operation :refuse
+    uses entity=Task actions=[:read]
+    run() {
+      throw new Error("refused by the body")
+    }
+${open}`;
+
 let dir: string;
 let app: any;
 let Work: any;
+let Tally: any;
 beforeAll(async () => {
   dir = await mkdtemp(join(SCRATCH, ".scratch-services-"));
   const config: ResolvedConfig = { root: dir, configFile: join(dir, "mesh.config.ts"), entityFiles: [], domainRoot: join(dir, "src/domain"), output: join(dir, ".mesh"), data: sqliteDomain.data([]) };
   const built = buildModel({
     root: dir, domainRoot: join(dir, "src/domain"),
-    files: [{ file: "src/domain/work/task.mesh.mx", source: task }, { file: "src/domain/work/claim.mesh.mx", source: claim }, { file: "src/domain/work/work.mesh.mx", source: work }],
+    files: [{ file: "src/domain/work/task.mesh.mx", source: task }, { file: "src/domain/work/claim.mesh.mx", source: claim }, { file: "src/domain/work/work.mesh.mx", source: work },
+      { file: "src/domain/work/set.mesh.mx", source: named("Set") }, { file: "src/domain/work/error.mesh.mx", source: named("Error") }, { file: "src/domain/work/tally.mesh.mx", source: tally }],
   });
   expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   await writeGeneratedFiles(await generateFiles({ config, document: built.document as ModelDocument }, sqliteDomain.build), config);
   await Bun.write(join(dir, "mesh.config.ts"), "export default { data: { name: 'sqlite', transaction: async () => undefined, close: async () => undefined } };\n");
   app = await import(join(dir, ".mesh/index.ts"));
-  ({ Work } = await import(join(dir, ".mesh/domain/work/index.ts")));
+  ({ Work, Tally } = await import(join(dir, ".mesh/domain/work/index.ts")));
 });
 afterAll(async () => { if (dir) await rm(dir, { recursive: true, force: true }); });
 
@@ -173,5 +199,20 @@ describe("a generated operation", () => {
   test("the body reads the actor and the transaction's instant", async () => {
     const { binding } = await seeded();
     expect(await binding.run(() => Work.stamp({}, member))).toEqual({ at: new Date("2026-11-17T12:00:00.000Z"), actor: { id: "a" } });
+  });
+});
+
+describe("a body that names JavaScript globals (ruling D68)", () => {
+  test("reads the globals, not the module's entities named Set and Error", async () => {
+    const { binding } = await seeded();
+    expect(await binding.run(() => Tally.collect({ words: "b a b" }, member))).toEqual({ distinct: ["a", "b"], counts: { b: 2, a: 1 }, max: 2, seenIsSet: true });
+  });
+
+  test("a body's `new Error` rejects the call with that Error", async () => {
+    const { binding } = await seeded();
+    const error = await rejection(binding.run(() => Tally.refuse({}, member)));
+    expect(error).toBeInstanceOf(globalThis.Error);
+    expect(error).not.toBeInstanceOf(FrameworkError);
+    expect((error as Error).message).toBe("refused by the body");
   });
 });

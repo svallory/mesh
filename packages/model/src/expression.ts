@@ -124,6 +124,12 @@ export interface PlainReason {
    * it to `cloneValue`, which can.
    */
   structuredClone?: true;
+  /**
+   * The other JavaScript globals the authored text reads as values (`Set`, `Error`, `Math`), which no binding of the
+   * function and no import of the file hides, sorted. The printed function binds each to its alias in `$globals.ts`
+   * (`const Set = $Set;`), so the generated file reads no global by its own name.
+   */
+  globals?: string[];
   /** The authored text is a method (`(params) { body }`), so TypeScript needs `function` before it. */
   method?: true;
   /** The authored code uses an operator whose null rule differs from Mesh's (comparison, `!`, `&&`, `||`, arithmetic), so the build warns. */

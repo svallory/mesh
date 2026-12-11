@@ -1,4 +1,5 @@
 import { lazyOperands, type ExprNode, type Expression } from "@meshfw/model";
+import { bindingsOf } from "./views/globals.ts";
 
 /**
  * Prints an expression as TypeScript over `@meshfw/runtime`'s `expr` namespace (imported as
@@ -93,6 +94,8 @@ export interface NamedInTypes {
   readonly values: readonly string[];
   /** Entities named as a type (`List | null`): bound to their record type, `type List = $b$List$Record`. */
   readonly types: readonly string[];
+  /** Globals named as a type (`Set<string>`, `Error`): bound to their alias, `type Set<T> = $Set<T>` (`bindingsOf`). */
+  readonly globals?: readonly string[];
 }
 const NOTHING: NamedInTypes = { roots: [], values: [], types: [] };
 
@@ -127,6 +130,9 @@ export function printExpression(e: Expression, scopeType: string, boolean: boole
     // `structuredClone` cannot copy the read-only views a function is handed (they are proxies); `cloneValue` can. It is
     // bound here, not at module level, so the file declares no name an entity file's helper import could also have.
     (plain.structuredClone ? `const structuredClone = ${CLONE_VALUE}; ` : "") +
+    // Every other global the authored text reads, bound to its alias in `$globals.ts` (ruling D68): the text keeps the
+    // global's own name, and the generated file reads none by it, whatever an entity, alias or helper is named.
+    bindingsOf(plain.globals ?? [], inTypes.globals ?? []) +
     // Each entity the function names, bound when the function runs (an import cycle between two entities' files has
     // finished loading by then) and typed so that what its actions resolve with is read-only. A namespace alias whose file
     // declares an entity and events is in both lists, and is bound once, to one object of both.

@@ -12,7 +12,7 @@ import {
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
-import { blockReasonsOf, found, staleClaimWithLapsed } from "../../../src/domain/work/work.helpers";
+import { blockReasonsOf, staleClaimWithLapsed } from "../../../src/domain/work/work.helpers";
 import { nested } from "../../../src/context";
 import { Run as $execution$Run$value } from "../execution/run.actions";
 import { Claim as $work$Claim$value } from "./claim.actions";
@@ -31,6 +31,7 @@ import {
   type ReviewAcceptWorkInput as $work$Work$ReviewAcceptWorkInput,
   type TaskCancelWorkInput as $work$Work$TaskCancelWorkInput,
 } from "./work.inputs";
+import { $Error, $Set } from "../../$globals";
 
 /** What every function of Work reads; `I` is the input of the operation it runs for. */
 type $work$Work$ServiceScope<I = unknown> = $Scope<{
@@ -48,6 +49,8 @@ type $Returns<F> = F extends (...args: never) => infer R ? R : never;
 const $expressions = {
   // operation :taskComplete run, plain (run-step) (src/domain/work/work.mesh.mx:41:8)
   "taskComplete.run": ($s: $work$Work$ServiceScope<$work$Work$TaskCompleteWorkInput>) => {
+    const Error = $Error;
+    const Set = $Set;
     const Claim: typeof $work$Claim$value = $work$Claim$value;
     const Completion: typeof $work$Completion$value = $work$Completion$value;
     const LateResult: typeof $work$LateResult$value = $work$LateResult$value;
@@ -73,17 +76,16 @@ const $expressions = {
         );
         return { outcome: "late-result-recorded", lateResult } as const;
       }
-      const earlier = (
-        await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })
-      ).map((completion) => completion.id);
-      const task = await Task.complete(input, context);
-      const recorded = (
-        await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })
-      ).find((row) => !earlier.includes(row.id));
-      const completion = found(
-        recorded,
-        `Task.complete recorded no completion for Task ${task.id}`,
+      const earlier = new Set(
+        (await Mesh.privileged(Completion).read({ filter: { taskId: { eq: input.id } } })).map(
+          (completion) => completion.id,
+        ),
       );
+      const task = await Task.complete(input, context);
+      const completion = (
+        await Mesh.privileged(Completion).read({ filter: { taskId: { eq: task.id } } })
+      ).find((row) => !earlier.has(row.id));
+      if (!completion) throw new Error(`Task.complete recorded no completion for Task ${task.id}`);
       const [submission] =
         completion.submissionId === null
           ? []
@@ -101,6 +103,7 @@ const $expressions = {
   },
   // operation :submissionSubmit run, plain (run-step) (src/domain/work/work.mesh.mx:70:8)
   "submissionSubmit.run": ($s: $work$Work$ServiceScope<$work$Work$SubmissionSubmitWorkInput>) => {
+    const Error = $Error;
     const Claim: typeof $work$Claim$value = $work$Claim$value;
     const LateResult: typeof $work$LateResult$value = $work$LateResult$value;
     const Submission: typeof $work$Submission$value = $work$Submission$value;
@@ -128,39 +131,33 @@ const $expressions = {
       const [task] = await Mesh.privileged(Task).read({
         filter: { id: { eq: submission.taskId } },
       });
-      return {
-        outcome: "submitted",
-        task: found(task, `Task ${submission.taskId} not found`),
-        submission,
-      } as const;
+      if (!task) throw new Error(`Task ${submission.taskId} not found`);
+      return { outcome: "submitted", task, submission } as const;
     })($s);
   },
-  // operation :reviewAccept run, plain (run-step) (src/domain/work/work.mesh.mx:92:8)
+  // operation :reviewAccept run, plain (run-step) (src/domain/work/work.mesh.mx:93:8)
   "reviewAccept.run": ($s: $work$Work$ServiceScope<$work$Work$ReviewAcceptWorkInput>) => {
+    const Error = $Error;
     const Completion: typeof $work$Completion$value = $work$Completion$value;
     const Review: typeof $work$Review$value = $work$Review$value;
     const Task: typeof $work$Task$value = $work$Task$value;
     return (async function ({ input, context }) {
       const review = await Review.accept(input, context);
-      const [accepted] = await Mesh.privileged(Completion).read({
+      const [completion] = await Mesh.privileged(Completion).read({
         filter: { submissionId: { eq: review.submissionId } },
       });
-      const completion = found(
-        accepted,
-        `Review.accept recorded no completion for submission ${review.submissionId}`,
-      );
+      if (!completion)
+        throw new Error(
+          `Review.accept recorded no completion for submission ${review.submissionId}`,
+        );
       const [task] = await Mesh.privileged(Task).read({
         filter: { id: { eq: completion.taskId } },
       });
-      return {
-        task: found(task, `Task ${completion.taskId} not found`),
-        review,
-        completion,
-        warnings: await blockReasonsOf(completion.taskId),
-      };
+      if (!task) throw new Error(`Task ${completion.taskId} not found`);
+      return { task, review, completion, warnings: await blockReasonsOf(completion.taskId) };
     })($s);
   },
-  // operation :taskCancel run, plain (run-step) (src/domain/work/work.mesh.mx:110:8)
+  // operation :taskCancel run, plain (run-step) (src/domain/work/work.mesh.mx:112:8)
   "taskCancel.run": ($s: $work$Work$ServiceScope<$work$Work$TaskCancelWorkInput>) => {
     const Run: typeof $execution$Run$value = $execution$Run$value;
     const Task: typeof $work$Task$value = $work$Task$value;
@@ -173,7 +170,7 @@ const $expressions = {
       return { task };
     })($s);
   },
-  // policy :eachCallDecides authorize-if, plain (service) (src/domain/work/work.mesh.mx:120:20)
+  // policy :eachCallDecides authorize-if, plain (service) (src/domain/work/work.mesh.mx:122:20)
   "policy.eachCallDecides.authorize-if.0": (
     _$s: $work$Work$ServiceScope<
       $SharedInput<

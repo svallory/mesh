@@ -10,7 +10,7 @@ import { stableJsonStringify } from "../stable-json.ts";
 import { dataCapabilities, destroyStrategy } from "../strategy.ts";
 import { policyConditions, rollupFilters, sqlPositions } from "../../model/sql-required.ts";
 import { typeNames } from "../type-names.ts";
-import { globalsImport, type GlobalsImport } from "./globals.ts";
+import { boundGlobals, globalsImport, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
 import { hasLoader } from "./load.ts";
 import { entityFileComment } from "./types.ts";
 import { classLocal, className, declarationFile, declarationsOf, type Declaration } from "./declarations.ts";
@@ -437,7 +437,11 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   const recordTypes = new Set<string>();
   const meshLocals = new Set(entity.imports.filter((entry) => entry.mesh).flatMap((entry) => entry.identifiers));
   const namespaceTypes = new Set<string>();
-  const candidates = new Set([...unread, ...SCOPE_NAMES, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals]);
+  const named = new Set([...helperFrom.keys(), ...SCOPE_NAMES, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals]);
+  // A global named in a type (`Set<string>`) is bound to its alias unless the file names something else so.
+  const typedGlobals = TYPED_GLOBALS.filter((name) => !named.has(name));
+  const candidates = new Set([...unread, ...SCOPE_NAMES, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals, ...typedGlobals]);
+  const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   // The names of the file's `Mesh` import the functions read as values, as the front end found them, and those `typeNames`
   // finds only in a type, never from the printed text, where a string could spell `Mesh`: the file imports each.
   const meshValues = new Set<string>(found.flatMap(({ expression }) => expression.plain?.mesh ?? []));
@@ -451,7 +455,9 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
         roots,
         values: [...values].filter((name) => (targets.has(name) || namespaceTargets.has(name) || eventTargets.has(name) || eventNamespaces.has(name)) && !SCOPE_NAMES.includes(name) && !helperFrom.has(name)).sort(),
         types: [...types].filter((name) => (targets.has(name) || eventTargets.has(name)) && !helperFrom.has(name)).sort(),
+        globals: typedGlobals.filter((name) => types.has(name)),
       };
+      globalReads.push({ values: f.expression.plain.globals ?? [], types: inTypes.globals! });
       // `billing.Invoice` as a type: the alias is the file's namespace, declared once at module level.
       for (const name of types) if ((namespaceTargets.has(name) || eventNamespaces.has(name)) && !helperFrom.has(name)) namespaceTypes.add(name);
       for (const name of values) if (meshLocals.has(name) && !SCOPE_NAMES.includes(name)) meshTypes.add(name);
@@ -469,7 +475,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
         throw emitError("MESH_COMPUTED_BEFORE",
           `computed :${computed.name} of ${entity.fqn} reads \`before\` in a type, which a computed field does not have: it is worked out on a loaded record, which has no earlier version`,
           f.expression.position, "write `typeof self` for the loaded record");
-      if (inTypes.roots.length || inTypes.values.length || inTypes.types.length) {
+      if (inTypes.roots.length || inTypes.values.length || inTypes.types.length || inTypes.globals!.length) {
         inTypes.values.forEach((name) => valued.add(name));
         inTypes.types.forEach((name) => recordTypes.add(name));
         code = print(f, inTypes);
@@ -615,6 +621,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   let indexFrom = relative(dirname(entityPath(entity)), "index").replace(/\\/g, "/");
   if (!indexFrom.startsWith(".")) indexFrom = `./${indexFrom}`;
   const shadowsStructuredClone = found.some(({ expression }) => expression.plain?.structuredClone === true);
+  const bound = boundGlobals(globalReads);
   return {
     entityFile: entityFileComment(entity),
     usesExpr,
@@ -660,7 +667,8 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     helperImports: [...ownHelperImports, ...foreignHelpers.values()],
     entries,
     conditions,
-    // Only the scope types: the functions' code is authored, and a `$Omit` in a string there is no reference.
-    globals: globalsImport(`${entityPath(entity)}.expressions`, { checkScope, newScope, createScope, computedScope }, publishes ? ["Promise"] : []),
+    // Only the scope types: the functions' code is authored, and a `$Omit` in a string there is no reference. The globals
+    // the functions bind come from what the front end and `typeNames` found (`boundGlobals`).
+    globals: globalsImport(`${entityPath(entity)}.expressions`, { checkScope, newScope, createScope, computedScope }, [...(publishes ? ["Promise" as const] : []), ...bound.fixed], false, bound.values),
   };
 }
