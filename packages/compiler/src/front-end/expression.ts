@@ -13,6 +13,7 @@ import type { EntityCall } from "../model/architecture-rules.ts";
 import type { At, AtomForwards, MemberForwards, SyntaxNode } from "./tree.ts";
 import { resolutionFixes, writtenReference, type Resolution, type WrittenReference } from "./references.ts";
 import { LIBRARY_VALUES } from "../library-values.ts";
+import { inProjectLib, newerGlobal } from "../project-lib.ts";
 
 /**
  * Babel node to Mesh's expression tree (M4, ADR-0056). The only code that reads the Babel
@@ -139,9 +140,16 @@ function handlerScope(ctx: ConvertContext, what: string, offset: number): void {
  * The globals a function may use: `undefined`, and every global value the project's type files declare
  * (`LIBRARY_VALUES`, generated from the TypeScript library's ECMAScript files and from `bun-types`: `WeakMap`,
  * `TextEncoder`, `URL`, `queueMicrotask`; bead mesh-6d59). `structuredClone` is one: the expressions file binds it to
- * `cloneValue`, which copies a read-only record.
+ * `cloneValue`, which copies a read-only record. Only those the project's `lib` loads (`inProjectLib`): a newer one
+ * (`Temporal`) is a free variable whose message says so (`freeVariableReport`, bead mesh-g46u).
  */
-const GLOBALS: ReadonlySet<string> = new Set(["undefined", ...LIBRARY_VALUES.keys()]);
+const GLOBALS: ReadonlySet<string> = new Set(["undefined", ...[...LIBRARY_VALUES].filter(([, file]) => inProjectLib(file)).map(([name]) => name)]);
+/** The message and fix of a free variable: a global newer than the project's `lib` says so, any other name gets `FREE_VARIABLE`'s. */
+function freeVariableReport(name: string, ctx: Pick<ConvertContext, "handlerBody" | "noHelpers" | "mixin">, fix: () => string | null): { message: string; hint: string | null } {
+  const file = LIBRARY_VALUES.get(name);
+  if (file !== undefined && !inProjectLib(file)) { const newer = newerGlobal(name, file, "value"); return { message: newer.message, hint: newer.fix }; }
+  return { message: FREE_VARIABLE(name, ctx), hint: fix() };
+}
 /** The globals a printed plain function binds from `$globals.ts` when it reads them: all but `undefined`, which names no declaration, and `structuredClone`, bound to `cloneValue`. */
 const BOUND_GLOBALS: ReadonlySet<string> = new Set([...GLOBALS].filter((name) => name !== "undefined" && name !== "structuredClone"));
 /**
@@ -659,9 +667,8 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         ctx.report({
           severity: "error",
           code: "MESH_EXPR_FREE_VARIABLE",
-          message: FREE_VARIABLE(n.name!, ctx),
+          ...freeVariableReport(n.name!, ctx, () => freeVariableFix(n.name!, ctx, (name) => scope.has(name), ownArguments(n.name!, parent, key, ctx))),
           position: ctx.at(start(n)),
-          hint: freeVariableFix(n.name!, ctx, (name) => scope.has(name), ownArguments(n.name!, parent, key, ctx)),
         });
       }
       return;
@@ -893,9 +900,8 @@ function convert(n: N, env: Env, ctx: ConvertContext, inArgs = false): ExprNode 
         ctx.report({
           severity: "error",
           code: "MESH_EXPR_FREE_VARIABLE",
-          message: FREE_VARIABLE(name, ctx),
+          ...freeVariableReport(name, ctx, () => freeVariableFix(name, ctx, (local) => env.roots.has(local) || env.locals.has(local))),
           position: ctx.at(start(n)),
-          hint: freeVariableFix(name, ctx, (local) => env.roots.has(local) || env.locals.has(local)),
         });
         throw new Plain("unsupported-construct", `the name \`${name}\``, n);
       }

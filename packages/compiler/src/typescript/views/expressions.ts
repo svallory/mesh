@@ -10,7 +10,7 @@ import { stableJsonStringify } from "../stable-json.ts";
 import { dataCapabilities, destroyStrategy } from "../strategy.ts";
 import { policyConditions, rollupFilters, sqlPositions } from "../../model/sql-required.ts";
 import { typeNames } from "../type-names.ts";
-import { boundGlobals, globalsImport, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
+import { boundGlobals, globalsImport, NEWER_TYPES, newerTypeError, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
 import { hasLoader } from "./load.ts";
 import { entityFileComment } from "./types.ts";
 import { classLocal, className, declarationFile, declarationsOf, type Declaration } from "./declarations.ts";
@@ -440,7 +440,9 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   const named = new Set([...helperFrom.keys(), ...SCOPE_NAMES, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals]);
   // A global named in a type (`Set<string>`) is bound to its alias unless the file names something else so.
   const typedGlobals = TYPED_GLOBALS.filter((name) => !named.has(name));
-  const candidates = new Set([...unread, ...SCOPE_NAMES, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals, ...typedGlobals]);
+  // A library type newer than the project's `lib` (`Float16Array`) fails the build, unless the file names something so.
+  const newerTypes = [...NEWER_TYPES.keys()].filter((name) => !named.has(name));
+  const candidates = new Set([...unread, ...SCOPE_NAMES, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals, ...typedGlobals, ...newerTypes]);
   const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   // The names of the file's `Mesh` import the functions read as values, as the front end found them, and those `typeNames`
   // finds only in a type, never from the printed text, where a string could spell `Mesh`: the file imports each.
@@ -450,6 +452,8 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     let code = print(f);
     if (f.expression.plain) {
       const { types, values } = typeNames(code, candidates);
+      const newer = newerTypeError(types, newerTypes, f.expression.position);
+      if (newer) throw newer;
       const roots = SCOPE_NAMES.filter((name) => values.has(name));
       const inTypes: NamedInTypes = {
         roots,

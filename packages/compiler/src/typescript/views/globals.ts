@@ -1,5 +1,7 @@
 import { dirname, relative } from "node:path";
 import { LIBRARY_VALUES } from "../../library-values.ts";
+import { inProjectLib, newerGlobal } from "../../project-lib.ts";
+import { emitError, type EmitError } from "../emit-error.ts";
 import { LIBRARY_TYPES } from "../library-types.ts";
 
 /**
@@ -68,8 +70,27 @@ const TYPED_ALIASES: readonly GlobalName[] = GLOBAL_ALIASES.filter((entry) => en
  * `$globals.ts` exports the alias only when some function of the project binds it (`globalsView`), so the file of a
  * project whose authored code names none is unchanged.
  */
-const LIBRARY_ONLY: readonly string[] = [...LIBRARY_TYPES.keys()].filter((name) => !isGlobalName(name));
-const isLibraryType = (name: string): boolean => LIBRARY_TYPES.has(name) && !isGlobalName(name);
+const LIBRARY_ONLY: readonly string[] = [...LIBRARY_TYPES.keys()].filter((name) => isLibraryType(name));
+/** A type of the TypeScript library outside `GLOBAL_ALIASES` that the project's `lib` loads (`inProjectLib`, bead mesh-g46u). */
+function isLibraryType(name: string): boolean {
+  const entry = LIBRARY_TYPES.get(name);
+  return entry !== undefined && inProjectLib(entry.lib) && !isGlobalName(name);
+}
+/**
+ * The types of the TypeScript library newer than the project's `lib` (`Float16Array`, `Disposable`), by name, with the
+ * file that declares them. An authored function that names one fails the build (`newerTypeError`) instead of `tsc`.
+ */
+export const NEWER_TYPES: ReadonlyMap<string, string> = new Map([...LIBRARY_TYPES].filter(([, entry]) => !inProjectLib(entry.lib)).map(([name, entry]) => [name, entry.lib]));
+/**
+ * The error for the first of `types` (what `typeNames` found a printed function names as a type) that is newer than the
+ * project's `lib`, among `candidates` (`NEWER_TYPES` less what the file names so), or undefined.
+ */
+export function newerTypeError(types: ReadonlySet<string>, candidates: readonly string[], position: Parameters<typeof emitError>[2]): EmitError | undefined {
+  const name = candidates.find((candidate) => types.has(candidate));
+  if (name === undefined) return undefined;
+  const { message, fix } = newerGlobal(name, NEWER_TYPES.get(name)!, "type");
+  return emitError("MESH_EXPR_FREE_VARIABLE", message, position, fix);
+}
 /**
  * The global values of the project's type files (`library-values.ts`, generated from the TypeScript library's
  * ECMAScript files and from `bun-types`) that are not among `GLOBAL_ALIASES`: `WeakMap`, `TextEncoder`, `URL`,
@@ -78,7 +99,7 @@ const isLibraryType = (name: string): boolean => LIBRARY_TYPES.has(name) && !isG
  * such as `WeakMap` is a library type too, and its type alias has the same `$lib$` name: one import brings both.
  * `structuredClone` is bound to `cloneValue` instead (`PlainReason.structuredClone`), so the front end never lists it.
  */
-const isLibraryValue = (name: string): boolean => LIBRARY_VALUES.has(name) && !isGlobalName(name);
+const isLibraryValue = (name: string): boolean => LIBRARY_VALUES.has(name) && inProjectLib(LIBRARY_VALUES.get(name)!) && !isGlobalName(name);
 /** How generated code names a library type or value outside `GLOBAL_ALIASES`: `$lib$Record`, `$lib$WeakMap`. */
 export const libraryAlias = (name: string): string => `$lib$${name}`;
 

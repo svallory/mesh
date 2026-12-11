@@ -7,7 +7,7 @@ import { emittedNothing, printExpression, type EntityLocals, type NamedInTypes }
 import { typeNames } from "../type-names.ts";
 import { classLocal, className, declarationPath, declarationsOf, type Declaration } from "./declarations.ts";
 import type { HelperImport } from "./expressions.ts";
-import { boundGlobals, globalsImport, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
+import { boundGlobals, globalsImport, NEWER_TYPES, newerTypeError, TYPED_GLOBALS, type GlobalsImport } from "./globals.ts";
 import { entityLocal, entityPath, typeName } from "./inputs.ts";
 import { entityFileComment } from "./types.ts";
 
@@ -153,7 +153,9 @@ export function handlersView({ document }: EmitInput, owner: HandlerOwner, gener
   // A global named in a type (`Set<string>`) is bound to its alias unless the file names something else so.
   const named = new Set<string>([...helperFrom.keys(), ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals]);
   const typedGlobals = TYPED_GLOBALS.filter((name) => !named.has(name));
-  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals, ...typedGlobals]);
+  // A library type newer than the project's `lib` (`Float16Array`) fails the build, unless the file names something so.
+  const newerTypes = [...NEWER_TYPES.keys()].filter((name) => !named.has(name));
+  const candidates = new Set([...unread, ...ROOTS, ...targets.keys(), ...namespaceTargets.keys(), ...eventTargets.keys(), ...eventNamespaces.keys(), ...meshLocals, ...typedGlobals, ...newerTypes]);
   const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   // The classes the file imports: each listed event's as a value (`events: [...]`), and each one a body names.
   const classFrom = new Map<string, { local: string; exported: string; value: boolean }>();
@@ -182,6 +184,8 @@ export function handlersView({ document }: EmitInput, owner: HandlerOwner, gener
     // printed function (`typeNames`) and bound by a second print, as for an entity's run step.
     let code = print();
     const { types, values } = typeNames(code, candidates);
+    const newer = newerTypeError(types, newerTypes, handler.run.position);
+    if (newer) throw newer;
     const inTypes: NamedInTypes = {
       roots: ROOTS.filter((name) => values.has(name)),
       values: [...values].filter((name) => (targets.has(name) || namespaceTargets.has(name) || eventTargets.has(name) || eventNamespaces.has(name)) && !(ROOTS as readonly string[]).includes(name) && !helperFrom.has(name)).sort(),
