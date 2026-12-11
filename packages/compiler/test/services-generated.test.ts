@@ -419,6 +419,104 @@ describe("the generated service type-checks", () => {
     expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
   }, 60_000);
 
+  // Bead mesh-6d59: an authored body may read any global value the project's type files declare (`library-values.ts`:
+  // the TypeScript library's ECMAScript files and `bun-types`), not only `GLOBAL_ALIASES`. Each one it reads is bound inside
+  // the function to `$lib$<name>`; a class named in a type too (`WeakMap`) is bound both ways under one import. A local of
+  // the body hides the global, and in a file that imports the module's entity `URL` the name is the entity.
+  test("a body that reads global values outside GLOBAL_ALIASES binds each, beside an entity named URL", async () => {
+    const root = await mkdtemp(resolve(import.meta.dir, "../.scratch-mesh-services-values-"));
+    disposers.push(() => rm(root, { recursive: true, force: true }));
+    const sources: Files = {
+      "src/domain/web/url.mesh.mx": `entity :URL\n  attributes\n    uuid :id primary-key\n    string :href\n  actions auto=[:read]\n${OPEN}`,
+      "src/domain/web/note.mesh.mx": `entity :Note\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n${OPEN}`,
+      "src/domain/web/measure.mesh.mx": [
+        'import { Note } from "./note.mesh.mx"',
+        "",
+        "service :Measure",
+        "  operation :text",
+        "    uses entity=Note actions=[:read]",
+        "    input",
+        "      string :text",
+        "    run({ input }) {",
+        "      const weights: WeakMap<object, number> = new WeakMap()",
+        "      const key = {}",
+        "      weights.set(key, new TextEncoder().encode(input.text).length)",
+        "      queueMicrotask(() => {})",
+        "      void Note",
+        "      const TextDecoder = (bytes: number) => bytes",
+        '      return { bytes: TextDecoder(weights.get(key) ?? 0), host: new URL("https://mesh.saulo.tech/x").host, id: crypto.randomUUID().length }',
+        "    }",
+        OPEN,
+      ].join("\n"),
+      "src/domain/web/links.mesh.mx": [
+        'import { URL } from "./url.mesh.mx"',
+        "",
+        "service :Links",
+        "  operation :count",
+        "    uses entity=URL actions=[:read]",
+        "    run({ context }) {",
+        "      const rows = await URL.read({}, context)",
+        "      return new TextEncoder().encode(rows.map((row) => row.href).join()).length",
+        "    }",
+        OPEN,
+      ].join("\n"),
+    };
+    for (const [file, source] of Object.entries(sources)) await Bun.write(join(root, file), source);
+    const config = configOf(root, ".mesh");
+    const files = await generateFiles({ document: documentOf(root, sources), config });
+    await writeGeneratedFiles(files, config);
+    await writeFile(join(root, ".mesh/schema.ts"), "export const tables: any = {};\n");
+    await writeFile(join(root, "mesh.config.ts"), "export default { data: { kind: \"data-adapter\", name: \"memory\", build: \"./none\", options: {} } };\n");
+    const contents = (path: string) => files.find((file) => file.path === path)!.contents.replace(/\s+/g, " ");
+
+    const measure = contents(".mesh/domain/web/measure.service.ts");
+    for (const binding of [
+      "const WeakMap = $lib$WeakMap;",
+      "const TextEncoder = $lib$TextEncoder;",
+      "const queueMicrotask = $lib$queueMicrotask;",
+      "const URL = $lib$URL;",
+      "const crypto = $lib$crypto;",
+      "type WeakMap<K extends $lib$WeakKey, V> = $lib$WeakMap<K, V>;",
+    ]) expect(measure).toContain(binding);
+    // The body's own `TextDecoder` hides the global: nothing binds it.
+    expect(measure).not.toContain("$lib$TextDecoder");
+    const measureImport = measure.match(/import \{([^}]*)\} from "\.\.\/\.\.\/\$globals";/)?.[1]?.split(",").map((name) => name.trim()).filter(Boolean);
+    expect(measureImport?.filter((name) => name.includes("$lib$")).sort())
+      .toEqual(["$lib$TextEncoder", "$lib$URL", "$lib$WeakMap", "$lib$crypto", "$lib$queueMicrotask", "type $lib$WeakKey"]);
+
+    // Here `URL` is the imported entity; `TextEncoder` is still the global.
+    const links = contents(".mesh/domain/web/links.service.ts");
+    expect(links).toContain("const TextEncoder = $lib$TextEncoder;");
+    expect(links).not.toContain("$lib$URL");
+
+    // `$globals.ts` exports each value some function binds, and `WeakMap` both as a value and as a type.
+    const globals = contents(".mesh/$globals.ts");
+    for (const alias of [
+      "export const $lib$WeakMap = WeakMap;",
+      "export type $lib$WeakMap<K extends WeakKey, V> = WeakMap<K, V>;",
+      "export type $lib$WeakKey = WeakKey;",
+      "export const $lib$TextEncoder = TextEncoder;",
+      "export const $lib$URL = URL;",
+      "export const $lib$crypto = crypto;",
+      "export const $lib$queueMicrotask = queueMicrotask;",
+    ]) expect(globals).toContain(alias);
+    expect(globals).not.toContain("$lib$TextDecoder");
+
+    await writeFile(join(root, "use.ts"), [
+      'import { Links, Measure } from "./.mesh/domain/web/index";',
+      "export async function use() {",
+      '  const { bytes, host, id } = await Measure.text({ text: "café" });',
+      "  const n: number = bytes + host.length + id + (await Links.count({}));",
+      "  return n;",
+      "}",
+      "",
+    ].join("\n"));
+    const generated = files.filter((file) => file.path.endsWith(".ts")).map((file) => join(root, file.path));
+    expect(await checkTypes(root, [...generated, join(root, "mesh.config.ts"), join(root, "use.ts")])).toEqual({ code: 0, output: "" });
+    await writeFile(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { noEmit: true, strict: true, module: "esnext", moduleResolution: "bundler", target: "es2022", skipLibCheck: true, allowImportingTsExtensions: true, types: ["bun"] }, include: [".mesh/**/*.ts"] }));
+    expect(await freeGlobals(join(root, "tsconfig.json"), generated)).toEqual([]);
+  }, 60_000);
+
   // Design section 8's edge cases: a service in the domain root module, and operations named like a reserved word or an
   // `Object.prototype` member. Such a key once took its contextual type from Object, so the policy kinds widened to string.
   test("a service in the domain root module with operations `toString`, `constructor` and `delete`: the root barrel exports it, and each method has its body's result", async () => {

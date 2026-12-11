@@ -12,6 +12,7 @@ import type { PublishTarget } from "../model/publish-steps.ts";
 import type { EntityCall } from "../model/architecture-rules.ts";
 import type { At, AtomForwards, MemberForwards, SyntaxNode } from "./tree.ts";
 import { resolutionFixes, writtenReference, type Resolution, type WrittenReference } from "./references.ts";
+import { LIBRARY_VALUES } from "../library-values.ts";
 
 /**
  * Babel node to Mesh's expression tree (M4, ADR-0056). The only code that reads the Babel
@@ -134,12 +135,13 @@ function handlerScope(ctx: ConvertContext, what: string, offset: number): void {
         : [`${HANDLER_SCOPE}: \`${what}\` is not in its scope; it reads \`event\` and \`context\``, "read the event's payload (`event.payload`), or call an action of the entity"];
   ctx.report({ severity: "error", code: "MESH_HANDLER_SCOPE", message, position: ctx.at(offset), hint: fix });
 }
-/** The globals a function may use. `structuredClone` is one: the expressions file binds it to `cloneValue`, which copies a read-only record. */
-const GLOBALS = new Set([
-  "Math", "Number", "String", "Boolean", "Date", "JSON", "Array", "Object", "Map", "Set", "Promise",
-  "Error", "RegExp", "Symbol", "console", "undefined", "NaN", "Infinity", "isNaN", "isFinite", "parseInt", "parseFloat",
-  "structuredClone",
-]);
+/**
+ * The globals a function may use: `undefined`, and every global value the project's type files declare
+ * (`LIBRARY_VALUES`, generated from the TypeScript library's ECMAScript files and from `bun-types`: `WeakMap`,
+ * `TextEncoder`, `URL`, `queueMicrotask`; bead mesh-6d59). `structuredClone` is one: the expressions file binds it to
+ * `cloneValue`, which copies a read-only record.
+ */
+const GLOBALS: ReadonlySet<string> = new Set(["undefined", ...LIBRARY_VALUES.keys()]);
 /** The globals a printed plain function binds from `$globals.ts` when it reads them: all but `undefined`, which names no declaration, and `structuredClone`, bound to `cloneValue`. */
 const BOUND_GLOBALS: ReadonlySet<string> = new Set([...GLOBALS].filter((name) => name !== "undefined" && name !== "structuredClone"));
 /**

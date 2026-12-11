@@ -1,0 +1,11 @@
+entity :URL
+  attributes
+    uuid :id primary-key
+    string :href min=1
+  actions auto=[:read]
+    create :add
+      input
+        &href
+  policies
+    policy :anyone types=[:create, :read]
+      authorize-if=() => true

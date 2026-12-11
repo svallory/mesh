@@ -1,4 +1,5 @@
 import { dirname, relative } from "node:path";
+import { LIBRARY_VALUES } from "../../library-values.ts";
 import { LIBRARY_TYPES } from "../library-types.ts";
 
 /**
@@ -14,7 +15,8 @@ import { LIBRARY_TYPES } from "../library-types.ts";
  * `bindingsOf`), so the authored text keeps the global's own name and the file still reads no global by it (ruling D68).
  * `value` says `$globals.ts` exports the value, `type` the type (over `params`), or null when it exports none. Any other
  * type of the TypeScript library an authored function names (`Record`, `ReadonlyArray`) is bound the same way, to an
- * alias `$globals.ts` exports only when a function needs it (`LIBRARY_ONLY`, `libraryAlias`).
+ * alias `$globals.ts` exports only when a function needs it (`LIBRARY_ONLY`, `libraryAlias`), and so is any other global
+ * value the project's type files declare (`WeakMap`, `TextEncoder`, `URL`; `LIBRARY_VALUES`, bead mesh-6d59).
  */
 export const GLOBAL_ALIASES = Object.freeze([
   { global: "Array", value: true, type: "Array<T>", params: "<T>" },
@@ -68,7 +70,16 @@ const TYPED_ALIASES: readonly GlobalName[] = GLOBAL_ALIASES.filter((entry) => en
  */
 const LIBRARY_ONLY: readonly string[] = [...LIBRARY_TYPES.keys()].filter((name) => !isGlobalName(name));
 const isLibraryType = (name: string): boolean => LIBRARY_TYPES.has(name) && !isGlobalName(name);
-/** How generated code names a library type outside `GLOBAL_ALIASES`: `$lib$Record`. */
+/**
+ * The global values of the project's type files (`library-values.ts`, generated from the TypeScript library's
+ * ECMAScript files and from `bun-types`) that are not among `GLOBAL_ALIASES`: `WeakMap`, `TextEncoder`, `URL`,
+ * `queueMicrotask`. Mesh's own code reads none of them; an authored plain function that reads one binds it to
+ * `$lib$<name>` (`const WeakMap = $lib$WeakMap;`), which `$globals.ts` exports only when some function binds it. A class
+ * such as `WeakMap` is a library type too, and its type alias has the same `$lib$` name: one import brings both.
+ * `structuredClone` is bound to `cloneValue` instead (`PlainReason.structuredClone`), so the front end never lists it.
+ */
+const isLibraryValue = (name: string): boolean => LIBRARY_VALUES.has(name) && !isGlobalName(name);
+/** How generated code names a library type or value outside `GLOBAL_ALIASES`: `$lib$Record`, `$lib$WeakMap`. */
 export const libraryAlias = (name: string): string => `$lib$${name}`;
 
 /**
@@ -94,7 +105,8 @@ function libraryClosure(names: Iterable<string>): string[] {
  * value (`values`, `PlainReason.globals`) and `type Set<T> = $Set<T>;` for a type (`types`, which `typeNames` finds).
  */
 export function bindingsOf(values: readonly string[], types: readonly string[]): string {
-  const valueLines = values.filter(isGlobalName).map((name) => `const ${name} = ${globalAlias(name)}; `);
+  const valueLines = values.flatMap((name) =>
+    isGlobalName(name) ? [`const ${name} = ${globalAlias(name)}; `] : isLibraryValue(name) ? [`const ${name} = ${libraryAlias(name)}; `] : []);
   const typeLines = types.flatMap((name) => {
     if (isLibraryType(name)) {
       const library = LIBRARY_TYPES.get(name)!;
@@ -109,13 +121,20 @@ export function bindingsOf(values: readonly string[], types: readonly string[]):
 }
 
 /**
- * The globals a file's printed functions bind (`bindingsOf`): `fixed` for `globalsImport`, those read as values, and the
- * library types outside `GLOBAL_ALIASES` (`library`, with the ones their parameters name), for `globalsImport` too.
+ * The globals a file's printed functions bind (`bindingsOf`): `fixed` for `globalsImport`, those read as values, the
+ * library types outside `GLOBAL_ALIASES` (`library`, with the ones their parameters name) and the library values outside
+ * it (`libraryValues`), for `globalsImport` too.
  */
-export function boundGlobals(functions: readonly { readonly values: readonly string[]; readonly types: readonly string[] }[]): { fixed: GlobalName[]; values: Set<string>; library: string[] } {
-  const values = new Set(functions.flatMap((f) => f.values).filter(isGlobalName));
+export function boundGlobals(functions: readonly { readonly values: readonly string[]; readonly types: readonly string[] }[]): { fixed: GlobalName[]; values: Set<string>; library: string[]; libraryValues: string[] } {
+  const read = functions.flatMap((f) => f.values);
+  const values = new Set(read.filter(isGlobalName));
   const types = functions.flatMap((f) => f.types).filter((name) => isGlobalName(name) && ALIAS_OF.get(name)!.type !== null);
-  return { fixed: [...new Set([...values, ...types])] as GlobalName[], values, library: libraryClosure(functions.flatMap((f) => f.types)) };
+  return {
+    fixed: [...new Set([...values, ...types])] as GlobalName[],
+    values,
+    library: libraryClosure(functions.flatMap((f) => f.types)),
+    libraryValues: [...new Set(read.filter(isLibraryValue))].sort(),
+  };
 }
 
 /**
@@ -142,9 +161,12 @@ export interface GlobalAlias {
 /**
  * `library` is the library types outside `GLOBAL_ALIASES` that some printed function of the project binds (each file's
  * `GlobalsImport.libraryTypes`); each is exported after the fixed aliases as a type, `export type $lib$Record<K extends
- * keyof any, T> = Record<K, T>;`.
+ * keyof any, T> = Record<K, T>;`. `libraryValues` is the library values so bound (`GlobalsImport.libraryValues`), each
+ * exported as a value, `export const $lib$WeakMap = WeakMap;`, beside its type alias when it is a library type too.
  */
-export function globalsView(library: Iterable<string> = []): GlobalsView {
+export function globalsView(library: Iterable<string> = [], libraryValues: Iterable<string> = []): GlobalsView {
+  const types = libraryClosure(library);
+  const values = new Set([...libraryValues].filter(isLibraryValue));
   return {
     aliases: [
       ...GLOBAL_ALIASES.map((entry) => ({
@@ -153,9 +175,9 @@ export function globalsView(library: Iterable<string> = []): GlobalsView {
         type: entry.type,
         params: entry.params,
       })),
-      ...libraryClosure(library).map((name) => {
-        const entry = LIBRARY_TYPES.get(name)!;
-        return { name: libraryAlias(name), value: null, type: `${name}${entry.args}`, params: entry.params };
+      ...[...new Set([...types, ...values])].sort().map((name) => {
+        const entry = types.includes(name) ? LIBRARY_TYPES.get(name)! : undefined;
+        return { name: libraryAlias(name), value: values.has(name) ? name : null, type: entry ? `${name}${entry.args}` : null, params: entry?.params ?? "" };
       }),
     ],
   };
@@ -173,6 +195,8 @@ export interface GlobalsImport {
   readonly fromLiteral: string;
   /** The library types outside `GLOBAL_ALIASES` the file imports (`Record` for `$lib$Record`), which `$globals.ts` must export. */
   readonly libraryTypes: readonly string[];
+  /** The library values outside `GLOBAL_ALIASES` the file imports (`WeakMap` for `$lib$WeakMap`), which `$globals.ts` must export. */
+  readonly libraryValues: readonly string[];
 }
 
 /** `$Date` as a reference: not a member (`x.$Date`), not part of a longer name, not a property key (`$Date: 1`). */
@@ -203,13 +227,15 @@ function stringsOf(value: unknown, into: string[]): string[] {
  * extension (`domain/work/task.actions`). `types` says the file names them only as types (a types file), so even `$Date`
  * is imported with `import type`. Null when it uses none.
  */
-export function globalsImport(file: string, view: unknown, fixed: readonly GlobalName[] = [], types = false, values: ReadonlySet<string> = new Set(), library: readonly string[] = []): GlobalsImport | null {
+export function globalsImport(file: string, view: unknown, fixed: readonly GlobalName[] = [], types = false, values: ReadonlySet<string> = new Set(), library: readonly string[] = [], libraryValues: readonly string[] = []): GlobalsImport | null {
   const used = new Set<string>(fixed);
   for (const text of stringsOf(view, [])) for (const match of withoutStrings(text).matchAll(ALIAS)) used.add(match[1]!);
   const entries = GLOBAL_ALIASES.filter((entry) => used.has(entry.global));
-  if (entries.length === 0 && library.length === 0) return null;
+  if (entries.length === 0 && library.length === 0 && libraryValues.length === 0) return null;
   const asValue = (entry: (typeof GLOBAL_ALIASES)[number]) => entry.value && (!READ_AS_TYPES.has(entry.global) || values.has(entry.global));
-  const typeOnly = types || entries.every((entry) => !asValue(entry));
+  const typeOnly = types || (libraryValues.length === 0 && entries.every((entry) => !asValue(entry)));
+  // A library value's import brings its type alias too (`$lib$WeakMap` is both), so the name is imported once.
+  const readAsValue = new Set(libraryValues);
   let path = relative(dirname(file), "$globals").replace(/\\/g, "/");
   if (!path.startsWith(".")) path = `./${path}`;
   return {
@@ -217,9 +243,10 @@ export function globalsImport(file: string, view: unknown, fixed: readonly Globa
     keyword: typeOnly ? "import type" : "import",
     names: [
       ...entries.map((entry) => `${typeOnly || asValue(entry) ? "" : "type "}${globalAlias(entry.global)}`),
-      ...library.map((name) => `${typeOnly ? "" : "type "}${libraryAlias(name)}`),
+      ...[...new Set([...library, ...libraryValues])].sort().map((name) => `${typeOnly || readAsValue.has(name) ? "" : "type "}${libraryAlias(name)}`),
     ].join(", "),
     fromLiteral: JSON.stringify(path),
     libraryTypes: library,
+    libraryValues,
   };
 }
