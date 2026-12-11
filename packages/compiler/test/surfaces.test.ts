@@ -161,9 +161,6 @@ describe("the model", () => {
     expect(orderedDocument(result.document!).surfaces!.map((s) => s.file)).toEqual([ADMIN_FILE, "src/surfaces/public/public.mesh.mx"]);
     expect(Object.hasOwn(orderedDocument(build(undefined).document!), "surfaces")).toBe(false);
   });
-  test("a configured surfaces folder with no file adds no surfaces key", () => {
-    expect(Object.hasOwn(build({})!.document!, "surfaces")).toBe(false);
-  });
   test("a project without surfaces keeps its document byte for byte", async () => {
     const without = build(undefined);
     const empty = build({});

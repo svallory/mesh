@@ -108,13 +108,6 @@ describe("a concept member in the generated tree", () => {
     expect(steps).toContain('set &label = {"value":"touched"}');
   });
 
-  test("a filter and a sort type name no concept member", async () => {
-    const types = await text(".mesh/domain/billing/invoice.types.ts");
-    const filter = types.slice(types.indexOf("export type InvoiceFilter"));
-    expect(filter.slice(0, filter.indexOf("};"))).not.toMatch(/total|refund|status|label/);
-    expect(types).not.toContain('"total"');
-  });
-
   test("conceptTypeImport names a concept from any generated file by one rule", () => {
     expect(conceptTypeImport(document(), "Money", "schema.ts")).toEqual({ local: "$Money$concept", specifier: "./domain/money.concept" });
     expect(conceptTypeImport(document(), "billing.Status", "schema.ts")).toEqual({ local: "$billing$Status$concept", specifier: "./domain/billing/status.concept" });

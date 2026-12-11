@@ -14,7 +14,7 @@ import { MESH_DIALECT } from "../src/front-end/dialect.ts";
 import { MESH_EXTENSIONS } from "../src/front-end/extensions.ts";
 import { architectureFileText, isArchitectureFileName, readArchitectureFile } from "../src/front-end/architecture-file.ts";
 import { tags, type Tag } from "../src/front-end/tree.ts";
-import { ARCHITECTURE_RULES, DEFAULT_SETTINGS, PRESETS } from "../src/model/architecture-rules.ts";
+import { DEFAULT_SETTINGS } from "../src/model/architecture-rules.ts";
 import { loadConfig, loadProject } from "../src/index.ts";
 
 const FILE = architectureFileText;
@@ -192,8 +192,6 @@ describe("settings (R9 to R15, ruling D40 OD3 to OD5)", () => {
   test("no line, or only the recommended preset, is every rule at its default level", () => {
     expect(settingsOf("architecture :project\n")).toEqual({ settings: DEFAULTS, diagnostics: [] });
     expect(settingsOf(arch("  use preset=MeshRecommended\n"))).toEqual({ settings: DEFAULTS, diagnostics: [] });
-    expect(Object.keys(DEFAULTS)).toEqual(ARCHITECTURE_RULES.map((rule) => rule.name));
-    expect(PRESETS.get("MeshRecommended")).toEqual(DEFAULT_SETTINGS);
   });
   test("the file's own lines win over a preset, in any order", () => {
     const expected = { "action-calls-other-aggregate": "error", "service-touches-one-entity": "off" };

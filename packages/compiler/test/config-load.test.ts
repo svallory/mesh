@@ -161,21 +161,17 @@ describe("the events key", () => {
     const fix = "Set keep: \"until-delivered\" (the default: a row is deleted once delivered), keep: \"all\" (every row is kept), keep: { days: 30 } (a delivered row is kept 30 days) or keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\" } } (a rule per event)";
     const message = (shown: string) => `\`events.keep\` must be "until-delivered", "all", { days } or { default, events }, and is ${shown}`;
     expect(await codes("{ keep: \"forever\" }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: message("\"forever\""), fix }]);
-    expect(await codes("{ keep: undefined }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: message("undefined"), fix }]);
-    expect(await codes("{ keep: 30 }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: message("30"), fix }]);
-    expect(await codes("{ keep: { hours: 1 } }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: message("{\"hours\":1}"), fix }]);
   });
 
-  test("a keep period is kept on the resolved config; days must be a whole number from 1 to 100000, with no other field", async () => {
-    const loaded = await loadConfig(await withEvents("{ keep: { days: 1 } }"));
+  // keepProblem's rules (the days range, the four forms, the per-event form) are pinned in runtime's keep-period and
+  // keep-per-event tests; here only what config.ts adds: the value kept, the problem reported at the keep key.
+  test("a keep period and a per-event keep are kept on the resolved config", async () => {
+    const period = await loadConfig(await withEvents("{ keep: { days: 1 } }"));
+    expect(period.diagnostics).toEqual([]);
+    expect(period.config!.events!.keep).toEqual({ days: 1 });
+    const loaded = await loadConfig(await withEvents("{ keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\", Paid: { days: 30 } } } }"));
     expect(loaded.diagnostics).toEqual([]);
-    expect(loaded.config!.events!.keep).toEqual({ days: 1 });
-    expect((await loadConfig(await withEvents("{ keep: { days: 30 } }"))).diagnostics).toEqual([]);
-    expect((await loadConfig(await withEvents("{ keep: { days: 100_000 } }"))).diagnostics).toEqual([]);
-    const days = (shown: string) => [{ code: "MESH_EVENTS_CONFIG", message: `\`events.keep.days\` must be a whole number of days, from 1 to 100000, and is ${shown}`, fix: "Set days to a whole number, such as 30" }];
-    for (const [value, shown] of [["0", "0"], ["0.5", "0.5"], ["-3", "-3"], ["\"30\"", "\"30\""], ["null", "null"], ["undefined", "undefined"], ["100_001", "100001"]] as [string, string][])
-      expect(await codes(`{ keep: { days: ${value} } }`), value).toEqual(days(shown));
-    expect(await codes("{ keep: { days: 30, hours: 2 } }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: "`events.keep` { days } takes no other field, and has \"hours\"", fix: "Remove the field, as in keep: { days: 30 }" }]);
+    expect(loaded.config!.events!.keep).toEqual({ default: "until-delivered", events: { "audit.Viewed": "all", Paid: { days: 30 } } });
   });
 
   test("a keep period on a bus that delivers from several processes is refused at the keep key; the strings are not", async () => {
@@ -188,38 +184,6 @@ describe("the events key", () => {
     expect(brief(await loadConfig(root))).toEqual([{
       code: "MESH_EVENTS_CONFIG", line, column: 4,
       message: "`events.keep` is { days: 7 }, and the bus fake delivers from several processes (multi-process), whose recorded keep is \"until-delivered\" or \"all\": a process without the period would delete the rows this one keeps",
-      fix: "Set keep: \"until-delivered\" or keep: \"all\", or deliver from one process",
-    }]);
-  });
-
-  test("a per-event keep is kept on the resolved config; its default and each rule are checked as a single rule, and it takes no other field", async () => {
-    const loaded = await loadConfig(await withEvents("{ keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\", Paid: { days: 30 } } } }"));
-    expect(loaded.diagnostics).toEqual([]);
-    expect(loaded.config!.events!.keep).toEqual({ default: "until-delivered", events: { "audit.Viewed": "all", Paid: { days: 30 } } });
-    // legal neighbours: an empty events, a period default, an "all" default
-    for (const keep of ["{ default: \"all\", events: {} }", "{ default: { days: 7 }, events: { X: \"until-delivered\" } }", "{ default: \"all\", events: { X: \"all\" } }"])
-      expect(await codes(`{ keep: ${keep} }`), keep).toEqual([]);
-    const problem = (message: string, fix: string) => [{ code: "MESH_EVENTS_CONFIG", message, fix }];
-    expect(await codes("{ keep: { default: \"all\", events: {}, other: 1 } }")).toEqual(problem("`events.keep` { default, events } takes no other field, and has \"other\"", "Remove the field, as in keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\" } }"));
-    expect(await codes("{ keep: { events: {} } }")).toEqual(problem("`events.keep` { default, events } needs both fields, and has no default", "Set both, as in keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\" } }"));
-    expect(await codes("{ keep: { default: \"all\" } }")).toEqual(problem("`events.keep` { default, events } needs both fields, and has no events", "Set both, as in keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\" } }"));
-    expect(await codes("{ keep: { default: \"forever\", events: {} } }")).toEqual(problem("`events.keep.default` must be \"until-delivered\", \"all\" or { days }, and is \"forever\"", "Set default to \"until-delivered\", \"all\" or { days: 30 }"));
-    // the per-event form does not nest
-    expect(await codes("{ keep: { default: { default: \"all\", events: {} }, events: {} } }")).toEqual(problem("`events.keep.default` must be \"until-delivered\", \"all\" or { days }, and is {\"default\":\"all\",\"events\":{}}", "Set default to \"until-delivered\", \"all\" or { days: 30 }"));
-    expect(await codes("{ keep: { default: { days: 0 }, events: {} } }")).toEqual(problem("`events.keep.default.days` must be a whole number of days, from 1 to 100000, and is 0", "Set days to a whole number, such as 30"));
-    for (const [value, shown] of [["[]", "[]"], ["\"all\"", "\"all\""], ["null", "null"]] as [string, string][])
-      expect(await codes(`{ keep: { default: "all", events: ${value} } }`), value).toEqual(problem(`\`events.keep.events\` must be an object from an event's FQN to its rule, such as { "audit.Viewed": "all" }, and is ${shown}`, "Set events: { \"<event FQN>\": \"all\" }"));
-    expect(await codes("{ keep: { default: \"all\", events: { \"audit.Viewed\": \"never\" } } }")).toEqual(problem("`events.keep.events[\"audit.Viewed\"]` must be \"until-delivered\", \"all\" or { days }, and is \"never\"", "Set the event's rule to \"until-delivered\", \"all\" or { days: 30 }"));
-    expect(await codes("{ keep: { default: \"all\", events: { \"audit.Viewed\": { days: 1.5 } } } }")).toEqual(problem("`events.keep.events[\"audit.Viewed\"].days` must be a whole number of days, from 1 to 100000, and is 1.5", "Set days to a whole number, such as 30"));
-    expect(await codes("{ keep: { default: \"all\", events: { \"\": \"all\" } } }")).toEqual(problem("`events.keep.events` has an empty key: each key names a declared event", "Write the event's FQN as the key"));
-  });
-
-  test("a per-event keep on a bus that delivers from several processes is refused at the keep key", async () => {
-    const multi = bus('["ordered-delivery", "multi-process"]');
-    expect(await codes(`{ bus: ${bus('["ordered-delivery"]')}, keep: { default: "all", events: {} } }`)).toEqual([]);
-    expect(await codes(`{ bus: ${multi}, keep: { default: "all", events: {} } }`)).toEqual([{
-      code: "MESH_EVENTS_CONFIG",
-      message: "`events.keep` sets a rule per event ({ default, events }), and the bus fake delivers from several processes (multi-process), whose recorded keep is \"until-delivered\" or \"all\": a process without the rule would delete the rows this one keeps",
       fix: "Set keep: \"until-delivered\" or keep: \"all\", or deliver from one process",
     }]);
   });

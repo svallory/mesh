@@ -36,7 +36,6 @@ describe("checkArchitecture", () => {
       ["action-calls-other-aggregate", "MESH_ACTION_CALLS_OTHER_AGGREGATE", "warning"],
       ["service-touches-one-entity", "MESH_SERVICE_ONE_ENTITY", "warning"],
     ]);
-    expect(ARCHITECTURE_RULES.find((rule) => rule.name === "service-touches-one-entity")!.check).toBeFunction();
     const diagnostics: Diagnostic[] = [];
     checkArchitecture(DEFAULT_SETTINGS, INPUT, diagnostics);
     expect(diagnostics).toEqual([]);

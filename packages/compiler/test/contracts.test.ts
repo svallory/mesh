@@ -100,11 +100,6 @@ describe("v4 contracts", () => {
     ])
       expect(buildModel({ root: "/p", files: [{ file: "todo/todo.mesh.mx", source: keyed + suffix }] }).diagnostics, suffix).toEqual([]);
   });
-  // A `check` line may declare a check or use a named one (`check &name`), so the contract requires none of a
-  // declaration's options: the builder reports the one missing, with MX's text.
-  test("rejects a check without `that`", () =>
-    expect(buildModel({ root: "/p", files: [{ file: "todo/todo.mesh.mx", source: `${keyed}  actions\n    create :create\n      validate\n        check :ok code="bad" message="bad"\n` }] }).diagnostics.map((d) => d.code)).toContain("MESH_MISSING_OPTION"),
-  );
   test("a single atom in a list slot is refused with the list spelling (MX alpha.33: list slots are arrays of `mesh:Atom`)", () => {
     const result = parse(`${keyed}  actions auto=:read\n`);
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([

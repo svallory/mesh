@@ -52,20 +52,8 @@ test.each([
 ])("%s accepts formatted default %s", (type, value) => {
   expect(build(`${keyed}    ${type} :value default=${value}\n`).diagnostics).toEqual([]);
 });
-// Casing is never an error: the name is converted (`entity-name-conversion.test.ts` covers what it converts to).
-test.each([["todo", "Todo"], ["todoItem", "TodoItem"], ["Todo_item", "TodoItem"], ["_Todo", "Todo"]])("entity %s is converted to %s", (name, converted) => {
-  const result = build(keyed.replace(":Todo", `:${name}`));
-  expect(result.diagnostics).toEqual([]);
-  expect(result.document!.entities[0]).toMatchObject({ name: converted, fqn: `todo.${converted}` });
-});
-test.each(["_1", "__"])("entity %s converts to no identifier", (name) => {
-  expect(build(keyed.replace(":Todo", `:${name}`)).diagnostics).toMatchObject([
-    { code: "MESH_ENTITY_NAME", position: { line: 1, column: 0 } },
-  ]);
-});
-test.each(["Todo", "TodoItem", "HTTPLog", "Todo2"])("PascalCase entity %s is accepted", (name) => {
-  expect(build(keyed.replace(":Todo", `:${name}`)).diagnostics).toEqual([]);
-});
+// Casing is never an error: the name is converted (`entity-name-conversion.test.ts` pins what it converts to, the
+// names that convert to no identifier, and the PascalCase names kept as written).
 test.each(["uuid", "integer", "string"])("%s accepts primary-key", (type) => {
   expect(build(keyed.replace("uuid :id", `${type} :id`)).diagnostics).toEqual([]);
 });

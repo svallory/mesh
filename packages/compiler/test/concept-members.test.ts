@@ -97,7 +97,10 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
       : invoice(`  actions auto=[:read, :update]\n    always types=[:update]\n      do\n        set\n          &${member}=${value}\n`);
   const result = (place: "do" | "always", value: string, member?: string) => one({ [`${D}billing/invoice.mesh.mx`]: setIn(place, value, member) });
 
-  describe.each(["do", "always"] as const)("in a %s block", (place) => {
+  // Every row runs in a `do` block; an `always` block's `set` goes through the same check (build.ts visits each
+  // `always` block's `do`), so it keeps one legal and one refused row.
+  describe("in a do block", () => {
+    const place = "do" as const;
     test.each([
       ["the exact fields", "total", '{ currency: "EUR", amount: 0 }'],
       ["the exact fields in another order", "total", '{ amount: 3, currency: "EUR" }'],
@@ -129,6 +132,17 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
       expect(diagnostics.map((d) => d.code)).toEqual(["MESH_SET_VALUE"]);
       const fields = member === "status" ? "Status (state, fee)" : "Money (currency, amount)";
       expect(diagnostics[0]!.message).toBe(`\`&${member}=\` needs an object literal with exactly the fields of ${fields}${member === "refund" ? ", null" : ""}, or a function`);
+    });
+  });
+
+  describe("in an always block", () => {
+    test("the exact fields build", () => {
+      expect(said(result("always", '{ currency: "EUR", amount: 0 }'))).toEqual([]);
+    });
+    test("a missing field is MESH_SET_VALUE at the member", () => {
+      expect(result("always", '{ currency: "EUR" }').diagnostics.map((d) => [d.code, d.message])).toEqual([
+        ["MESH_SET_VALUE", "`&total=` needs an object literal with exactly the fields of Money (currency, amount), or a function"],
+      ]);
     });
   });
 

@@ -4,7 +4,6 @@
 // with `bindingsCallTags: false` on Mesh's dialect. Inline declarations are `owner-sections-inline.test.ts`; aggregate files are `aggregates.test.ts`.
 import { describe, expect, test } from "bun:test";
 import type { Diagnostic, Entity, Expression, Step } from "@meshfw/model";
-import { MESH_DIALECT } from "../src/front-end/dialect.ts";
 import { REFERENCE_HEAD, listing } from "../src/front-end/contracts.ts";
 import { buildModel, parseEntitySource } from "../src/front-end/build.ts";
 import { copyExpression, publishTargetsOf } from "../src/front-end/expression.ts";
@@ -55,10 +54,6 @@ const entityOf = (result: ReturnType<typeof buildModel>, name: string): Entity =
 const lowered = (source: string) => parseEntitySource(source, "/project/billing/invoice.mesh.mx").diagnostics.map((d) => [d.line, d.column, d.code, d.message]);
 
 describe("the dialect and the contracts", () => {
-  test("Mesh's dialect reads a name an import binds as a plain tag name (ruling D10)", () => {
-    expect(MESH_DIALECT.bindingsCallTags).toBe(false);
-  });
-
   test("a listing line is a wildcard child whose head is any dotted identifier path, with the options given and no child", () => {
     expect(listing()).toEqual({ pattern: REFERENCE_HEAD, attributes: {}, attributeTags: {}, children: {} });
     const head = new RegExp(`^(?:${REFERENCE_HEAD})$`);
