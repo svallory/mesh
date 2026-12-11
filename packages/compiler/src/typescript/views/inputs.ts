@@ -414,11 +414,20 @@ function relatedItems(entity: Entity, document: ModelDocument, step: RelateStep)
     self: target === entity,
   };
 }
+/**
+ * The base name of the files generated from a class name (ruling D75): the leading run of capitals is lowered, except
+ * the run's last capital when a lowercase letter follows it, since that capital starts the next word. `Task` is `task`,
+ * `URL` is `url`, `HTTPRequest` is `httpRequest`, `V2Task` is `v2Task`, `InvoiceLine` is `invoiceLine`. A name with
+ * one leading capital keeps the name every earlier build gave it: only the first letter changes.
+ */
+export function fileBaseName(name: string): string {
+  const run = /^\p{Lu}+/u.exec(name)?.[0] ?? "";
+  const keep = run.length > 1 && /^\p{Ll}/u.test(name.slice(run.length)) ? run.length - 1 : run.length;
+  return name.slice(0, keep).toLowerCase() + name.slice(keep);
+}
+/** The one segment every generated file of an entity, event, command, concept or service is named by (`fileBaseName`). */
 export function entitySegment(entity: Pick<Entity, "name" | "position">): string {
-  return pathSegment({
-    value: entity.name[0]!.toLowerCase() + entity.name.slice(1),
-    position: entity.position,
-  });
+  return pathSegment({ value: fileBaseName(entity.name), position: entity.position });
 }
 /**
  * The folder under the output directory that holds everything generated from the domain: one folder per module,
