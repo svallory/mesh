@@ -7,7 +7,7 @@ export type { EsTarget } from "@meshfw/runtime";
  *
  * The tables list every global the TypeScript library declares up to `esnext`. A project's `tsconfig.json` loads only
  * the files up to its target, so a body that reads a newer global (`Temporal` under ES2025) would build, then fail `tsc`
- * in `$globals.ts`. The build reports such a name instead (`MESH_EXPR_FREE_VARIABLE`).
+ * in `$globals.ts`. The build reports such a name instead (`mesh_expression_free_variable`).
  *
  * The target is the project's `typescript.target` in `mesh.config.ts`, `DEFAULT_TARGET` when it sets none. `mesh build`
  * writes a `tsconfig.json` with the same target and `lib` when the project has none (`project-tsconfig.ts`).
@@ -62,7 +62,7 @@ export interface ProjectLib {
   includes(file: string): boolean;
   /**
    * What the build says of a global the project's `lib` does not load (`Temporal`, `Float16Array`), read as a value or
-   * named as a type: the message and the fix of its `MESH_EXPR_FREE_VARIABLE`.
+   * named as a type: the message and the fix of its `mesh_expression_free_variable`.
    */
   newerGlobal(name: string, file: string, as: "value" | "type"): { message: string; fix: string };
 }

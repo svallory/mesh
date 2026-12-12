@@ -31,7 +31,7 @@ test("defineConfig is an identity", () => {
 });
 test("missing config is positioned with a fix", async () => {
   expect((await loadConfig(await project())).diagnostics[0]).toMatchObject({
-    code: "MESH_CONFIG_READ", position: { file: "mesh.config.ts", line: 1, column: 0 },
+    code: "mesh_config_read", position: { file: "mesh.config.ts", line: 1, column: 0 },
     hint: "Create mesh.config.ts with domain, output and data",
   });
 });
@@ -93,11 +93,11 @@ test.each([
   ["null", "seams: null", "Configuration field `seams` must be an object of seam functions"],
   ["a misspelled seam", "seams: { afterwrite() {} }", 'Unknown seam "afterwrite" in configuration field `seams`; the seams are beforeTransaction, afterWrite, afterCommit'],
   ["a seam that is not a function", "seams: { afterCommit: true }", "Seam `afterCommit` in configuration field `seams` must be a function"],
-])("seams are rejected with MESH_CONFIG for %s", async (_label, field, message) => {
+])("seams are rejected with mesh_config_invalid for %s", async (_label, field, message) => {
   const root = await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}, ${field} }`);
   const result = await loadConfig(root);
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message }]);
 });
 test("typescript.target is read in any case and spelled as Mesh spells it; absent, it is tsc's default, ES2025", async () => {
   const target = async (field: string) => (await loadConfig(await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}${field} }`))).config!.target;
@@ -110,7 +110,7 @@ test("typescript.target is read in any case and spelled as Mesh spells it; absen
 });
 test("the target reaches the build: a newer global is refused under ES2024 and read under the default", async () => {
   const body = (target: string) => `export default { domain: "src/domain", output: ".mesh", data: ${adapter}${target} }`;
-  for (const [field, codes] of [["", []], [', typescript: { target: "ES2024" }', ["MESH_EXPR_FREE_VARIABLE"]]] as const) {
+  for (const [field, codes] of [["", []], [', typescript: { target: "ES2024" }', ["mesh_expression_free_variable"]]] as const) {
     const root = await project(body(field));
     await writeFile(resolve(root, "src/domain/blog/float.mesh.mx"), FLOAT16);
     const loaded = await loadConfig(root);
@@ -126,16 +126,16 @@ test.each([
   ["a target older than ES2022", 'typescript: { target: "ES2021" }', "target", '`typescript.target` is "ES2021", which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
   ["ES5", 'typescript: { target: "ES5" }', "target", '`typescript.target` is "ES5", which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
   ["a number", "typescript: { target: 2025 }", "target", '`typescript.target` is 2025, which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
-])("typescript is rejected with MESH_CONFIG for %s, at its key", async (_label, field, key, message) => {
+])("typescript is rejected with mesh_config_invalid for %s, at its key", async (_label, field, key, message) => {
   const source = `export default { domain: "src/domain", output: ".mesh", data: ${adapter}, ${field} }`;
   const result = await loadConfig(await project(source));
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message, position: { line: 1, column: source.lastIndexOf(`${key}:`) } }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message, position: { line: 1, column: source.lastIndexOf(`${key}:`) } }]);
 });
 test("the removed resources key has its exact rename hint", async () => {
   const root = await project(`export default { resources: "src/domain", domain: "src/domain", output: ".mesh", data: ${adapter} }`);
   expect((await loadConfig(root)).diagnostics).toMatchObject([{
-    code: "MESH_CONFIG", message: 'Unknown configuration field "resources"',
+    code: "mesh_config_invalid", message: 'Unknown configuration field "resources"',
     hint: "`resources` was renamed `domain`", position: { line: 1, column: 17 },
   }]);
 });
@@ -143,7 +143,7 @@ test.each(["undefined", "null", "false", "[]", '"sqlite"', "{}", '{kind:"wrong",
   "invalid data %s names its positioned key and adapter import hint", async (value) => {
     const root = await project(`export default {\n  domain: "src/domain", output: ".mesh",\n  data: ${value}\n}`);
     expect((await loadConfig(root)).diagnostics).toMatchObject([{
-      code: "MESH_CONFIG", position: { file: "mesh.config.ts", line: 3, column: 2 },
+      code: "mesh_config_invalid", position: { file: "mesh.config.ts", line: 3, column: 2 },
       message: "Configuration field `data` must be a data adapter descriptor",
       hint: 'Import `sqlite` from `@meshfw/data-sqlite` and set data: sqlite({ file: "app.db" })',
     }]);
@@ -165,7 +165,7 @@ test("collects read and parse errors without throwing", async () => {
   await writeFile(resolve(root, "src/domain/blog/todo.mesh.mx"), "enttiy :Todo\n");
   const built = await loadProject(loaded.config!);
   expect(built.document).toBeNull();
-  expect(built.diagnostics.map((d) => d.code)).toEqual(["MESH_ENTITY_READ", "MESH_UNKNOWN_TAG"]);
+  expect(built.diagnostics.map((d) => d.code)).toEqual(["mesh_config_entity_read", "mesh_tag_unknown"]);
 });
 
 test.each(["folder", "glob", "list"])("%s domain derives root-level and nested modules", async (mode) => {
@@ -186,7 +186,7 @@ test("duplicate entity names within a module name the first file on the second e
   await writeFile(resolve(root, "src/domain/blog/list.mesh.mx"), keyed);
   const built = await loadProject((await loadConfig(root)).config!);
   expect(built.diagnostics).toMatchObject([{
-    code: "MESH_DUPLICATE_ENTITY", position: { file: "src/domain/blog/todo.mesh.mx", line: 1, column: 0 },
+    code: "mesh_name_duplicate_entity", position: { file: "src/domain/blog/todo.mesh.mx", line: 1, column: 0 },
     message: 'Duplicate entity blog.Todo; first declared in src/domain/blog/list.mesh.mx',
   }]);
 });
@@ -195,7 +195,7 @@ test("duplicate root-level entities name the domain root rather than an empty mo
   for (const name of ["a", "b"]) await writeFile(resolve(root, `src/domain/${name}.mesh.mx`), keyed);
   const built = await loadProject((await loadConfig(root)).config!);
   expect(built.diagnostics).toMatchObject([{
-    code: "MESH_DUPLICATE_ENTITY", position: { file: "src/domain/b.mesh.mx", line: 1, column: 0 },
+    code: "mesh_name_duplicate_entity", position: { file: "src/domain/b.mesh.mx", line: 1, column: 0 },
     message: "Duplicate entity Todo; first declared in src/domain/a.mesh.mx",
   }]);
 });
@@ -205,7 +205,7 @@ test("invalid module segment is positioned on the entity line", async () => {
   await writeFile(resolve(root, "src/domain/bad.name/todo.mesh.mx"), keyed);
   const built = await loadProject((await loadConfig(root)).config!);
   expect(built.diagnostics).toMatchObject([{
-    code: "MESH_MODULE_NAME", position: { file: "src/domain/bad.name/todo.mesh.mx", line: 1, column: 0 },
+    code: "mesh_name_module", position: { file: "src/domain/bad.name/todo.mesh.mx", line: 1, column: 0 },
     message: 'Module segment "bad.name" must contain only letters, digits, - or _',
   }]);
 });
@@ -254,10 +254,10 @@ test.each([
   ["a glob", "src/surfaces/*", "Configuration field `surfaces` must be a relative folder inside the project"],
   ["a missing folder", "src/surfaces", "Configuration field `surfaces` names no folder: src/surfaces"],
   ["a file", "src/domain/blog/todo.mesh.mx", "Configuration field `surfaces` names no folder: src/domain/blog/todo.mesh.mx"],
-])("surfaces: %s is MESH_CONFIG", async (_, surfaces, message) => {
+])("surfaces: %s is mesh_config_invalid", async (_, surfaces, message) => {
   const result = await loadConfig(await project(surfacesConfig(surfaces)));
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message, position: { file: "mesh.config.ts" } }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message, position: { file: "mesh.config.ts" } }]);
 });
 test.each([
   ["a folder domain that holds the surfaces folder", { domain: "src" }, "src/surfaces/admin/admin.mesh.mx"],
@@ -265,12 +265,12 @@ test.each([
 ])("surfaces: %s overlaps", async (_, fields, shared) => {
   const result = await loadConfig(await withSurface(surfacesConfig("src/surfaces", fields)));
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message: `Configuration field \`surfaces\` overlaps \`domain\`: ${shared} is read by both`, hint: "Move the surfaces folder out of what `domain` reads, or narrow `domain`" }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message: `Configuration field \`surfaces\` overlaps \`domain\`: ${shared} is read by both`, hint: "Move the surfaces folder out of what `domain` reads, or narrow `domain`" }]);
 });
 test("surfaces: a domain folder inside the surfaces folder overlaps", async () => {
   const root = await project(surfacesConfig("src", { domain: "src/domain" }));
   const result = await loadConfig(root);
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message: "Configuration field `surfaces` overlaps `domain`: src/domain/blog/list.mesh.mx is read by both" }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message: "Configuration field `surfaces` overlaps `domain`: src/domain/blog/list.mesh.mx is read by both" }]);
 });
 test("surfaces: a list domain whose common parent holds the surfaces folder does not overlap", async () => {
   // The design's case: `domain: ["src/a.mesh.mx"]` makes the domain root `src`, which holds `src/surfaces`; the overlap
@@ -287,16 +287,16 @@ test("surfaces: a list domain whose common parent holds the surfaces folder does
   expect(built.diagnostics).toEqual([]);
   expect(built.document!.surfaces).toMatchObject([{ name: "admin", file: "src/surfaces/admin/admin.mesh.mx", expose: [{ entity: "Todo", fields: "all" }] }]);
 });
-test("surfaces: a surfaces folder that is a link to a folder outside the project is MESH_CONFIG", async () => {
+test("surfaces: a surfaces folder that is a link to a folder outside the project is mesh_config_invalid", async () => {
   const root = await project(surfacesConfig("src/surfaces"));
   const outside = await mkdtemp(resolve(tmpdir(), "mesh-outside-"));
   roots.push(outside);
   await symlink(outside, resolve(root, "src/surfaces"));
   const result = await loadConfig(root);
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message: "Configuration field `surfaces` resolves outside the project", position: { file: "mesh.config.ts" } }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message: "Configuration field `surfaces` resolves outside the project", position: { file: "mesh.config.ts" } }]);
 });
-test("surfaces: a surface file that is a link to a file outside the project is MESH_CONFIG", async () => {
+test("surfaces: a surface file that is a link to a file outside the project is mesh_config_invalid", async () => {
   const root = await project(surfacesConfig("src/surfaces"));
   const outside = await mkdtemp(resolve(tmpdir(), "mesh-outside-"));
   roots.push(outside);
@@ -305,7 +305,7 @@ test("surfaces: a surface file that is a link to a file outside the project is M
   await symlink(resolve(outside, "admin.mesh.mx"), resolve(root, "src/surfaces/admin/admin.mesh.mx"));
   const result = await loadConfig(root);
   expect(result.config).toBeNull();
-  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message: 'Surface file "src/surfaces/admin/admin.mesh.mx" resolves outside the project', position: { file: "mesh.config.ts" } }]);
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message: 'Surface file "src/surfaces/admin/admin.mesh.mx" resolves outside the project', position: { file: "mesh.config.ts" } }]);
 });
 test("surfaces: undefined is treated as absent, as `ignore` is", async () => {
   const root = await project('export default { domain: "src/domain", surfaces: undefined, output: ".mesh", data: ' + adapter + " }");
@@ -321,11 +321,11 @@ test("surfaces: a surface file that cannot be read is named a surface file, with
   const built = await loadProject(loaded.config!);
   expect(built.document).toBeNull();
   expect(built.diagnostics).toMatchObject([{
-    code: "MESH_ENTITY_READ", message: 'Cannot read surface file "src/surfaces/admin/admin.mesh.mx" (ENOENT)',
+    code: "mesh_config_entity_read", message: 'Cannot read surface file "src/surfaces/admin/admin.mesh.mx" (ENOENT)',
     position: { file: "src/surfaces/admin/admin.mesh.mx", line: 1, column: 0 }, hint: "Restore the surface file or fix the surfaces folder",
   }]);
 });
-test("surfaces: a surface that imports a project file outside both folders is MESH_UNKNOWN_ENTITY", async () => {
+test("surfaces: a surface that imports a project file outside both folders is mesh_reference_unknown_entity", async () => {
   const root = await project(surfacesConfig("src/surfaces"));
   await mkdir(resolve(root, "src/other"), { recursive: true });
   await writeFile(resolve(root, "src/other/y.mesh.mx"), keyed.replace(":Todo", ":Y"));
@@ -335,10 +335,10 @@ test("surfaces: a surface that imports a project file outside both folders is ME
   expect(loaded.diagnostics).toEqual([]);
   const built = await loadProject(loaded.config!);
   expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint])).toEqual([
-    ["src/surfaces/admin/admin.mesh.mx", 1, 0, "MESH_UNKNOWN_ENTITY", "../../other/y.mesh.mx exists but is not under the configured entity directories", null],
+    ["src/surfaces/admin/admin.mesh.mx", 1, 0, "mesh_reference_unknown_entity", "../../other/y.mesh.mx exists but is not under the configured entity directories", null],
   ]);
 });
-test("surfaces: a surface that imports a domain file `ignore` excludes is MESH_IGNORED_IMPORT", async () => {
+test("surfaces: a surface that imports a domain file `ignore` excludes is mesh_reference_ignored_import", async () => {
   const root = await project(surfacesConfig("src/surfaces", { ignore: "**/list.mesh.mx" }));
   await mkdir(resolve(root, "src/surfaces/admin"), { recursive: true });
   await writeFile(resolve(root, "src/surfaces/admin/admin.mesh.mx"), 'import { List } from "../../domain/blog/list.mesh.mx"\nsurface :admin\n  expose :lists entity=List\n');
@@ -346,7 +346,7 @@ test("surfaces: a surface that imports a domain file `ignore` excludes is MESH_I
   expect(loaded.diagnostics).toEqual([]);
   const built = await loadProject(loaded.config!);
   expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint])).toEqual([
-    ["src/surfaces/admin/admin.mesh.mx", 1, 0, "MESH_IGNORED_IMPORT", 'src/surfaces/admin/admin.mesh.mx imports ../../domain/blog/list.mesh.mx, which `ignore` in mesh.config.ts excludes (pattern "**/list.mesh.mx"); import a file that is not ignored, or remove the pattern', null],
+    ["src/surfaces/admin/admin.mesh.mx", 1, 0, "mesh_reference_ignored_import", 'src/surfaces/admin/admin.mesh.mx imports ../../domain/blog/list.mesh.mx, which `ignore` in mesh.config.ts excludes (pattern "**/list.mesh.mx"); import a file that is not ignored, or remove the pattern', null],
   ]);
 });
 test("surfaces: a publishes line naming an event of an ignored file reports the import only", async () => {
@@ -358,7 +358,7 @@ test("surfaces: a publishes line naming an event of an ignored file reports the 
   expect(loaded.diagnostics).toEqual([]);
   const built = await loadProject(loaded.config!);
   expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message])).toEqual([
-    ["src/surfaces/admin/admin.mesh.mx", 1, 0, "MESH_IGNORED_IMPORT", 'src/surfaces/admin/admin.mesh.mx imports ../../domain/blog/todo-done.mesh.mx, which `ignore` in mesh.config.ts excludes (pattern "**/todo-done.mesh.mx"); import a file that is not ignored, or remove the pattern'],
+    ["src/surfaces/admin/admin.mesh.mx", 1, 0, "mesh_reference_ignored_import", 'src/surfaces/admin/admin.mesh.mx imports ../../domain/blog/todo-done.mesh.mx, which `ignore` in mesh.config.ts excludes (pattern "**/todo-done.mesh.mx"); import a file that is not ignored, or remove the pattern'],
   ]);
 });
 test("surfaces: an ignore pattern that matches only a surface file is used and excludes it", async () => {

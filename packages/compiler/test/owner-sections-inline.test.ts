@@ -71,14 +71,14 @@ describe("the contracts", () => {
   test("`optional` is an option of an inline command's field, and not of an inline event's", () => {
     const diagnostics = parseEntitySource(invoice({ events: "    event :Noted\n      string :note optional\n" }), "/project/billing/invoice.mesh.mx").diagnostics;
     expect(diagnostics.map((d) => [d.line, d.code, d.message])).toEqual([
-      [18, "MESH_UNKNOWN_OPTION", "`optional` is only an option of a command's field: an event field may be left out only when it is `nullable`"],
+      [18, "mesh_option_unknown", "`optional` is only an option of a command's field: an event field may be left out only when it is `nullable`"],
     ]);
   });
 
   test("an event line under commands, and a command line under events, stay refused", () => {
     const codes = (source: string) => parseEntitySource(source, "/project/billing/invoice.mesh.mx").diagnostics.map((d) => d.code);
-    expect(codes(invoice({ events: "    command :X\n" }))).toEqual(["MESH_TAG_NOT_ALLOWED"]);
-    expect(codes(invoice({ commands: "    event :X\n" }))).toEqual(["MESH_TAG_NOT_ALLOWED"]);
+    expect(codes(invoice({ events: "    command :X\n" }))).toEqual(["mesh_tag_not_allowed"]);
+    expect(codes(invoice({ commands: "    event :X\n" }))).toEqual(["mesh_tag_not_allowed"]);
   });
 });
 
@@ -117,19 +117,19 @@ describe("an inline declaration", () => {
     expect(publish.kind).toBe("publish");
     expect(publishTargetsOf((publish as { fn: Parameters<typeof publishTargetsOf>[0] }).fn)?.map((t) => [t.from, t.declared])).toEqual([["./invoice.mesh.mx", "InvoiceVoided"]]);
     // the command is answered, so nothing warns that it is not
-    expect(result.diagnostics.filter((d) => d.code === "MESH_COMMAND_UNANSWERED")).toEqual([]);
+    expect(result.diagnostics.filter((d) => d.code === "mesh_command_unanswered")).toEqual([]);
   });
 
   test("an own class read anywhere else in a function: a run step's new warns only, a local and instanceof are no free variables", () => {
     const result = build({}, invoice({ steps: '        run=() => new InvoiceVoided({ invoiceId: &id, reason: null, by: "staff" })\n        run=({ input }) => input instanceof VoidInvoice\n    update :again\n      do\n        publish=() => { const e = new InvoiceVoided({ invoiceId: &id, reason: null, by: "staff" }); return e }\n' }));
-    expect(brief(result.diagnostics.filter((d) => d.code !== "MESH_PUBLISH_BEFORE_WRITE"))).toEqual([
-      ["billing/invoice.mesh.mx", 11, 18, "warning", "MESH_EVENT_NOT_PUBLISHED", "`new InvoiceVoided(...)` constructs an event here, and constructing one raises nothing: only a `publish` step raises an event", "raise it with a `publish` step in the action's `do`: `publish=() => new InvoiceVoided({ ... })`"],
+    expect(brief(result.diagnostics.filter((d) => d.code !== "mesh_event_publish_before_write"))).toEqual([
+      ["billing/invoice.mesh.mx", 11, 18, "warning", "mesh_event_not_published", "`new InvoiceVoided(...)` constructs an event here, and constructing one raises nothing: only a `publish` step raises an event", "raise it with a `publish` step in the action's `do`: `publish=() => new InvoiceVoided({ ... })`"],
     ]);
   });
 
   test("a group folder's mistake is reported once, at the entity, not once per inline declaration", () => {
     const result = buildModel({ root: "/project", files: [{ file: "billing/_/invoice.mesh.mx", source: invoice({ imports: "" }).replace("    InvoicePaid\n", "") }] });
-    expect(errors(result).map((d) => [d[1], d[4]])).toEqual([[1, "MESH_GROUP_NAME"]]);
+    expect(errors(result).map((d) => [d[1], d[4]])).toEqual([[1, "mesh_name_group"]]);
   });
 
   test("in a group folder it belongs to the module, as a file of its own would", () => {
@@ -138,28 +138,28 @@ describe("an inline declaration", () => {
     expect(result.document!.events!.map((e) => [e.fqn, e.module, e.file])).toEqual([["billing.InvoiceVoided", "billing", "billing/_ledger/invoice.mesh.mx"]]);
   });
 
-  test("its name and fields are checked as a file's: MESH_NAME, a refused option, a repeated field; it takes no import of its own (R11)", () => {
+  test("its name and fields are checked as a file's: mesh_name_invalid, a refused option, a repeated field; it takes no import of its own (R11)", () => {
     const result = build({}, invoice({ events: "    event :_1\n      uuid :a default=1\n      uuid :a\n" }));
-    expect(errors(result).map((d) => [d[1], d[4]])).toEqual([[17, "MESH_NAME"], [18, "MESH_UNKNOWN_OPTION"], [19, "MESH_DUPLICATE_MEMBER"]]);
+    expect(errors(result).map((d) => [d[1], d[4]])).toEqual([[17, "mesh_name_invalid"], [18, "mesh_option_unknown"], [19, "mesh_name_duplicate_member"]]);
     expect(result.diagnostics.some((d) => d.message.includes("takes no import"))).toBe(false);
   });
 
   test("an events listing of the section's own inline declaration is listed twice (OD4a)", () => {
     expect(errors(build({}, invoice({ events: "    InvoiceVoided\n" })))).toEqual([
-      ["billing/invoice.mesh.mx", 17, 4, "error", "MESH_DUPLICATE_MEMBER", "InvoiceVoided is listed twice in the events section of billing.Invoice", "remove one"],
+      ["billing/invoice.mesh.mx", 17, 4, "error", "mesh_name_duplicate_member", "InvoiceVoided is listed twice in the events section of billing.Invoice", "remove one"],
     ]);
   });
 
   test("a listing written above the section's own inline declaration: the later line, the declaration, is the duplicate (OD4a)", () => {
     const result = build({}, invoice().replace("    event :InvoiceVoided\n", "    InvoiceVoided\n    event :InvoiceVoided\n"));
     expect(errors(result)).toEqual([
-      ["billing/invoice.mesh.mx", 13, 4, "error", "MESH_DUPLICATE_MEMBER", "InvoiceVoided is listed twice in the events section of billing.Invoice", "remove one"],
+      ["billing/invoice.mesh.mx", 13, 4, "error", "mesh_name_duplicate_member", "InvoiceVoided is listed twice in the events section of billing.Invoice", "remove one"],
     ]);
   });
 
   test("an own declaration named where another kind is taken is reported as what it is (R8a)", () => {
     expect(errors(build({}, invoice({ events: "    VoidInvoice\n" }))).map((d) => [d[4], d[5]])).toEqual([
-      ["MESH_UNKNOWN_EVENT", "VoidInvoice is not an imported event: the file declares VoidInvoice as a command."],
+      ["mesh_reference_unknown_event", "VoidInvoice is not an imported event: the file declares VoidInvoice as a command."],
     ]);
     const result = build({}, invoice({
       attributes: "  relationships\n    belongs-to :v entity=InvoiceVoided\n",
@@ -167,9 +167,9 @@ describe("an inline declaration", () => {
       events: "    Invoice\n",
     }));
     expect(errors(result).map((d) => [d[4], d[5]])).toEqual([
-      ["MESH_UNKNOWN_ENTITY", "InvoiceVoided is not an imported entity: the file declares InvoiceVoided as an event."],
-      ["MESH_UNKNOWN_COMMAND", "InvoiceVoided is not an imported command: the file declares InvoiceVoided as an event."],
-      ["MESH_UNKNOWN_EVENT", "Invoice is not an imported event: the file declares Invoice as an entity."],
+      ["mesh_reference_unknown_entity", "InvoiceVoided is not an imported entity: the file declares InvoiceVoided as an event."],
+      ["mesh_reference_unknown_command", "InvoiceVoided is not an imported command: the file declares InvoiceVoided as an event."],
+      ["mesh_reference_unknown_event", "Invoice is not an imported event: the file declares Invoice as an entity."],
     ]);
   });
 });
@@ -177,15 +177,15 @@ describe("an inline declaration", () => {
 describe("one name, one meaning (R9, R9b, R10)", () => {
   test("R9b: an inline declaration named as the file's entity, or as an earlier inline declaration, is an error at the later line", () => {
     expect(errors(build({}, invoice({ events: "    event :Invoice\n", commands: "    command :invoice_voided\n" })))).toEqual([
-      ["billing/invoice.mesh.mx", 17, 4, "error", "MESH_DUPLICATE_ENTITY", "Duplicate name Invoice in billing/invoice.mesh.mx: the entity Invoice and the event Invoice would be one class name billing.Invoice", "rename one"],
-      ["billing/invoice.mesh.mx", 22, 4, "error", "MESH_DUPLICATE_ENTITY", "Duplicate name InvoiceVoided in billing/invoice.mesh.mx: the event InvoiceVoided and the command InvoiceVoided would be one class name billing.InvoiceVoided", "rename one"],
+      ["billing/invoice.mesh.mx", 17, 4, "error", "mesh_name_duplicate_entity", "Duplicate name Invoice in billing/invoice.mesh.mx: the entity Invoice and the event Invoice would be one class name billing.Invoice", "rename one"],
+      ["billing/invoice.mesh.mx", 22, 4, "error", "mesh_name_duplicate_entity", "Duplicate name InvoiceVoided in billing/invoice.mesh.mx: the event InvoiceVoided and the command InvoiceVoided would be one class name billing.InvoiceVoided", "rename one"],
     ]);
     expect(errors(build({}, invoice({ commands: "    command :Invoice\n" }))).map((d) => d[5])).toEqual([
       "Duplicate name Invoice in billing/invoice.mesh.mx: the entity Invoice and the command Invoice would be one class name billing.Invoice",
     ]);
     // two inline events of one class name in one section
     expect(errors(build({}, invoice({ events: "    event :invoice_voided\n" })))).toEqual([
-      ["billing/invoice.mesh.mx", 17, 4, "error", "MESH_DUPLICATE_ENTITY", "Duplicate name InvoiceVoided in billing/invoice.mesh.mx: the event InvoiceVoided and the event InvoiceVoided would be one class name billing.InvoiceVoided", "rename one"],
+      ["billing/invoice.mesh.mx", 17, 4, "error", "mesh_name_duplicate_entity", "Duplicate name InvoiceVoided in billing/invoice.mesh.mx: the event InvoiceVoided and the event InvoiceVoided would be one class name billing.InvoiceVoided", "rename one"],
     ]);
   });
 
@@ -202,16 +202,16 @@ describe("one name, one meaning (R9, R9b, R10)", () => {
 `;
     const result = build({}, source);
     expect(errors(result)).toEqual([
-      ["billing/invoice.mesh.mx", 8, 4, "error", "MESH_DUPLICATE_ENTITY", "Duplicate name InvoiceVoided in billing/invoice.mesh.mx: the command InvoiceVoided and the event InvoiceVoided would be one class name billing.InvoiceVoided", "rename one"],
+      ["billing/invoice.mesh.mx", 8, 4, "error", "mesh_name_duplicate_entity", "Duplicate name InvoiceVoided in billing/invoice.mesh.mx: the command InvoiceVoided and the event InvoiceVoided would be one class name billing.InvoiceVoided", "rename one"],
     ]);
   });
 
-  test("R9: an import binding an inline class name, or the file's own entity name, is MESH_DUPLICATE_IMPORT at the binding", () => {
+  test("R9: an import binding an inline class name, or the file's own entity name, is mesh_reference_duplicate_import at the binding", () => {
     const imports = 'import { InvoicePaid } from "./invoice-paid.mesh.mx"\nimport { InvoicePaid as InvoiceVoided } from "./invoice-paid.mesh.mx"\nimport { Task as Invoice } from "../work/task.mesh.mx"\n';
     const task = worker("Task", "", "        run=() => undefined\n");
     expect(errors(build({ "work/task.mesh.mx": task }, invoice({ imports })))).toEqual([
-      ["billing/invoice.mesh.mx", 2, 24, "error", "MESH_DUPLICATE_IMPORT", "Duplicate import identifier InvoiceVoided: the file declares the event InvoiceVoided too", null],
-      ["billing/invoice.mesh.mx", 3, 17, "error", "MESH_DUPLICATE_IMPORT", "Duplicate import identifier Invoice: the file declares the entity Invoice too", null],
+      ["billing/invoice.mesh.mx", 2, 24, "error", "mesh_reference_duplicate_import", "Duplicate import identifier InvoiceVoided: the file declares the event InvoiceVoided too", null],
+      ["billing/invoice.mesh.mx", 3, 17, "error", "mesh_reference_duplicate_import", "Duplicate import identifier Invoice: the file declares the entity Invoice too", null],
     ]);
   });
 
@@ -223,7 +223,7 @@ describe("one name, one meaning (R9, R9b, R10)", () => {
   test("R10: an inline event and an event file of one FQN are one duplicate", () => {
     const result = build({ "billing/invoice-voided.mesh.mx": `event :InvoiceVoided\n${VOIDED("  ")}` });
     expect(errors(result).map((d) => [d[4], d[5]])).toEqual([
-      ["MESH_DUPLICATE_ENTITY", "Duplicate event billing.InvoiceVoided; first declared in billing/invoice.mesh.mx"],
+      ["mesh_name_duplicate_entity", "Duplicate event billing.InvoiceVoided; first declared in billing/invoice.mesh.mx"],
     ]);
   });
 
@@ -246,17 +246,17 @@ describe("another file names an inline declaration (R8, R8a)", () => {
     expect(entityOf(result, "Run").commands!.map((ref) => [ref.identifier, ref.fqn])).toEqual([["billing.VoidInvoice", "billing.VoidInvoice"]]);
   });
 
-  test("a third entity's publish of an owned inline event is MESH_PUBLISH", () => {
+  test("a third entity's publish of an owned inline event is mesh_event_publish", () => {
     const result = build({ "work/task.mesh.mx": task(PUBLISH_VOIDED) });
     expect(errors(result).map((d) => [d[1], d[2], d[4], d[5]])).toEqual([
-      [8, 26, "MESH_PUBLISH", "`InvoiceVoided` is billing.InvoiceVoided, which billing.Invoice lists in its `events` section, and work.Task is not one of its owners: an action publishes only events its owner lists, or events no owner lists"],
+      [8, 26, "mesh_event_publish", "`InvoiceVoided` is billing.InvoiceVoided, which billing.Invoice lists in its `events` section, and work.Task is not one of its owners: an action publishes only events its owner lists, or events no owner lists"],
     ]);
   });
 
   test("a named import of a name the owner's file does not declare lists every name it declares, and its uses report nothing more", () => {
     const result = build({ "work/task.mesh.mx": task("        run=() => new Nope()\n", "", 'import { Nope } from "../billing/invoice.mesh.mx"\n') });
     expect(errors(result).map((d) => [d[1], d[4], d[5]])).toEqual([
-      [1, "MESH_UNKNOWN_IMPORT", "`Nope` is not what ../billing/invoice.mesh.mx declares; it declares `Invoice`, `InvoiceVoided`, `VoidInvoice`"],
+      [1, "mesh_reference_unknown_import", "`Nope` is not what ../billing/invoice.mesh.mx declares; it declares `Invoice`, `InvoiceVoided`, `VoidInvoice`"],
     ]);
   });
 
@@ -275,12 +275,12 @@ describe("another file names an inline declaration (R8, R8a)", () => {
       ),
     });
     expect(errors(result).map((d) => [d[1], d[4], d[5]])).toEqual([
-      [6, "MESH_UNKNOWN_ENTITY", "InvoiceVoided is not an imported entity: ../billing/invoice.mesh.mx declares InvoiceVoided as an event."],
-      [7, "MESH_UNKNOWN_ENTITY", "VoidInvoice is not an imported entity: ../billing/invoice.mesh.mx declares VoidInvoice as a command."],
-      [11, "MESH_PUBLISH", "Invoice is not an imported event: ../billing/invoice.mesh.mx declares Invoice as an entity."],
-      [12, "MESH_UNKNOWN_COMMAND", "Invoice is not an imported command: ../billing/invoice.mesh.mx declares Invoice as an entity."],
-      [14, "MESH_UNKNOWN_EVENT", "Invoice is not an imported event: ../billing/invoice.mesh.mx declares Invoice as an entity."],
-      [16, "MESH_UNKNOWN_COMMAND", "InvoiceVoided is not an imported command: ../billing/invoice.mesh.mx declares InvoiceVoided as an event."],
+      [6, "mesh_reference_unknown_entity", "InvoiceVoided is not an imported entity: ../billing/invoice.mesh.mx declares InvoiceVoided as an event."],
+      [7, "mesh_reference_unknown_entity", "VoidInvoice is not an imported entity: ../billing/invoice.mesh.mx declares VoidInvoice as a command."],
+      [11, "mesh_event_publish", "Invoice is not an imported event: ../billing/invoice.mesh.mx declares Invoice as an entity."],
+      [12, "mesh_reference_unknown_command", "Invoice is not an imported command: ../billing/invoice.mesh.mx declares Invoice as an entity."],
+      [14, "mesh_reference_unknown_event", "Invoice is not an imported event: ../billing/invoice.mesh.mx declares Invoice as an entity."],
+      [16, "mesh_reference_unknown_command", "InvoiceVoided is not an imported command: ../billing/invoice.mesh.mx declares InvoiceVoided as an event."],
     ]);
   });
 
@@ -290,7 +290,7 @@ describe("another file names an inline declaration (R8, R8a)", () => {
     expect(errors(ok)).toEqual([]);
     const bad = build({ "work/task.mesh.mx": task("        run=() => billing.Nope\n", "", imports) });
     expect(errors(bad).map((d) => [d[1], d[2], d[4], d[5]])).toEqual([
-      [8, 26, "MESH_UNKNOWN_ENTITY", "billing.Nope is not an imported entity, event or command: ../billing/invoice.mesh.mx declares `Invoice`, `InvoiceVoided`, `VoidInvoice`."],
+      [8, 26, "mesh_reference_unknown_entity", "billing.Nope is not an imported entity, event or command: ../billing/invoice.mesh.mx declares `Invoice`, `InvoiceVoided`, `VoidInvoice`."],
     ]);
     // an alias of an entity-only file keeps its own message
     const entityOnly = build({ "work/task.mesh.mx": task("        run=() => w.Nope\n", "", 'import * as w from "./run.mesh.mx"\n'), "work/run.mesh.mx": worker("Run", "", "        run=() => undefined\n") });
@@ -301,10 +301,10 @@ describe("another file names an inline declaration (R8, R8a)", () => {
     const imports = 'import * as billing from "../billing/invoice.mesh.mx"\n';
     const published = (callee: string) => errors(build({ "work/task.mesh.mx": task(`        publish=() => new ${callee}({})\n`, "", imports) })).map((d) => [d[1], d[4], d[5]]);
     expect(published("billing.Invoice")).toEqual([
-      [8, "MESH_PUBLISH", "billing.Invoice is not an imported event: ../billing/invoice.mesh.mx declares `InvoiceVoided`. Did you mean billing.InvoiceVoided?"],
+      [8, "mesh_event_publish", "billing.Invoice is not an imported event: ../billing/invoice.mesh.mx declares `InvoiceVoided`. Did you mean billing.InvoiceVoided?"],
     ]);
     expect(published("billing.Nope")).toEqual([
-      [8, "MESH_PUBLISH", "billing.Nope is not an imported event: ../billing/invoice.mesh.mx declares `InvoiceVoided`. Did you mean billing.InvoiceVoided?"],
+      [8, "mesh_event_publish", "billing.Nope is not an imported event: ../billing/invoice.mesh.mx declares `InvoiceVoided`. Did you mean billing.InvoiceVoided?"],
     ]);
     expect(published("billing.VoidInvoice").map((d) => d[2])).toEqual([
       "`billing.VoidInvoice` is a command, not an event: a `publish` function returns `new` of an event the file imports, and a command asks for a write instead of recording a fact",

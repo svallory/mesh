@@ -49,7 +49,7 @@ export function resolveRelationships(
       if (!named || named.kind !== "belongs-to") {
         const suggestion = nearestName(authored, names);
         fail(
-          "MESH_INVERSE_UNKNOWN",
+          "mesh_relationship_inverse_unknown",
           `inverse=:${authored} names no belongs-to of ${holderName}.${suggestion ? ` Did you mean inverse=:${suggestion}?` : names.length ? ` The belongs-to from ${holder.fqn} to ${entity.fqn}: ${list}.` : ""}`,
           position,
           null,
@@ -60,7 +60,7 @@ export function resolveRelationships(
       }
       if (targetOf(holder, named) !== entity) {
         fail(
-          "MESH_INVERSE_ENTITY",
+          "mesh_relationship_inverse_entity",
           `inverse=:${authored} is a belongs-to of ${holderName} that points at ${targetOf(holder, named)?.fqn ?? named.entity.identifier}, not at ${entity.fqn}.${names.length ? ` The belongs-to from ${holder.fqn} to ${entity.fqn}: ${list}.` : ""}`,
           position,
         );
@@ -76,7 +76,7 @@ export function resolveRelationships(
       if (holder.relationships.some((other) => other.kind === "belongs-to" && !targetOf(holder, other))) return undefined;
       const back = camelNameOf(entity.name);
       fail(
-        "MESH_NO_INVERSE",
+        "mesh_relationship_no_inverse",
         through
           ? `${describe} goes through ${holder.fqn}, which has no belongs-to to ${entity.fqn}: add \`belongs-to :${back} entity=${entity.name}\` to ${holder.fqn}`
           : `${describe} needs a belongs-to back, and ${holder.fqn} has none to ${entity.fqn}: add \`belongs-to :${back} entity=${entity.name}\` to ${holder.fqn}`,
@@ -92,7 +92,7 @@ export function resolveRelationships(
     else if (namedAfterEntity !== undefined) relation.inverse = namedAfterEntity;
     else if (relation.kind === "has-many")
       fail(
-        "MESH_INVERSE_REQUIRED",
+        "mesh_relationship_inverse_required",
         through
           ? `${describe} could enter ${holder.fqn} by any of its ${candidates.length} belongs-to to ${entity.fqn} (${list})`
           : `${describe} could follow any of ${candidates.length} belongs-to of ${holder.fqn} back to ${entity.fqn} (${list})`,
@@ -101,7 +101,7 @@ export function resolveRelationships(
       );
     else
       fail(
-        "MESH_INVERSE_REQUIRED",
+        "mesh_relationship_inverse_required",
         `${describe} follows one belongs-to, and ${holder.fqn} has ${candidates.length} back to ${entity.fqn} (${list}); a has-one takes no inverse`,
         relation.position,
         `Use \`has-many\` with \`inverse=:${names[0]}\`, and read the one row you want from the list`,
@@ -139,7 +139,7 @@ export function resolveRelationships(
       }
       const line = `\`belongs-to :${name} entity=${far.name}\``;
       fail(
-        "MESH_NO_INVERSE",
+        "mesh_relationship_no_inverse",
         `${describe} goes through ${link.fqn}, which has no belongs-to to ${far.fqn}${besides}: add ${line} to ${link.fqn}`,
         position,
         `Add ${line} to ${link.fqn}`,
@@ -147,7 +147,7 @@ export function resolveRelationships(
       return;
     }
     fail(
-      "MESH_INVERSE_REQUIRED",
+      "mesh_relationship_inverse_required",
       `${describe} leaves ${link.fqn} by its one belongs-to to ${far.fqn}${besides}, and ${link.fqn} has ${candidates.length} (${candidates.map((c) => `:${c.name}`).join(", ")}); the exit must be the only one`,
       position,
       `Keep one belongs-to from ${link.fqn} to ${far.fqn}, or give the second its own link entity`,
@@ -167,14 +167,14 @@ export function resolveRelationships(
         if (key) relation.keyType = keyTypeOf(key);
         continue;
       }
-      // A `through=` that did not resolve has its own error (`MESH_UNKNOWN_ENTITY`), and so does an `entity=` (above).
+      // A `through=` that did not resolve has its own error (`mesh_reference_unknown_entity`), and so does an `entity=` (above).
       if (relation.through && relation.through.entity.from === "") continue;
       const holder = keyHolderOf(byFile, entity, relation);
       if (!holder) continue;
       if (relation.through && (holder === entity || holder === target)) {
         // The link is a third entity (D26): a link that is the owner or the far entity can be allowed later, not withdrawn.
         fail(
-          "MESH_ENTITY_REFERENCE",
+          "mesh_option_entity_reference",
           `${relation.kind} :${relation.name} of ${entity.fqn} goes through ${holder === entity ? `${entity.fqn} itself` : `${target.fqn}, the entity it lists`}; the link entity must be a third entity, neither ${entity.fqn} nor the one it lists`,
           throughPositions.get(relation) ?? relation.position,
           "Declare a link entity with a belongs-to to each side and name it in through=",
@@ -219,7 +219,7 @@ export function resolveRelationships(
           ? `Remove the has-one and take the one row from the list of has-many :${plain.name}`
           : `Replace the has-one with \`has-many :<name> entity=${one.entity.identifier}\` and take the one row from its list`;
         fail(
-          "MESH_HAS_ONE_SHARED_KEY",
+          "mesh_relationship_has_one_shared_key",
           `has-one :${one.name} of ${entity.fqn} follows belongs-to :${one.inverse} of ${target.fqn}, and ${and(clauses)} too: a has-one is at most one row for that key, so ${alone ? "the two" : "they"} cannot share it`,
           one.position,
           `${keep}, or give ${alone ? `${many[0]} its own` : `${and(many)} each its own`} belongs-to on ${target.fqn} with \`inverse=\``,
@@ -227,7 +227,7 @@ export function resolveRelationships(
         continue;
       }
       fail(
-        "MESH_HAS_ONE_SHARED_KEY",
+        "mesh_relationship_has_one_shared_key",
         `has-one :${one.name} of ${entity.fqn} follows belongs-to :${one.inverse} of ${target.fqn}, and ${alone ? many[0] : `${many.slice(0, -1).join(", ")} and ${many.at(-1)}`} ${alone ? "follows" : "follow"} it too: a has-one is at most one row for that key, so ${alone ? "the two" : "they"} cannot share it`,
         one.position,
         "Keep the has-many and take the one row from its list, or give the has-many its own belongs-to with `inverse=`",

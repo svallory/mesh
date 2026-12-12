@@ -46,7 +46,7 @@ edge.registerTag({
 
 /**
  * Render one template with a view as its state. A Jig error, at compile or at
- * render time, is a `MESH_TEMPLATE_RENDER` build error positioned on the template
+ * render time, is a `mesh_emit_template_render` build error positioned on the template
  * at Jig's line and column and naming the generator.
  */
 export async function renderTemplate(template: Template, view: object, generator: string): Promise<string> {
@@ -56,7 +56,7 @@ export async function renderTemplate(template: Template, view: object, generator
     if (!(cause instanceof EdgeError)) throw cause;
     const { line, col } = cause as EdgeError & { line?: number; col?: number };
     throw emitError(
-      "MESH_TEMPLATE_RENDER",
+      "mesh_emit_template_render",
       `Generator "${generator}" cannot render ${template.path}: ${cause.message}`,
       { file: template.path, line: line ?? 1, column: col ?? 0, offset: 0 },
       "Fix the template; it receives the view documented for this generator",

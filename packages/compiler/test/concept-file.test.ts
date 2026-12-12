@@ -1,6 +1,6 @@
 // The concept hook, `conceptTagFile` (`front-end/concept-file.ts`; concepts design 3.3, ruling D36), called directly with a
 // stub `ctx.lower` that lowers the text as MX would (Mesh's dialect, no scan). What it returns is what MX turns into each
-// use's contract, or into `MESH_TAG_FILE_ERROR` at each use with the file's own diagnostics beside it.
+// use's contract, or into `mesh_project_tag_file_error` at each use with the file's own diagnostics beside it.
 import type { TagFileContext, TagFileResult } from "@mxlang/core";
 import { describe, expect, test } from "bun:test";
 import { CONCEPT_USE, conceptTagFile } from "../src/front-end/concept-file.ts";
@@ -36,32 +36,32 @@ describe("conceptTagFile", () => {
 
   test.each([
     ["a name other than the file's", "concept :Right\n  integer :amount\n", "Wrong",
-      "1:8 MESH_CONCEPT_NAME concepts/Money.mesh.mx declares `concept :Right`: a concept's name is its file name, so write `concept :Wrong` or rename the file Right.mesh.mx"],
+      "1:8 mesh_concept_name concepts/Money.mesh.mx declares `concept :Right`: a concept's name is its file name, so write `concept :Wrong` or rename the file Right.mesh.mx"],
     ["a lower-case name", "concept :money\n  integer :amount\n", "money",
-      "1:8 MESH_CONCEPT_NAME concept :money is not PascalCase: a concept is used as a PascalCase line head (`Money :price`), so name the file Money.mesh.mx and write `concept :Money`"],
+      "1:8 mesh_concept_name concept :money is not PascalCase: a concept is used as a PascalCase line head (`Money :price`), so name the file Money.mesh.mx and write `concept :Money`"],
     ["an entity root", "entity :Order\n  attributes\n    uuid :id primary-key\n", "Money",
-      "1:0 MESH_CONCEPT_PLACE concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept: move this entity out of the folder, or write `concept :Order`"],
+      "1:0 mesh_concept_place concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept: move this entity out of the folder, or write `concept :Order`"],
     ["two roots", "concept :Money\n  integer :amount\nconcept :Other\n  integer :x\n", "Money",
-      "3:0 MESH_DUPLICATE_ENTITY A concept file declares exactly one concept"],
+      "3:0 mesh_name_duplicate_entity A concept file declares exactly one concept"],
     // R5's fix offers only names that are themselves legal: a file name that is no PascalCase atom is renamed, never written.
     ["a lower-case file name", "concept :Money\n  integer :amount\n", "money",
-      "1:8 MESH_CONCEPT_NAME concepts/Money.mesh.mx declares `concept :Money`: a concept's name is its file name, so rename the file Money.mesh.mx"],
+      "1:8 mesh_concept_name concepts/Money.mesh.mx declares `concept :Money`: a concept's name is its file name, so rename the file Money.mesh.mx"],
     ["a dotted file name", "concept :Money\n  integer :amount\n", "Money.v2",
-      "1:8 MESH_CONCEPT_NAME concepts/Money.mesh.mx declares `concept :Money`: a concept's name is its file name, so rename the file Money.mesh.mx"],
+      "1:8 mesh_concept_name concepts/Money.mesh.mx declares `concept :Money`: a concept's name is its file name, so rename the file Money.mesh.mx"],
     ["a name and a file name neither PascalCase", "concept :money\n  integer :amount\n", "-x",
-      "1:8 MESH_CONCEPT_NAME concepts/Money.mesh.mx declares `concept :money`: a concept's name is its file name, so name the file Money.mesh.mx and write `concept :Money`"],
+      "1:8 mesh_concept_name concepts/Money.mesh.mx declares `concept :money`: a concept's name is its file name, so name the file Money.mesh.mx and write `concept :Money`"],
     ["an empty file", "", "Money",
-      "1:0 MESH_CONCEPT_PLACE concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :Money` and its field lines, or move the file out of the folder"],
+      "1:0 mesh_concept_place concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :Money` and its field lines, or move the file out of the folder"],
     ["a comment-only file", "// nothing\n", "Money",
-      "1:0 MESH_CONCEPT_PLACE concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :Money` and its field lines, or move the file out of the folder"],
+      "1:0 mesh_concept_place concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :Money` and its field lines, or move the file out of the folder"],
     ["an empty file named in lower case", "", "money",
-      "1:0 MESH_CONCEPT_PLACE concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :Name` and its field lines in a file named Name.mesh.mx, or move the file out of the folder"],
-    ["no field line", "concept :Money\n", "Money", "1:0 MESH_MISSING_CHILD `concept`: a concept needs at least one field line"],
-    ["two fields of one name", "concept :Money\n  integer :amount\n  string :amount\n", "Money", "3:2 MESH_DUPLICATE_MEMBER Duplicate member :amount"],
+      "1:0 mesh_concept_place concepts/Money.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :Name` and its field lines in a file named Name.mesh.mx, or move the file out of the folder"],
+    ["no field line", "concept :Money\n", "Money", "1:0 mesh_tag_missing_child `concept`: a concept needs at least one field line"],
+    ["two fields of one name", "concept :Money\n  integer :amount\n  string :amount\n", "Money", "3:2 mesh_name_duplicate_member Duplicate member :amount"],
     ["a `__proto__` field", "concept :Money\n  string :__proto__\n", "Money",
-      "2:2 MESH_ATTRIBUTE_NAME :__proto__ cannot be a field name: __proto__ sets an object's prototype instead of adding a property. Choose another name."],
+      "2:2 mesh_name_attribute :__proto__ cannot be a field name: __proto__ sets an object's prototype instead of adding a property. Choose another name."],
     ["a date field", "concept :Money\n  date :issuedOn\n", "Money",
-      "2:2 MESH_CONCEPT_FIELD `date :issuedOn` cannot be a field of a concept yet: a concept is stored as one JSON value, which keeps no date; write it as a `string`, or declare it on the entity"],
+      "2:2 mesh_concept_field `date :issuedOn` cannot be a field of a concept yet: a concept is stored as one JSON value, which keeps no date; write it as a `string`, or declare it on the entity"],
   ])("%s gives no contract and one diagnostic", (_, source, name, expected) => {
     const result = hook(source, name);
     expect(result.contract).toBeUndefined();
@@ -69,7 +69,7 @@ describe("conceptTagFile", () => {
   });
 
   test("`datetime` and `timestamp` fields are refused as `date` is", () => {
-    expect(said(hook("concept :Money\n  datetime :a\n  timestamp :b\n")).map((line) => line.split(" ")[1])).toEqual(["MESH_CONCEPT_FIELD", "MESH_CONCEPT_FIELD"]);
+    expect(said(hook("concept :Money\n  datetime :a\n  timestamp :b\n")).map((line) => line.split(" ")[1])).toEqual(["mesh_concept_field", "mesh_concept_field"]);
   });
 
   test("a file that does not lower passes MX's diagnostics on as the same objects, and no contract", () => {
@@ -83,7 +83,7 @@ describe("conceptTagFile", () => {
 
   test("an error that came with a lowered tree is kept beside the contract, so MX still fails each use", () => {
     const base = parseEntitySource(MONEY, PATH);
-    const kept = { severity: "error" as const, code: "MESH_UNKNOWN_OPTION", message: "`optional` is only an option of a command's field", line: 2, column: 20, offset: 0 };
+    const kept = { severity: "error" as const, code: "mesh_option_unknown", message: "`optional` is only an option of a command's field", line: 2, column: 20, offset: 0 };
     const result = hook(MONEY, "Money", { ...base, diagnostics: [kept] } as never);
     expect(result.contract).toBe(CONCEPT_USE);
     expect(result.diagnostics?.[0]).toBe(kept as never);

@@ -61,22 +61,22 @@ describe("json in an entity file (ADR-0069)", () => {
     ["an atom", "json :data default=:draft"],
     ["an atom inside a list", "json :data default=[:draft]"],
     ["an atom inside an object", "json :data default={ a: :draft }"],
-  ])("a default of %s is MESH_DEFAULT", (_name, line) => {
-    expect(codes(withJson(line))).toEqual(["MESH_DEFAULT"]);
+  ])("a default of %s is mesh_model_default", (_name, line) => {
+    expect(codes(withJson(line))).toEqual(["mesh_model_default"]);
   });
 
   test("a json attribute cannot be sorted by, in a read's sort", () => {
     const source = withJson("json :data", "  actions\n    read :ordered\n      sort\n        asc &data\n");
     const result = build(source);
     expect(result.document).toBeNull();
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_SORT_TYPE", message: expect.stringContaining("&data is :json") })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_action_sort_type", message: expect.stringContaining("&data is :json") })]);
   });
 
   test("a json attribute cannot be used in a declared filter, in either spelling", () => {
     for (const filter of ["    read :byData filter=() => &data === 1\n", "    read :byData\n      filter=() => &data?.size > 1\n"]) {
       const result = build(withJson("json :data", "  actions\n" + filter));
       expect(result.document).toBeNull();
-      expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_FILTER_TYPE", message: expect.stringContaining("&data is :json, which a filter cannot use") })]);
+      expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_action_filter_type", message: expect.stringContaining("&data is :json, which a filter cannot use") })]);
     }
     expect(build(withJson("json :data\n    string :name", "  actions\n    read :byName filter=() => &name === \"a\"\n")).diagnostics).toEqual([]);
   });
@@ -85,7 +85,7 @@ describe("json in an entity file (ADR-0069)", () => {
     const list = "import { Todo } from \"./todo.mesh.mx\"\nentity :List\n  attributes\n    uuid :id primary-key\n    json :data\n  relationships\n    belongs-to :todo entity=Todo\n  actions auto=[:read]\n";
     const source = `import { List } from "./list.mesh.mx"\nentity :Todo\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :lists entity=List\n  computed\n    max :biggest of=&lists.data\n  actions auto=[:read]\n`;
     const result = buildModel({ root: "/project", files: [{ file: "todo/todo.mesh.mx", source }, { file: "todo/list.mesh.mx", source: list }] });
-    expect(result.diagnostics.map((d) => d.code)).toEqual(["MESH_ROLLUP_TYPE"]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["mesh_relationship_rollup_type"]);
   });
 
   test("json is a type of an argument and of a set value that is an array, but a set value cannot hold an atom", () => {
@@ -94,7 +94,7 @@ describe("json in an entity file (ADR-0069)", () => {
     const set = (value: string) => withJson("json :data", `  actions\n    update :change\n      do\n        set\n          &data=${value}\n`);
     expect(build(set("[1, 2]")).diagnostics).toEqual([]);
     expect(build(set("{ a: 1 }")).diagnostics).toEqual([]);
-    expect(codes(set("[:a]"))).toEqual(["MESH_SET_VALUE"]);
+    expect(codes(set("[:a]"))).toEqual(["mesh_model_set_value"]);
   });
 });
 
@@ -216,7 +216,7 @@ describe("the key of a create", () => {
 
   test.each([["uuid :id primary-key", "id"], ["integer :seq primary-key", "seq"]])("a client cannot send the key of %s", (key, name) => {
     const source = items(key).replace("        &name\n", `        &name\n        &${name}\n`);
-    expect(codes(source)).toEqual(["MESH_INPUT_MANAGED"]);
+    expect(codes(source)).toEqual(["mesh_action_input_managed"]);
   });
 });
 
@@ -247,7 +247,7 @@ describe("a read's input", () => {
     const built = buildModel({ root: "/p", files: [{ file: "m/item.mesh.mx", source }] });
     expect(built.diagnostics).toEqual([]);
     await expect(generateFiles({ document: built.document!, config: configOf("/p") })).rejects.toMatchObject({
-      diagnostic: { code: "MESH_DUPLICATE_INPUT", message: expect.stringContaining(`Input ${name} conflicts`) },
+      diagnostic: { code: "mesh_name_duplicate_input", message: expect.stringContaining(`Input ${name} conflicts`) },
     });
   });
 
@@ -284,7 +284,7 @@ describe("the data adapter's capabilities", () => {
     const built = await loadProject(loaded.config!);
     expect(built.document).toBeNull();
     expect(built.diagnostics).toEqual([expect.objectContaining({
-      code: "MESH_CAPABILITY", severity: "error",
+      code: "mesh_config_capability", severity: "error",
       message: 'Entity Item has the integer primary key :seq, which the data layer fills, and the data adapter "fake" does not declare the integer-key-fill capability',
       position: expect.objectContaining({ line: 3 }),
       hint: "Use a data adapter that declares integer-key-fill, or make :seq a uuid",
@@ -325,7 +325,7 @@ describe("the data adapter's capabilities", () => {
       const built = await loadProject(loaded.config!);
       expect(built.document).toBeNull();
       expect(built.diagnostics).toEqual([expect.objectContaining({
-        code: "MESH_CAPABILITY", severity: "error",
+        code: "mesh_config_capability", severity: "error",
         message: `Entity List has the ${fn} rollup :${computed.split(" ")[1]!.slice(1)}, which calls the data layer's ${operation}, and the data adapter "fake" does not declare the aggregates capability`,
         position: expect.objectContaining({ line: 9 }),
         hint: "Use a data adapter that declares aggregates, or remove the rollup",
@@ -343,7 +343,7 @@ describe("the data adapter's capabilities", () => {
       expect(built.document).toBeNull();
       const name = computed.split(" ")[1]!.slice(1);
       expect(built.diagnostics).toEqual([{
-        code: "MESH_CAPABILITY", severity: "error",
+        code: "mesh_config_capability", severity: "error",
         message: `Entity List has the ${computed.split(" ")[0]} rollup :${name}, whose path &${computed.split("of=&")[1]} ${crosses}, which needs a join, and the data adapter "fake" does not declare the joins capability`,
         position: expect.objectContaining({ line: 11 }),
         hint: "Use a data adapter that declares joins, or compute the value in a computed field's body from the loaded relationships",
@@ -369,7 +369,7 @@ describe("the data adapter's capabilities", () => {
   test("an adapter with no manifest, or an invalid one, fails the configuration", async () => {
     const missing = await loadConfig(await project(""));
     expect(missing.config).toBeNull();
-    expect(missing.diagnostics).toEqual([expect.objectContaining({ code: "MESH_CONFIG", message: expect.stringContaining('The data adapter "fake" declares no capabilities') })]);
+    expect(missing.diagnostics).toEqual([expect.objectContaining({ code: "mesh_config_invalid", message: expect.stringContaining('The data adapter "fake" declares no capabilities') })]);
     const unknown = await loadConfig(await project(manifest("teleport")));
     expect(unknown.config).toBeNull();
     expect(unknown.diagnostics[0]!.message).toContain('unknown capability "teleport"');
@@ -405,8 +405,8 @@ describe("hyphens in enum values", () => {
   });
 
   test.each([
-    ["a default that is not a value", rule.replace("default=:review-accepted", "default=:review-waived"), "MESH_DEFAULT"],
-    ["a repeated value", rule.replace(":plain]", ":review-accepted]"), "MESH_ATOM_LIST"],
+    ["a default that is not a value", rule.replace("default=:review-accepted", "default=:review-waived"), "mesh_model_default"],
+    ["a repeated value", rule.replace(":plain]", ":review-accepted]"), "mesh_option_atom_list"],
   ])("%s is a build error", (_name, source, code) => {
     expect(codes(source)).toContain(code);
   });

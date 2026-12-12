@@ -99,7 +99,7 @@ beforeAll(async () => {
   const built = await mesh(root, "build");
   // The one warning is the tutorial's: its `label` concatenates strings, which runs as plain TypeScript.
   expect(built).toMatchObject({ code: 0, stdout: "" });
-  expect(built.stderr).toStartWith("domain/todo/todo.mesh.mx:17:14 warning MESH_EXPR_PLAIN this expression runs as plain TypeScript");
+  expect(built.stderr).toStartWith("domain/todo/todo.mesh.mx:17:14 warning mesh_expression_plain this expression runs as plain TypeScript");
   expect(built.stderr).toEndWith("\n0 errors, 1 warning\n");
 }, 30_000);
 afterAll(removeProjects);

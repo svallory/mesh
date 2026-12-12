@@ -1328,9 +1328,9 @@ function askPolicies(member: "checkPolicies" | "can", action: unknown, input: un
   const { value, fqn, name } = target;
   const where = `Mesh.${member}(${fqn}#${name})`;
   // While a computed field or a read policy is evaluated, as for `Mesh.privileged` and an entity's action: an entity
-  // file's computed field and read policy cannot call it, the build refuses them (`MESH_COMPUTED_COMPOSES`,
-  // `MESH_POLICY_ASKS`), and this refuses one a helper hides. A write policy is not marked, so a call hidden there runs, as a
-  // hidden `Mesh.privileged` read does: the build refuses a direct one in any policy, read or write (`MESH_POLICY_ASKS`).
+  // file's computed field and read policy cannot call it, the build refuses them (`mesh_model_computed_composes`,
+  // `mesh_policy_asks`), and this refuses one a helper hides. A write policy is not marked, so a call hidden there runs, as a
+  // hidden `Mesh.privileged` read does: the build refuses a direct one in any policy, read or write (`mesh_policy_asks`).
   const mark = inScope(frames.get(value))?.mark ?? evaluatingNow();
   if (mark !== undefined) throw marked(where, mark);
   return answer(target, member, where, input, context);

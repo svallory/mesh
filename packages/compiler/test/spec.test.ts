@@ -31,7 +31,7 @@ test("recursive discovery includes hidden paths and node_modules deterministical
   );
   expect((await loadConfig(root)).config!.entityFiles).toEqual(first.config!.entityFiles);
   // Discovery does not hide files; the builder explains an invalid module name.
-  expect((await loadProject(first.config!)).diagnostics.map((d) => d.code)).toEqual(["MESH_MODULE_NAME"]);
+  expect((await loadProject(first.config!)).diagnostics.map((d) => d.code)).toEqual(["mesh_name_module"]);
 });
 test("a folder containing only hidden entity files is not empty", async () => {
   const root = await project();
@@ -55,7 +55,7 @@ test("absent extensions stay absent", async () => {
 test.each(['"opaque"', "false", "123", "{}", "null", "undefined"])("non-array extensions %s fail", async (value) => {
   const result = await loadConfig(await project(`export default { domain:"src/domain", output:".mesh", data:${adapter}, extensions:${value} }`));
   expect(result.config).toBeNull();
-  expect(result.diagnostics[0]).toMatchObject({ code: "MESH_CONFIG", message: "Configuration field `extensions` must be an array" });
+  expect(result.diagnostics[0]).toMatchObject({ code: "mesh_config_invalid", message: "Configuration field `extensions` must be an array" });
 });
 test.each(["null", "undefined", '"opaque"', "42", "[]", "{}", "{name:42}", '{name:""}', '{name:"  "}', '(() => "extension")'])("invalid extension element %s fails", async (value) => {
   const result = await loadConfig(await project(`export default {domain:"src/domain",output:".mesh",data:${adapter},extensions:[${value}]}`));

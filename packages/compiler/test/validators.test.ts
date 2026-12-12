@@ -221,7 +221,7 @@ test("an attribute named __proto__ is refused before schema emission", () => {
   const built = buildModel({ root: "/project", files: [{ file: "named.mesh.mx", source: text }] });
   expect(built.document).toBeNull();
   expect(built.diagnostics).toEqual([expect.objectContaining({
-    code: "MESH_ATTRIBUTE_NAME",
+    code: "mesh_name_attribute",
     message: ":__proto__ cannot be a member name: __proto__ sets an object's prototype instead of adding a property. Choose another name.",
     position: expect.objectContaining({ file: "named.mesh.mx", line: 4, column: 4 }),
   })]);

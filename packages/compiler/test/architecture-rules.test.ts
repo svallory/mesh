@@ -13,28 +13,28 @@ const EMPTY = { entities: [] } as unknown as ModelDocument;
 const INPUT: RuleInput = { document: EMPTY, entityCallsOf: () => [], aggregatesOf: () => [] };
 
 describe("checkArchitecture", () => {
-  const found: ArchitectureRule = { name: "stub", code: "MESH_STUB", defaultLevel: "warning", check: (_, report) => report({ message: "found", position: AT, fix: "fix it" }) };
-  const silent: ArchitectureRule = { name: "inert", code: "MESH_INERT", defaultLevel: "error" };
+  const found: ArchitectureRule = { name: "stub", code: "mesh_architecture_stub", defaultLevel: "warning", check: (_, report) => report({ message: "found", position: AT, fix: "fix it" }) };
+  const silent: ArchitectureRule = { name: "inert", code: "mesh_architecture_inert", defaultLevel: "error" };
   const run = (settings: Record<string, RuleSetting>) => {
     const diagnostics: Diagnostic[] = [];
     checkArchitecture(new Map(Object.entries(settings)), INPUT, diagnostics, [found, silent]);
     return diagnostics.map((d) => [d.severity, d.code, d.message, d.hint]);
   };
   test("a finding is reported under the rule's code at the resolved level; `off` reports nothing", () => {
-    expect(run({ stub: "warning" })).toEqual([["warning", "MESH_STUB", "found", "fix it"]]);
-    expect(run({ stub: "error" })).toEqual([["error", "MESH_STUB", "found", "fix it"]]);
+    expect(run({ stub: "warning" })).toEqual([["warning", "mesh_architecture_stub", "found", "fix it"]]);
+    expect(run({ stub: "error" })).toEqual([["error", "mesh_architecture_stub", "found", "fix it"]]);
     expect(run({ stub: "off" })).toEqual([]);
   });
   test("a rule the settings do not name runs at its default level", () => {
-    expect(run({})).toEqual([["warning", "MESH_STUB", "found", "fix it"]]);
+    expect(run({})).toEqual([["warning", "mesh_architecture_stub", "found", "fix it"]]);
   });
   test("a rule with no check reports nothing at any level", () => {
     for (const level of ["error", "warning", "off"] as const) expect(run({ stub: "off", inert: level })).toEqual([]);
   });
   test("the catalogue: both rules have a check, at the default level `warning`", () => {
     expect(ARCHITECTURE_RULES.map((rule) => [rule.name, rule.code, rule.defaultLevel])).toEqual([
-      ["action-calls-other-aggregate", "MESH_ACTION_CALLS_OTHER_AGGREGATE", "warning"],
-      ["service-touches-one-entity", "MESH_SERVICE_ONE_ENTITY", "warning"],
+      ["action-calls-other-aggregate", "mesh_architecture_action_calls_other_aggregate", "warning"],
+      ["service-touches-one-entity", "mesh_service_one_entity", "warning"],
     ]);
     const diagnostics: Diagnostic[] = [];
     checkArchitecture(DEFAULT_SETTINGS, INPUT, diagnostics);
@@ -79,7 +79,7 @@ const ADVICE = "and no aggregate holds both: an effect across aggregates belongs
 const FIX = "move the call out of the entity's action, or switch the rule off in the architecture file: `disable :action-calls-other-aggregate`";
 /** Run's line 14 is `update :finish`'s step, and `run=({ self, context }) => ` puts the call at column 35 (0-based, as stored). */
 const warning = (what: string, owners: string, callee: string, line = 14, column = 35, target = "work.Task") =>
-  [RUN_FILE, line, column, "warning", "MESH_ACTION_CALLS_OTHER_AGGREGATE", `${what} of ${owners} of exec.Run calls \`${callee}\`, a write action of ${target}, ${ADVICE}`];
+  [RUN_FILE, line, column, "warning", "mesh_architecture_action_calls_other_aggregate", `${what} of ${owners} of exec.Run calls \`${callee}\`, a write action of ${target}, ${ADVICE}`];
 
 /** Comment as a part of both aggregates: it belongs to Task and to Run. */
 const SHARED = {
@@ -160,15 +160,15 @@ describe(":action-calls-other-aggregate", () => {
   test("a handler of Run's file that calls Task.close is not an action function: no warning", () => {
     const handlers = "  events\n    event :RunDone\n      uuid :id\n  handlers\n    listen :closeTask [on=RunDone] ({ event, context }) {\n      return Task.close({ id: event.payload.id }, context)\n    }\n";
     const result = rulesProject(run("") + handlers);
-    expect(result.diagnostics.filter((d) => d.code !== "MESH_EVENT_NOT_PUBLISHED")).toEqual([]);
+    expect(result.diagnostics.filter((d) => d.code !== "mesh_event_not_published")).toEqual([]);
     expect(result.document!.entities.find((e) => e.name === "Run")!.handlers).toHaveLength(1);
   });
   test("levels: `severity level=:error` fails the build; the preset alone keeps the warning", () => {
     const graded = rulesProject(run(RUN_STEP("Task.close({ id: self.otherId }, context)")), { "architecture.mesh.mx": "architecture :project\n  severity :action-calls-other-aggregate level=:error\n" });
-    expect(said(graded).map((d) => [d[3], d[4]])).toEqual([["error", "MESH_ACTION_CALLS_OTHER_AGGREGATE"]]);
+    expect(said(graded).map((d) => [d[3], d[4]])).toEqual([["error", "mesh_architecture_action_calls_other_aggregate"]]);
     expect(graded.document).toBeNull();
     const preset = rulesProject(run(RUN_STEP("Task.close({ id: self.otherId }, context)")), { "architecture.mesh.mx": 'import { MeshRecommended } from "meshfw/architecture"\narchitecture :project\n  use preset=MeshRecommended\n  severity :action-calls-other-aggregate level=:warning\n' });
-    expect(said(preset).map((d) => [d[3], d[4]])).toEqual([["warning", "MESH_ACTION_CALLS_OTHER_AGGREGATE"]]);
+    expect(said(preset).map((d) => [d[3], d[4]])).toEqual([["warning", "mesh_architecture_action_calls_other_aggregate"]]);
   });
 });
 

@@ -1,5 +1,5 @@
 // literalFits' scalar matrix, called directly: each type with one literal that fits and the nearest one that does not.
-// The build reaches these branches through `default=` (MESH_DEFAULT), but only some of them were pinned there.
+// The build reaches these branches through `default=` (mesh_model_default), but only some of them were pinned there.
 import { describe, expect, test } from "bun:test";
 import type { Attribute } from "@meshfw/model";
 import { literalFits } from "../src/front-end/literal-types.ts";

@@ -26,7 +26,7 @@ export const conceptSchemaName = (concept: ConceptDeclaration): string => schema
 export function conceptByFqn(document: Pick<ModelDocument, "concepts">, fqn: string, position?: SourcePosition): ConceptDeclaration {
   const concept = document.concepts?.find((candidate) => candidate.fqn === fqn);
   if (!concept)
-    throw emitError("MESH_UNKNOWN_ENTITY", `The concept ${fqn} is not in the model`, position ?? { file: "model.json", line: 1, column: 0, offset: 0 });
+    throw emitError("mesh_reference_unknown_entity", `The concept ${fqn} is not in the model`, position ?? { file: "model.json", line: 1, column: 0, offset: 0 });
   return concept;
 }
 

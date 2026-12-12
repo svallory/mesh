@@ -245,7 +245,7 @@ function docsMxBlocks(dir: string): DocsBlock[] {
 /**
  * Syntax v4 (ADR-0067): :name declares, &name refers to a member, and another
  * entity is imported. Fences parse as authored, through the compiler's own
- * parse (production contracts and `MESH_SYNTAX`). The bounded text guard below
+ * parse (production contracts and `mesh_syntax_invalid`). The bounded text guard below
  * adds what a parse of one fence cannot see: undeclared member heads,
  * unimported entity names and unbound `self.` reads.
  */

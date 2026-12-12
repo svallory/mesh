@@ -214,7 +214,7 @@ async function runAdapterCommand(args: string[], root: string, io: Io): Promise<
   const diagnostics: Diagnostic[] = [];
   try {
     const loaded = await loadAdapter(root);
-    if (!loaded.config && loaded.diagnostics.some((d) => d.code === "MESH_CONFIG_READ") && args[0] !== "db") {
+    if (!loaded.config && loaded.diagnostics.some((d) => d.code === "mesh_config_read") && args[0] !== "db") {
       io.stderr(`Unknown command "${args[0]}"; use mesh --help\n`);
       return 2;
     }

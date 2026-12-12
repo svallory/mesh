@@ -236,13 +236,13 @@ describe("what the manifest lists", () => {
 });
 
 describe("refusals", () => {
-  test("two surfaces whose names differ only in letter case are MESH_EMIT_PATH at the later one", async () => {
+  test("two surfaces whose names differ only in letter case are mesh_emit_path at the later one", async () => {
     const lower = "surface :admin\n";
     const upper = "surface :Admin\n";
     const error = await generate({ [ADMIN_FILE]: lower, "src/surfaces/Admin/admin.mesh.mx": upper }).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EMIT_PATH",
+      code: "mesh_emit_path",
       message: "Generated path collision: .mesh/surfaces/Admin/index.ts and .mesh/surfaces/admin/index.ts differ only in letter case",
       position: { file: "src/surfaces/Admin/admin.mesh.mx", line: 1, column: 0 },
       hint: "Rename one of the two surfaces so that they differ in more than letter case",

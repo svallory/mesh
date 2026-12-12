@@ -90,16 +90,16 @@ test("the parameter has the scope type: a member the scope lacks fails the type 
 
 test("`before` read through a plain parameter, and `Mesh.privileged` or an entity call in a computed field with one, are still refused", () => {
   const built = (src: string) => buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: src }] }).diagnostics.map((d) => d.code);
-  expect(built(entity(`        check :c [\n          that=(s) => s.before.n > 0\n          code="c"\n          message="m"\n        ]\n`))).toContain("MESH_VALIDATE_BEFORE");
-  expect(built('import { Mesh } from "meshfw"\n' + entity("", "  computed\n    boolean :x(s) { return s.self !== undefined && Mesh.privileged(Task) !== undefined }\n"))).toContain("MESH_COMPUTED_COMPOSES");
-  expect(built(entity("", "  computed\n    boolean :x(s) { return s.self !== undefined && Task.read({}) !== undefined }\n"))).toContain("MESH_COMPUTED_COMPOSES");
+  expect(built(entity(`        check :c [\n          that=(s) => s.before.n > 0\n          code="c"\n          message="m"\n        ]\n`))).toContain("mesh_check_before");
+  expect(built('import { Mesh } from "meshfw"\n' + entity("", "  computed\n    boolean :x(s) { return s.self !== undefined && Mesh.privileged(Task) !== undefined }\n"))).toContain("mesh_model_computed_composes");
+  expect(built(entity("", "  computed\n    boolean :x(s) { return s.self !== undefined && Task.read({}) !== undefined }\n"))).toContain("mesh_model_computed_composes");
   // `tx` is no scope name any more: through a plain parameter it is an unknown member, which TypeScript refuses.
-  expect(built(entity("", "  computed\n    boolean :x(s) { return s.tx !== undefined }\n"))).not.toContain("MESH_COMPUTED_COMPOSES");
+  expect(built(entity("", "  computed\n    boolean :x(s) { return s.tx !== undefined }\n"))).not.toContain("mesh_model_computed_composes");
 });
 
 // A computed field is worked out on a loaded record, which has no earlier version: `before` exists only in the steps of an
-// action. However the body reaches it, the build says so once, as it does for a check (MESH_VALIDATE_BEFORE) and a policy.
-describe("a computed field that reads `before` is MESH_COMPUTED_BEFORE", () => {
+// action. However the body reaches it, the build says so once, as it does for a check (mesh_check_before) and a policy.
+describe("a computed field that reads `before` is mesh_model_computed_before", () => {
   const withComputed = (line: string, attributes = "") => `entity :Task
   attributes
     uuid :id primary-key
@@ -142,17 +142,17 @@ ${attributes}  computed
   ])("%s: exactly one error, with the message and the fix", (_, line, at) => {
     const source = withComputed(line);
     const diagnostics = diagnosticsOf(source);
-    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "MESH_COMPUTED_BEFORE", MESSAGE, FIX]]);
+    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "mesh_model_computed_before", MESSAGE, FIX]]);
     expect(source.slice(diagnostics[0]!.position.offset)).toStartWith(at);
     expect(diagnostics[0]!.position.line).toBe(source.slice(0, diagnostics[0]!.position.offset).split("\n").length);
   });
 
   test("each `before` a translated body reads is reported, and a root read without destructuring it keeps its plain-code warning", () => {
     expect(brief(withComputed("boolean :grew({ before }) { return before !== null && before?.n === 1 }"), 10))
-      .toEqual([["error", "MESH_COMPUTED_BEFORE", "before !=="], ["error", "MESH_COMPUTED_BEFORE", "before?.n "]]);
+      .toEqual([["error", "mesh_model_computed_before", "before !=="], ["error", "mesh_model_computed_before", "before?.n "]]);
     // One expression that names `before` without destructuring it is plain code, as in a check: the warning and the error.
     expect(brief(withComputed("boolean :grew() { return before !== null }"), 10).sort())
-      .toEqual([["error", "MESH_COMPUTED_BEFORE", "() { retur"], ["warning", "MESH_EXPR_PLAIN", "before !=="]]);
+      .toEqual([["error", "mesh_model_computed_before", "() { retur"], ["warning", "mesh_expression_plain", "before !=="]]);
   });
 
   test("the neighbours stay legal: a step's `before`, a member or a local named `before`, and a check keeps its own code", () => {
@@ -163,13 +163,13 @@ ${attributes}  computed
       expect(diagnosticsOf(withComputed(line, "    integer :before\n")), line).toEqual([]);
     // A rest or plain parameter reaches `before` only by reading it: the word elsewhere in the body is no read of it.
     for (const line of ["boolean :x({ ...rest }) { return &before !== null }", 'boolean :x({ ...rest }) { const t = rest.self.title; return t !== "before" }', "boolean :x(s) { return s.self.before !== null }"])
-      expect(diagnosticsOf(withComputed(line, "    integer :before\n")).map((d) => d.code), line).not.toContain("MESH_COMPUTED_BEFORE");
+      expect(diagnosticsOf(withComputed(line, "    integer :before\n")).map((d) => d.code), line).not.toContain("mesh_model_computed_before");
     // A parameter of a list method named `before` hides the root: plain code with its warning, and no error.
-    expect(brief(withComputed("boolean :any() { return [&n].some((before) => before > 0) }"), 6)).toEqual([["warning", "MESH_EXPR_PLAIN", "[&n].s"]]);
+    expect(brief(withComputed("boolean :any() { return [&n].some((before) => before > 0) }"), 6)).toEqual([["warning", "mesh_expression_plain", "[&n].s"]]);
     // An object key and a string that spell it read nothing.
     expect(diagnosticsOf(withComputed('json :shape() { return { before: &n, note: "before" } }'))).toEqual([]);
     // In a check the code is the check's, not this one.
     const check = withComputed("boolean :big() { return &n > 1 }").replace("      do\n", "      validate\n        check :c that=({ before }) => before !== null code=\"c\" message=\"m\"\n      do\n");
-    expect(diagnosticsOf(check).map((d) => d.code)).toEqual(["MESH_VALIDATE_BEFORE"]);
+    expect(diagnosticsOf(check).map((d) => d.code)).toEqual(["mesh_check_before"]);
   });
 });

@@ -21,13 +21,13 @@ const brief = (d: Diagnostic) => ({ code: d.code, message: d.message, at: `${d.p
 const build = (filters: readonly string[], extra = "", more: Record<string, string> = {}) => fixture.build(invoice(filters, extra), more);
 const FIX_COMPUTED = "rewrite computed :label as one expression Mesh translates, or write the condition over the members it reads";
 
-describe("MESH_EXPR_NOT_SQL", () => {
+describe("mesh_expression_not_sql", () => {
   test("a filter that reads a computed field Mesh runs in memory, directly or through another, names the field and why", () => {
     const built = build(['() => &customer.label === "a!"', '() => &shout === "a!"']);
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_EXPR_NOT_SQL", message: "the filter of read :r0 of billing.Invoice must run as SQL, and &customer.label is a computed field Mesh runs in memory (arithmetic on values that are not numbers)",
+      { code: "mesh_expression_not_sql", message: "the filter of read :r0 of billing.Invoice must run as SQL, and &customer.label is a computed field Mesh runs in memory (arithmetic on values that are not numbers)",
         at: `billing/invoice.mesh.mx:${built.source.indexOf("&customer.label ===")}`, fix: FIX_COMPUTED },
-      { code: "MESH_EXPR_NOT_SQL", message: "the filter of read :r1 of billing.Invoice must run as SQL, and &shout reads computed :label of billing.Customer, which Mesh runs in memory (arithmetic on values that are not numbers)",
+      { code: "mesh_expression_not_sql", message: "the filter of read :r1 of billing.Invoice must run as SQL, and &shout reads computed :label of billing.Customer, which Mesh runs in memory (arithmetic on values that are not numbers)",
         at: `billing/invoice.mesh.mx:${built.source.indexOf("&shout ===")}`, fix: FIX_COMPUTED },
     ]);
   });
@@ -35,14 +35,14 @@ describe("MESH_EXPR_NOT_SQL", () => {
   test("a path read from a quantifier's element is named from that element, as written", () => {
     const built = build(['() => &lines.some((l) => l.invoice.customer.label === "x")', "() => &customer.invoices.some((i) => i.nLines > 1)"]);
     expect(errors(built.diagnostics).map((d) => [d.code, d.message, d.hint])).toEqual([
-      ["MESH_EXPR_NOT_SQL", "the filter of read :r0 of billing.Invoice must run as SQL, and l.invoice.customer.label is a computed field Mesh runs in memory (arithmetic on values that are not numbers)", FIX_COMPUTED],
+      ["mesh_expression_not_sql", "the filter of read :r0 of billing.Invoice must run as SQL, and l.invoice.customer.label is a computed field Mesh runs in memory (arithmetic on values that are not numbers)", FIX_COMPUTED],
     ]);
   });
 
   test("a sort key that is a computed field Mesh runs in memory is refused at the key", () => {
     const built = build([], "    read :sorted\n      sort\n        asc &dueOn\n        desc &shout\n");
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_EXPR_NOT_SQL", message: "the sort of read :sorted of billing.Invoice must run as SQL, and &shout reads computed :label of billing.Customer, which Mesh runs in memory (arithmetic on values that are not numbers)",
+      { code: "mesh_expression_not_sql", message: "the sort of read :sorted of billing.Invoice must run as SQL, and &shout reads computed :label of billing.Customer, which Mesh runs in memory (arithmetic on values that are not numbers)",
         at: `billing/invoice.mesh.mx:${built.source.indexOf("&shout\n")}`, fix: FIX_COMPUTED },
     ]);
   });
@@ -50,7 +50,7 @@ describe("MESH_EXPR_NOT_SQL", () => {
   test("a quantifier over a list that is not a relationship of the record, when it reads the record", () => {
     const built = build(["({ actor }) => actor.ids.some((i) => i === &id)"]);
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_EXPR_NOT_SQL", message: "the filter of read :r0 of billing.Invoice must run as SQL, and `some` here goes over a list that is not a relationship of the record, which a query cannot do",
+      { code: "mesh_expression_not_sql", message: "the filter of read :r0 of billing.Invoice must run as SQL, and `some` here goes over a list that is not a relationship of the record, which a query cannot do",
         at: `billing/invoice.mesh.mx:${built.source.indexOf("actor.ids.some")}`, fix: "go over a has-many of the record, or test the list in a helper that does not read the record" },
     ]);
   });
@@ -59,7 +59,7 @@ describe("MESH_EXPR_NOT_SQL", () => {
     const node = FILES["billing/node.mesh.mx"]!.replace("  actions auto=[:read]\n", "  actions auto=[:read]\n    read :deep filter=() => &depth > 2\n");
     const built = build([], "", { "billing/node.mesh.mx": node });
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_EXPR_NOT_SQL", message: "the filter of read :deep of billing.Node must run as SQL, and computed :depth reaches itself again through a relationship, which a query cannot unfold",
+      { code: "mesh_expression_not_sql", message: "the filter of read :deep of billing.Node must run as SQL, and computed :depth reaches itself again through a relationship, which a query cannot unfold",
         at: `billing/node.mesh.mx:${node.indexOf("&depth > 2")}`, fix: "store the value in an attribute, or write the condition over a fixed number of steps" },
     ]);
   });
@@ -75,20 +75,20 @@ describe("MESH_EXPR_NOT_SQL", () => {
     expect(errors(chain(31).built.diagnostics)).toEqual([]);
     const { built, source } = chain(32);
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_EXPR_NOT_SQL", message: "the filter of read :deep of billing.Invoice must run as SQL, and computed :big reaches itself again through a relationship, which a query cannot unfold",
+      { code: "mesh_expression_not_sql", message: "the filter of read :deep of billing.Invoice must run as SQL, and computed :big reaches itself again through a relationship, which a query cannot unfold",
         at: `billing/invoice.mesh.mx:${source.indexOf("&c0\n")}`, fix: "store the value in an attribute, or write the condition over a fixed number of steps" },
     ]);
   });
 
   test("one function with two problems reports both; one that holds an error gets no second", () => {
     const both = build(['() => &customer.label === "a" && &customer.meta !== null']);
-    expect(errors(both.diagnostics).map((d) => d.code)).toEqual(["MESH_EXPR_NOT_SQL", "MESH_FILTER_TYPE"]);
+    expect(errors(both.diagnostics).map((d) => d.code)).toEqual(["mesh_expression_not_sql", "mesh_action_filter_type"]);
     const unknown = build(['() => &nope === "a" && &customer.label === "a"']);
-    expect(errors(unknown.diagnostics).map((d) => d.code)).toEqual(["MESH_UNKNOWN_MEMBER"]);
+    expect(errors(unknown.diagnostics).map((d) => d.code)).toEqual(["mesh_reference_unknown_member"]);
     // An error inside a computed body the filter or a sort key inlines is the one reported, not a second at the read.
     const customer = FILES["billing/customer.mesh.mx"]!.replace("    string :label()", "    boolean :bad() { return &nope === 1 }\n    string :label()");
     const inlined = fixture.build(invoice(["() => &customer.bad"], "    read :sorted\n      sort\n        asc &cb\n", "    boolean :cb() { return &customer.bad }\n"), { "billing/customer.mesh.mx": customer });
-    expect(errors(inlined.diagnostics).map((d) => [d.code, d.position.file])).toEqual([["MESH_UNKNOWN_MEMBER", "billing/customer.mesh.mx"]]);
+    expect(errors(inlined.diagnostics).map((d) => [d.code, d.position.file])).toEqual([["mesh_reference_unknown_member", "billing/customer.mesh.mx"]]);
   });
 });
 
@@ -113,32 +113,32 @@ describe("a rollup where SQL is required (m10-rollups, R22)", () => {
 
   test("a rollup whose filter holds an error gets no second error at the read", () => {
     const built = fixture.build(invoice(["() => &badLines > 0"], "", "    count :badLines of=&lines filter=(l) => l.qty > &total\n"));
-    expect(errors(built.diagnostics).map((d) => [d.code, d.position.offset])).toEqual([["MESH_ROLLUP_FILTER", built.source.indexOf("&total\n")]]);
+    expect(errors(built.diagnostics).map((d) => [d.code, d.position.offset])).toEqual([["mesh_relationship_rollup_filter", built.source.indexOf("&total\n")]]);
   });
 
   // The filter reads back into the rollup it belongs to (R18 forbids it): lowering stops at the rollup it is already in,
-  // so the read, the sort key and the policy each get no error of their own, only the filter's MESH_ROLLUP_FILTER.
+  // so the read, the sort key and the policy each get no error of their own, only the filter's mesh_relationship_rollup_filter.
   test("a rollup whose filter reads that rollup again, at a filter, a sort key and a policy, gives only the filter's error", () => {
     const source = invoice(["() => &c > 0"], "    read :sorted\n      sort\n        desc &c\n", "    count :c of=&lines filter=(l) => l.invoice.c > 0\n")
       .replace("    policy :open\n      authorize-if=() => true\n", "    policy :open types=[:read]\n      authorize-if=() => &c > 0\n    policy :writes types=[:create, :update, :destroy]\n      authorize-if=() => true\n");
     const built = fixture.build(source);
-    expect(errors(built.diagnostics).map((d) => d.code)).toEqual(["MESH_ROLLUP_FILTER"]);
+    expect(errors(built.diagnostics).map((d) => d.code)).toEqual(["mesh_relationship_rollup_filter"]);
   });
 
   test("a rollup whose filter reaches it through another entity gives only the filter's error", () => {
     const customer = FILES["billing/customer.mesh.mx"]!.replace("    string :label()", "    count :big of=&invoices filter=(i) => i.customer.big > 2\n    string :label()");
     expect(customer).toContain("count :big");
     const built = fixture.build(invoice(["() => &customer.big > 0"]), { "billing/customer.mesh.mx": customer });
-    expect(errors(built.diagnostics).map((d) => [d.code, d.position.file])).toEqual([["MESH_ROLLUP_FILTER", "billing/customer.mesh.mx"]]);
+    expect(errors(built.diagnostics).map((d) => [d.code, d.position.file])).toEqual([["mesh_relationship_rollup_filter", "billing/customer.mesh.mx"]]);
   });
 });
 
-describe("a json member read inside an inlined computed body (MESH_FILTER_TYPE, MESH_SORT_TYPE)", () => {
+describe("a json member read inside an inlined computed body (mesh_action_filter_type, mesh_action_sort_type)", () => {
   test("is refused at the read inside the body", () => {
     const customer = FILES["billing/customer.mesh.mx"]!.replace("    string :label()", "    boolean :described() { return &meta !== null }\n    string :label()");
     const built = build(["() => &customer.described"], "", { "billing/customer.mesh.mx": customer });
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_FILTER_TYPE", message: "&meta is :json, which a filter cannot use: the database does not look inside it", at: `billing/customer.mesh.mx:${customer.indexOf("&meta !== null")}`, fix: null },
+      { code: "mesh_action_filter_type", message: "&meta is :json, which a filter cannot use: the database does not look inside it", at: `billing/customer.mesh.mx:${customer.indexOf("&meta !== null")}`, fix: null },
     ]);
   });
 
@@ -146,7 +146,7 @@ describe("a json member read inside an inlined computed body (MESH_FILTER_TYPE, 
     const customer = FILES["billing/customer.mesh.mx"]!.replace("    string :label()", "    boolean :described() { return &meta !== null }\n    string :label()");
     const built = fixture.build(invoice([], "    read :sorted\n      sort\n        asc &cd\n", "    boolean :cd() { return &customer.described }\n"), { "billing/customer.mesh.mx": customer });
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_SORT_TYPE", message: "&meta is :json, which a sort cannot use: the database does not look inside it", at: `billing/customer.mesh.mx:${customer.indexOf("&meta !== null")}`, fix: null },
+      { code: "mesh_action_sort_type", message: "&meta is :json, which a sort cannot use: the database does not look inside it", at: `billing/customer.mesh.mx:${customer.indexOf("&meta !== null")}`, fix: null },
     ]);
   });
 });
@@ -177,7 +177,7 @@ describe("legal neighbours build clean", () => {
   });
 });
 
-describe("the capabilities a condition needs (MESH_CAPABILITY)", () => {
+describe("the capabilities a condition needs (mesh_config_capability)", () => {
   const adapter = (capabilities: string[]) => ({ kind: "data-adapter" as const, name: "test", build: "x", options: {}, capabilities: { adapter: "test", capabilities } }) as never;
   const lines = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => `${d.position.offset} ${d.message} | ${d.hint}`);
   test("a condition needs conditions; one that crosses a relationship needs joins, at each crossing", () => {
@@ -241,9 +241,9 @@ describe("a read policy that reads the record is lowered as a filter is (M10)", 
   test("each problem lowering finds is reported at the construct, with the policy's subject", () => {
     const built = fixture.build(withPolicy('      authorize-if=() => &shout === "x" || &nLines > 2 || &customer.meta !== null\n'));
     expect(errors(built.diagnostics).map(brief)).toEqual([
-      { code: "MESH_EXPR_NOT_SQL", message: `${head}, and &shout reads computed :label of billing.Customer, which Mesh runs in memory (arithmetic on values that are not numbers)`,
+      { code: "mesh_expression_not_sql", message: `${head}, and &shout reads computed :label of billing.Customer, which Mesh runs in memory (arithmetic on values that are not numbers)`,
         at: `billing/invoice.mesh.mx:${built.source.indexOf("&shout ===")}`, fix: FIX_COMPUTED },
-      { code: "MESH_FILTER_TYPE", message: "&customer.meta is :json, which a read policy cannot use: it is a filter on the query, and the database does not look inside it",
+      { code: "mesh_action_filter_type", message: "&customer.meta is :json, which a read policy cannot use: it is a filter on the query, and the database does not look inside it",
         at: `billing/invoice.mesh.mx:${built.source.indexOf("&customer.meta")}`, fix: null },
     ]);
   });

@@ -41,7 +41,7 @@ export function typeName(name: string, position: SourcePosition): string {
   const result = pascalCase(name);
   if (!IDENTIFIER.test(result))
     throw emitError(
-      "MESH_EMIT_NAME",
+      "mesh_emit_name",
       `${JSON.stringify(name)} does not become a valid TypeScript type name`,
       position,
     );
@@ -203,7 +203,7 @@ export function inputNames(action: Pick<Action, "name" | "position">, entity: En
   return { name, validator: schemaName(name) };
 }
 /**
- * Two actions whose inputs would get one generated name are `MESH_EMIT_NAME` naming both: PascalCase drops the
+ * Two actions whose inputs would get one generated name are `mesh_emit_name` naming both: PascalCase drops the
  * underscores inside and at the end of a name, so `fooBar` and `foo_bar`, or `archive` and `archive_`, give one type.
  * The build fails rather than spell the names apart, so that every generated name stays the PascalCase of the action
  * (PR #92).
@@ -214,7 +214,7 @@ function checkInputNames(entity: Entity, inputs: readonly PlannedInput[]): void 
     for (const [kind, name] of [["type", input.name], ["value", input.validator]] as const) {
       const other = taken.get(name);
       if (other !== undefined)
-        throw emitError("MESH_EMIT_NAME", `Entity ${entity.fqn} would generate the ${kind} ${name} twice: for :${other} and for :${input.action}`, input.position, "Rename one of the two actions");
+        throw emitError("mesh_emit_name", `Entity ${entity.fqn} would generate the ${kind} ${name} twice: for :${other} and for :${input.action}`, input.position, "Rename one of the two actions");
       taken.set(name, input.action);
     }
   }
@@ -270,13 +270,13 @@ export function effectiveActions(entity: Entity): Action[] {
 export function entityInputs(
   entity: Entity,
   document: ModelDocument,
-  /** False when the inputs are planned for a relate's items: the actions it names hold no `relate` (`MESH_RELATE_ACTION`), and planning one would recurse. */
+  /** False when the inputs are planned for a relate's items: the actions it names hold no `relate` (`mesh_action_relate_action`), and planning one would recurse. */
   relate = true,
 ): PlannedInput[] {
   const key = entity.attributes.find((a) => a.primaryKey);
   if (!key)
     throw emitError(
-      "MESH_EMIT_KEY",
+      "mesh_emit_key",
       `Entity ${entity.fqn} has no primary key`,
       entity.position,
     );
@@ -301,7 +301,7 @@ export function entityInputs(
           );
           if (!relation)
             throw emitError(
-              "MESH_UNKNOWN_MEMBER",
+              "mesh_reference_unknown_member",
               `Unknown input &${input.ref.name}`,
               input.ref.position,
             );
@@ -314,14 +314,14 @@ export function entityInputs(
           );
           if (!reference)
             throw emitError(
-              "MESH_UNKNOWN_ENTITY",
+              "mesh_reference_unknown_entity",
               `Imported entity ${relation.entity.identifier} is not in the model`,
               relation.position,
             );
           const relatedKey = reference.attributes.find((a) => a.primaryKey);
           if (!relatedKey)
             throw emitError(
-              "MESH_EMIT_KEY",
+              "mesh_emit_key",
               `Entity ${reference.fqn} has no primary key`,
               reference.position,
             );
@@ -337,13 +337,13 @@ export function entityInputs(
       }
       if (fields.some((f) => f.attribute.name === field.name))
         throw emitError(
-          "MESH_DUPLICATE_INPUT",
+          "mesh_name_duplicate_input",
           `Input ${field.name} conflicts with the row selector`,
           field.position,
         );
       if (action.kind === "read" && (queryFieldsOf(entity) as readonly string[]).includes(field.name))
         throw emitError(
-          "MESH_DUPLICATE_INPUT",
+          "mesh_name_duplicate_input",
           `Input ${field.name} conflicts with the ${queryFieldsOf(entity).join(", ")} that a read takes from its caller`,
           field.position,
           `Rename the argument of read :${action.name}`,
@@ -358,7 +358,7 @@ export function entityInputs(
     for (const field of derivedInputs(entity, action)) {
       if (field.source === "relate" && !relate) continue;
       if (fields.some((f) => f.attribute.name === field.name))
-        throw emitError("MESH_DUPLICATE_INPUT", `Input ${field.name} conflicts with the row selector`, field.step.position);
+        throw emitError("mesh_name_duplicate_input", `Input ${field.name} conflicts with the row selector`, field.step.position);
       if (field.source === "lock")
         fields.push({
           attribute: { name: field.name, type: "integer", nullable: field.nullable, position: field.step.position },
@@ -393,13 +393,13 @@ function relatedItems(entity: Entity, document: ModelDocument, step: RelateStep)
   const key = target?.attributes.find((attribute) => attribute.primaryKey);
   // The build refused every other case (`checkLockRelate`); a model that reaches here without one was not checked.
   if (!relation?.inverse || !target || !key)
-    throw emitError("MESH_RELATE_STEP", `\`relate &${step.relationship.name}\` of ${entity.fqn} does not name a has-many the build resolved`, step.relationship.position);
+    throw emitError("mesh_action_relate_step", `\`relate &${step.relationship.name}\` of ${entity.fqn} does not name a has-many the build resolved`, step.relationship.position);
   const inverse = relation.inverse;
   const own = entityInputs(target, document, false);
   const fieldsOf = (name: string | undefined) => {
     if (name === undefined) return undefined;
     const input = own.find((candidate) => candidate.action === name);
-    if (!input) throw emitError("MESH_UNKNOWN_ACTION", `:${name} is not an action of ${target.fqn}`, step.position);
+    if (!input) throw emitError("mesh_reference_unknown_action", `:${name} is not an action of ${target.fqn}`, step.position);
     return input.fields;
   };
   const updated = fieldsOf(step.update?.name);
@@ -456,10 +456,10 @@ export function namespaceName(folder: string): string {
  *
  * Two entities never get one local, and no local is one of Mesh's own. The last part is the role and the one before it
  * the entity's name, so two equal locals name entities with one name in folders whose namespace names are equal, and
- * each barrel refuses two folders that normalise alike (`MESH_EMIT_NAME` in `moduleView`): those are one entity,
+ * each barrel refuses two folders that normalise alike (`mesh_emit_name` in `moduleView`): those are one entity,
  * since FQNs are unique. `$` appears in no folder name and no entity name (an entity's name is the converted
- * one, letters and digits only, else `MESH_ENTITY_NAME`), and the refusal of a `$` at the start of an import binding keeps
- * it out of the front of every name an entity file imports, a helper or an entity's alias (`MESH_HELPER_NAME` in
+ * one, letters and digits only, else `mesh_name_entity`), and the refusal of a `$` at the start of an import binding keeps
+ * it out of the front of every name an entity file imports, a helper or an entity's alias (`mesh_name_helper` in
  * `front-end/build.ts`), so no authored name is one of these locals; every such local has at least two `$`, where
  * Mesh's own imports (`$Comparison`) have one.
  */

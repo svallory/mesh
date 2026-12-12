@@ -84,7 +84,7 @@ describe("mesh build and the project's tsconfig.json", () => {
     const failed = await mesh(older, "build");
     expect(failed.code).toBe(1);
     expect(failed.stdout).toBe("");
-    expect(failed.stderr).toContain("MESH_EXPR_FREE_VARIABLE");
+    expect(failed.stderr).toContain("mesh_expression_free_variable");
     expect(failed.stderr).toContain("this project compiles against ES2024");
     expect(await exists(join(older, "tsconfig.json"))).toBe(false);
   }, 30_000);

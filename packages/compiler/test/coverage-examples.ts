@@ -72,11 +72,11 @@ export function coverageProject(tag: string, option: string | undefined, example
   ] };
   // A lock guards an update or a destroy and counts in a required integer: under `update :work`, on Sample's `version`.
   const attributes = node("attributes", [node("uuid :id primary-key"), node("string :title"), node("boolean :done"), ...(tag === "lock" ? [node("integer :version default=1")] : [])]);
-  // A `has-one` example follows Line's only `belongs-to` back, which a `has-many` beside it could not follow too (`MESH_HAS_ONE_SHARED_KEY`).
+  // A `has-one` example follows Line's only `belongs-to` back, which a `has-many` beside it could not follow too (`mesh_relationship_has_one_shared_key`).
   const relationships = node("relationships", tag === "has-one" ? [] : [node("has-many :lines entity=Line")]);
   // `&custom` is a read, which `on:load=`, a policy and a sort can name; an `always` block's `actions=` names no read
-  // (`MESH_OPTION_VALUE`), so for that cell it is an update. Line reaches Sample through its `belongs-to`, so Sample has
-  // the auto read a load runs (`MESH_ON_LOAD`), unless the cell is an `actions` line of its own.
+  // (`mesh_option_value`), so for that cell it is an update. Line reaches Sample through its `belongs-to`, so Sample has
+  // the auto read a load runs (`mesh_action_on_load`), unless the cell is an `actions` line of its own.
   const actions = node("actions auto=[:read]", [node(tag === "always" && option === "actions" ? "update :custom" : "read :custom")]);
   // `check &valid` uses a check the entity's `checks` section declares.
   const named = tag === "check" && option === "member" ? [node("checks", [node('check :valid that=() => true code="invalid" message="Invalid input"')])] : [];

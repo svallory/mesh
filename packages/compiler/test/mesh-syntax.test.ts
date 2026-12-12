@@ -95,27 +95,27 @@ describe("a diagnostic in the parsed file has no `file` (it names only another f
 
 // MX 0.1.0-alpha.28: Mesh's syntax table sets `tagShorthands: false`, so a line head has no `#id` or `.class` shorthand and no
 // implicit `div`. A `.` continues the tag name (`billing.InvoiceVoided` is one tag); a `#` anywhere in a head, or a
-// head that starts with `.`, is `MESH_NO_TAG_SHORTHAND` at that character; an empty part of a dotted name is
-// `MESH_INVALID_TAG_NAME` at the dots. Each is an error of the build, at a position, with a Mesh code.
+// head that starts with `.`, is `mesh_parse_no_tag_shorthand` at that character; an empty part of a dotted name is
+// `mesh_tag_invalid_name` at the dots. Each is an error of the build, at a position, with a Mesh code.
 describe("line heads under tagShorthands: false", () => {
   const entity = (head: string) => `entity :T\n  attributes\n    uuid :id primary-key\n  ${head}\n`;
   const built = (source: string) =>
     buildModel({ root: "/project", files: [{ file: "t/t.mesh.mx", source }] }).diagnostics.map((d) => [d.severity, d.code, d.position.line, d.position.column]);
 
-  test("`#x`, `.x` and a `#` inside a head are MESH_NO_TAG_SHORTHAND at the `#` or the leading `.`", () => {
+  test("`#x`, `.x` and a `#` inside a head are mesh_parse_no_tag_shorthand at the `#` or the leading `.`", () => {
     for (const [head, at] of [["#x", 0], [".x", 0], ["a#b", 1], ["billing.Invoice#x", 15], ["a#", 1]] as const)
-      expect(built(entity(head)), head).toEqual([["error", "MESH_NO_TAG_SHORTHAND", 4, 2 + at]]);
+      expect(built(entity(head)), head).toEqual([["error", "mesh_parse_no_tag_shorthand", 4, 2 + at]]);
     // The same at the top of a file, outside any section.
-    expect(built("#x\n")).toEqual([["error", "MESH_NO_TAG_SHORTHAND", 1, 0]]);
-    expect(built(".x\n")).toEqual([["error", "MESH_NO_TAG_SHORTHAND", 1, 0]]);
+    expect(built("#x\n")).toEqual([["error", "mesh_parse_no_tag_shorthand", 1, 0]]);
+    expect(built(".x\n")).toEqual([["error", "mesh_parse_no_tag_shorthand", 1, 0]]);
   });
 
-  test("`a.` and `a..b` are MESH_INVALID_TAG_NAME at the dots", () => {
+  test("`a.` and `a..b` are mesh_tag_invalid_name at the dots", () => {
     for (const [head, at] of [["a.", 1], ["a..b", 1], ["billing.Invoice.", 15], ["a...b", 1]] as const)
-      expect(built(entity(head)), head).toEqual([["error", "MESH_INVALID_TAG_NAME", 4, 2 + at]]);
+      expect(built(entity(head)), head).toEqual([["error", "mesh_tag_invalid_name", 4, 2 + at]]);
   });
 
-  test("a dotted head is one tag, never a tag with a class; outside a section that lists references it is MESH_UNKNOWN_TAG", () => {
+  test("a dotted head is one tag, never a tag with a class; outside a section that lists references it is mesh_tag_unknown", () => {
     const source = entity("billing.InvoiceVoided");
     const { ir, diagnostics } = lowerSource(source, "/v/t.mesh.mx", { dialect: SYNTAX_DIALECT, ...BASE });
     expect(diagnostics).toEqual([]);
@@ -125,7 +125,7 @@ describe("line heads under tagShorthands: false", () => {
     // Only a section that lists references (an owner's `events` and `commands`) claims a dotted head; `entity` does not.
     const result = buildModel({ root: "/project", files: [{ file: "t/t.mesh.mx", source }] });
     expect(result.diagnostics.map((d) => [d.code, d.position.line, d.position.column, d.message])).toEqual([
-      ["MESH_UNKNOWN_TAG", 4, 2, "`billing.InvoiceVoided` is not a known tag in the `mesh` dialect"],
+      ["mesh_tag_unknown", 4, 2, "`billing.InvoiceVoided` is not a known tag in the `mesh` dialect"],
     ]);
   });
 });
@@ -167,7 +167,7 @@ describe("the transaction row", () => {
     });
     expect(lower("return %.now !== null")).toEqual([]);
     // An operand only: never a modulo, and `%` or `%name` alone is no row.
-    for (const body of ["return 1 %.now", "return %now", "return %"]) expect(lower(body), body).toEqual(["MESH_PARSE_EXPRESSION"]);
+    for (const body of ["return 1 %.now", "return %now", "return %"]) expect(lower(body), body).toEqual(["mesh_parse_expression"]);
   });
 });
 
@@ -235,10 +235,10 @@ describe("Mesh's rows under MX alpha.26: prefix operators, await and conditional
   // Still unarmed (the MX lead, 2026-10-13): a keyword glued to a mark (`typeof&n`, `f(await&a)`), filed in MX core, and, on
   // purpose, a `:` right after a bare `yield` in a generator (`c ? yield :b` is valid JavaScript). Each is a loud parse error, not
   // a silent misreading; a test fails here the day MX arms one.
-  test("a keyword glued to a mark (`typeof&n`, `await&a`) and `{ k: yield :b }` stay unarmed: MESH_PARSE_EXPRESSION", () => {
+  test("a keyword glued to a mark (`typeof&n`, `await&a`) and `{ k: yield :b }` stay unarmed: mesh_parse_expression", () => {
     for (const body of ["return typeof&n", "return await&a", "return f(await&a)", "const g = function* () { return { k: yield :b } }; return true"]) {
       const { codes, marked } = lower(body);
-      expect(codes, body).toEqual(["MESH_PARSE_EXPRESSION"]);
+      expect(codes, body).toEqual(["mesh_parse_expression"]);
       expect(marked, body).toEqual([]);
     }
   });

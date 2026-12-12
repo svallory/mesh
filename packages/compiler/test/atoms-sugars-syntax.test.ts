@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { SYNTAX_DIALECT } from "./syntax-dialect.ts";
 import { ATOM, NAME_SUGAR, atomsHooks } from "../src/front-end/syntax/atoms-sugars.ts";
 import { MEMBER } from "../src/front-end/syntax/member.ts";
-import { ATOM_VALUE, MESH_SYNTAX } from "../src/front-end/syntax/mesh.ts";
+import { ATOM_VALUE, MESH_SYNTAX_TABLE } from "../src/front-end/syntax/mesh.ts";
 
 const lower = (source: string) => lowerSource(source, "/v/x.mesh.mx", { dialect: SYNTAX_DIALECT });
 
@@ -69,10 +69,10 @@ describe("atoms in every position", () => {
   test("a second `:name` is the duplicate rule (MX warns and the last wins; Mesh's build makes it an error), not a parse error", () => {
     const result = lower("<div :a :b/>");
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ severity: "warning", code: "MESH_DUPLICATE_OPTION" });
+    expect(result.diagnostics[0]).toMatchObject({ severity: "warning", code: "mesh_option_duplicate" });
     // The later name is the declaration's name (`mesh-syntax.md`, the name slot).
     const line = lower("string :a :b\n");
-    expect(line.diagnostics.map((d) => [d.code, d.column])).toEqual([["MESH_DUPLICATE_OPTION", 7]]);
+    expect(line.diagnostics.map((d) => [d.code, d.column])).toEqual([["mesh_option_duplicate", 7]]);
     const tag = line.ir?.body.find((each) => each.kind === "DelegatedTag");
     if (tag?.kind !== "DelegatedTag") throw new Error("no tag");
     expect(tag.tag.attrs.filter((each) => each.kind !== "spread" && each.name === "name")).toMatchObject([{ kind: "static", value: "b", node: { type: "mesh:Atom", name: "b" } }]);
@@ -123,15 +123,15 @@ describe("what the atom rows refuse, in Mesh's words", () => {
   });
 
   test.each([
-    ["<x :a(p)/>", "arguments are not allowed on `:name`: `:a(…)` is name sugar, not method shorthand", 3, "MESH_SYNTAX"],
-    ["<x :n:=y/>", "a bound value is not supported on name sugar; write name=... value:=...", 3, "MESH_SYNTAX"],
+    ["<x :a(p)/>", "arguments are not allowed on `:name`: `:a(…)` is name sugar, not method shorthand", 3, "mesh_syntax_invalid"],
+    ["<x :n:=y/>", "a bound value is not supported on name sugar; write name=... value:=...", 3, "mesh_syntax_invalid"],
     [
       "<x=1 :n=2/>",
       // MX alpha.17 dropped its own error: a spaced `:n` after a value continues the value, so this is Marko's text,
-      // with code `MX_EXPECTED_SINGLE_EXPRESSION` since alpha.18, `MESH_EXPECTED_SINGLE_EXPRESSION` through the dialect's `diagnosticCodes`. Mesh keeps it as written (the message is pinned here, not parsed by Mesh).
+      // with code `MX_EXPECTED_SINGLE_EXPRESSION` since alpha.18, `mesh_parse_expected_single_expression` through the dialect's `diagnosticCodes`. Mesh keeps it as written (the message is pinned here, not parsed by Mesh).
       "Expected a single expression, but found `:` after it.",
       5,
-      "MESH_EXPECTED_SINGLE_EXPRESSION",
+      "mesh_parse_expected_single_expression",
     ],
   ])("%s", (source, message, column, code) => {
     expect(lower(source).diagnostics[0]?.code).toBe(code);
@@ -169,7 +169,7 @@ describe("the rows", () => {
   test("are frozen data a manifest can name", () => {
     for (const row of [ATOM, NAME_SUGAR, MEMBER, ATOM_VALUE]) expect(Object.isFrozen(row)).toBe(true);
     expect(Object.isFrozen(SYNTAX_DIALECT)).toBe(true);
-    expect(Object.isFrozen(MESH_SYNTAX.table)).toBe(true);
+    expect(Object.isFrozen(MESH_SYNTAX_TABLE.table)).toBe(true);
   });
 
   test("the hooks that carry the atom contracts are all there", () => {

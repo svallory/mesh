@@ -158,7 +158,7 @@ export function barrelFolders(entities: readonly Entity[], declarations: readonl
 
 /**
  * One barrel's view. Pure and synchronous. Two exports with one name (an entity and a subfolder namespace, two
- * subfolders whose names normalise alike, a generated type and either) are `MESH_EMIT_NAME` naming both:
+ * subfolders whose names normalise alike, a generated type and either) are `mesh_emit_name` naming both:
  * an entity by FQN, a folder by its path in the project.
  */
 export function moduleView(input: EmitInput, module: string, entities: readonly Entity[], children: readonly BarrelFolder[] = [], declarations: readonly Declaration[] = [], concepts: readonly ConceptDeclaration[] = [], services: readonly Service[] = []): ModuleView {
@@ -168,7 +168,7 @@ export function moduleView(input: EmitInput, module: string, entities: readonly 
   const claim = (name: string, owner: string, where: SourcePosition) => {
     const other = owners.get(name);
     if (other !== undefined)
-      throw emitError("MESH_EMIT_NAME", `${other} and ${owner} would both be exported as ${name} from ${moduleSpecifier(module)}`, where,
+      throw emitError("mesh_emit_name", `${other} and ${owner} would both be exported as ${name} from ${moduleSpecifier(module)}`, where,
         "Rename one of the two: an entity file, an entity, a service or a folder");
     owners.set(name, owner);
   };

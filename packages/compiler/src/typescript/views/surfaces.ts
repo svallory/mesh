@@ -122,7 +122,7 @@ export function surfaceView({ document }: EmitInput, surface: Surface): SurfaceV
   const entityImports: SurfaceEntityImport[] = [];
   const exposures = surface.expose.map((exposure, index): SurfaceExposureView => {
     const entity = document.entities.find((candidate) => candidate.fqn === exposure.entity);
-    if (!entity) throw emitError("MESH_EMIT_NAME", `Surface ${surface.name} exposes ${exposure.entity}, which the model does not hold`, exposure.position);
+    if (!entity) throw emitError("mesh_emit_name", `Surface ${surface.name} exposes ${exposure.entity}, which the model does not hold`, exposure.position);
     const recordName = typeName(entity.name, entity.position);
     // Locals are numbered by line, not named after the exposure: short, and stable when a line is renamed.
     const local = `$${index}`;
@@ -157,7 +157,7 @@ export function surfaceView({ document }: EmitInput, surface: Surface): SurfaceV
     let readLoads = false;
     const actions = exposure.actions.map((listed): SurfaceActionView => {
       const at = effective.findIndex((action) => action.name === listed.name);
-      if (at < 0) throw emitError("MESH_EMIT_NAME", `Surface ${surface.name} lists :${listed.name}, which is not an action of ${entity.fqn}`, listed.position);
+      if (at < 0) throw emitError("mesh_emit_name", `Surface ${surface.name} lists :${listed.name}, which is not an action of ${entity.fqn}`, listed.position);
       const action = effective[at]!;
       const input = inputs[at]!;
       const signature = methodSignature(entity, action, input);

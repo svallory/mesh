@@ -51,30 +51,30 @@ describe("the contracts (MX, so the editor shows them too)", () => {
     expect(mx("architecture :project\n  disable :serviceTouches\n")).toEqual([]);
   });
   test.each([
-    ["no name", "architecture\n", "MESH_MISSING_OPTION", 1, 0],
-    ["the atom form of use", arch("  use :mesh-recommended\n"), "MESH_UNKNOWN_OPTION", 3, 6],
-    ["use alone (checkUseOptions)", arch("  use\n"), "MESH_MISSING_OPTION", 3, 2],
-    ["mixin= in the architecture file", arch("  use mixin=Timestamps\n"), "MESH_UNKNOWN_OPTION", 3, 6],
-    ["a string preset", arch('  use preset="MeshRecommended"\n'), "MESH_OPTION_VALUE", 3, 6],
-    ["a call as preset (the hook)", arch("  use preset=foo()\n"), "MESH_OPTION_VALUE", 3, 6],
-    ["a wrapped preset (the hook)", arch("  use preset=(MeshRecommended)\n"), "MESH_OPTION_VALUE", 3, 13],
-    ["a non-null preset (the hook)", arch("  use preset=MeshRecommended!\n"), "MESH_OPTION_VALUE", 3, 13],
-    ["a string rule name", arch('  disable "service-touches-one-entity"\n'), "MESH_INVALID_OPTION", 3, 10],
-    ["disable with no name", arch("  disable\n"), "MESH_MISSING_OPTION", 3, 2],
-    ["a level that is no level", arch("  severity :x level=:info\n"), "MESH_SYNTAX", 3, 20],
-    ["severity with no level", arch("  severity :x\n"), "MESH_MISSING_OPTION", 3, 2],
-    ["a string level", arch('  severity :x level="error"\n'), "MESH_OPTION_VALUE", 3, 20],
-    ["a line under disable", arch("  disable :x\n    disable :y\n"), "MESH_TAG_NOT_ALLOWED", 4, 4],
-    ["an entity section under architecture", arch("  attributes\n    uuid :id\n"), "MESH_TAG_NOT_ALLOWED", 3, 2],
-    ["disable at the top level", "disable :x\n", "MESH_PARENT_NOT_ALLOWED", 1, 0],
+    ["no name", "architecture\n", "mesh_option_missing", 1, 0],
+    ["the atom form of use", arch("  use :mesh-recommended\n"), "mesh_option_unknown", 3, 6],
+    ["use alone (checkUseOptions)", arch("  use\n"), "mesh_option_missing", 3, 2],
+    ["mixin= in the architecture file", arch("  use mixin=Timestamps\n"), "mesh_option_unknown", 3, 6],
+    ["a string preset", arch('  use preset="MeshRecommended"\n'), "mesh_option_value", 3, 6],
+    ["a call as preset (the hook)", arch("  use preset=foo()\n"), "mesh_option_value", 3, 6],
+    ["a wrapped preset (the hook)", arch("  use preset=(MeshRecommended)\n"), "mesh_option_value", 3, 13],
+    ["a non-null preset (the hook)", arch("  use preset=MeshRecommended!\n"), "mesh_option_value", 3, 13],
+    ["a string rule name", arch('  disable "service-touches-one-entity"\n'), "mesh_option_invalid", 3, 10],
+    ["disable with no name", arch("  disable\n"), "mesh_option_missing", 3, 2],
+    ["a level that is no level", arch("  severity :x level=:info\n"), "mesh_syntax_invalid", 3, 20],
+    ["severity with no level", arch("  severity :x\n"), "mesh_option_missing", 3, 2],
+    ["a string level", arch('  severity :x level="error"\n'), "mesh_option_value", 3, 20],
+    ["a line under disable", arch("  disable :x\n    disable :y\n"), "mesh_tag_not_allowed", 4, 4],
+    ["an entity section under architecture", arch("  attributes\n    uuid :id\n"), "mesh_tag_not_allowed", 3, 2],
+    ["disable at the top level", "disable :x\n", "mesh_tag_parent_not_allowed", 1, 0],
   ])("%s", (_, source, code, line, column) => expect(mx(source)).toEqual([[code, line, column]]));
   // `use` is shared with the mixins an entity includes (R27): under an entity `preset=` is refused at the option (MX keeps
   // one diagnostic per line, so the missing `mixin=` is not restated beside it), and `use` alone is the missing `mixin=`;
   // under the architecture file `mixin=` is refused the same way.
   test("each parent's `use` refuses the other parent's option", () => {
-    expect(mx("entity :E\n  use preset=X\n  attributes\n    uuid :id primary-key\n")).toEqual([["MESH_UNKNOWN_OPTION", 2, 6]]);
-    expect(mx("entity :E\n  use\n  attributes\n    uuid :id primary-key\n")).toEqual([["MESH_MISSING_OPTION", 2, 2]]);
-    expect(mx(arch("  use preset=MeshRecommended mixin=X\n"))).toEqual([["MESH_UNKNOWN_OPTION", 3, 29]]);
+    expect(mx("entity :E\n  use preset=X\n  attributes\n    uuid :id primary-key\n")).toEqual([["mesh_option_unknown", 2, 6]]);
+    expect(mx("entity :E\n  use\n  attributes\n    uuid :id primary-key\n")).toEqual([["mesh_option_missing", 2, 2]]);
+    expect(mx(arch("  use preset=MeshRecommended mixin=X\n"))).toEqual([["mesh_option_unknown", 3, 29]]);
   });
   test("the messages Mesh writes", () => {
     const messages = (source: string) => parseEntitySource(source, `/project/${FILE}`).diagnostics.map((d) => d.message);
@@ -116,7 +116,7 @@ describe("the file builds into nothing", () => {
   });
   test("R4: two roots", () => {
     expect(brief(build({ [FILE]: "architecture :a\narchitecture :b\n" }).diagnostics)).toEqual([
-      [FILE, 2, 0, "MESH_DUPLICATE_ENTITY", "An architecture file must contain exactly one architecture", null],
+      [FILE, 2, 0, "mesh_name_duplicate_entity", "An architecture file must contain exactly one architecture", null],
     ]);
   });
   test("the file's name is an extension of MESH_EXTENSIONS after `architecture`", () => {
@@ -131,7 +131,7 @@ describe("the file builds into nothing", () => {
 
 describe("R2: the file is the one directly in the domain root", () => {
   const misplaced = (file: string, root: string) =>
-    [file, 3, 0, "MESH_ARCHITECTURE_FILE", `The architecture file is ${FILE} directly in the domain root (${root}), and this is ${file}`,
+    [file, 3, 0, "mesh_architecture_file", `The architecture file is ${FILE} directly in the domain root (${root}), and this is ${file}`,
       `move it to ${root === "the project root" ? "" : `${root}/`}${FILE}`];
   test.each([
     [`docs/${FILE}`, undefined, "the project root"],
@@ -150,14 +150,14 @@ describe("R2: the file is the one directly in the domain root", () => {
 
 describe("imports (R7, ruling D40 OD6)", () => {
   test.each([
-    ["a relative import", 'import { List } from "./todo/list.mesh.mx"\n', "MESH_UNKNOWN_IMPORT", "The architecture file imports presets from \"meshfw/architecture\" alone (`import { MeshRecommended } from \"meshfw/architecture\"`)", "remove the import", 0],
-    ["meshfw", 'import { Mesh } from "meshfw"\n', "MESH_UNKNOWN_IMPORT", "The architecture file imports presets from \"meshfw/architecture\" alone (`import { MeshRecommended } from \"meshfw/architecture\"`)", "remove the import", 0],
-    ["a package", 'import { z } from "zod"\n', "MESH_UNKNOWN_IMPORT", "The architecture file imports presets from \"meshfw/architecture\" alone (`import { MeshRecommended } from \"meshfw/architecture\"`)", "remove the import", 0],
-    ["another name", 'import { MeshStrict } from "meshfw/architecture"\n', "MESH_UNKNOWN_IMPORT", "\"meshfw/architecture\" gives `MeshRecommended`, and `MeshStrict` is not it", null, 9],
-    ["a namespace import", 'import * as presets from "meshfw/architecture"\n', "MESH_IMPORT_FORM", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
-    ["a type import", 'import type { MeshRecommended } from "meshfw/architecture"\n', "MESH_IMPORT_FORM", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
-    ["a default import", 'import MeshRecommended from "meshfw/architecture"\n', "MESH_IMPORT_FORM", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
-    ["a side-effect import", 'import "meshfw/architecture"\n', "MESH_IMPORT_FORM", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
+    ["a relative import", 'import { List } from "./todo/list.mesh.mx"\n', "mesh_reference_unknown_import", "The architecture file imports presets from \"meshfw/architecture\" alone (`import { MeshRecommended } from \"meshfw/architecture\"`)", "remove the import", 0],
+    ["meshfw", 'import { Mesh } from "meshfw"\n', "mesh_reference_unknown_import", "The architecture file imports presets from \"meshfw/architecture\" alone (`import { MeshRecommended } from \"meshfw/architecture\"`)", "remove the import", 0],
+    ["a package", 'import { z } from "zod"\n', "mesh_reference_unknown_import", "The architecture file imports presets from \"meshfw/architecture\" alone (`import { MeshRecommended } from \"meshfw/architecture\"`)", "remove the import", 0],
+    ["another name", 'import { MeshStrict } from "meshfw/architecture"\n', "mesh_reference_unknown_import", "\"meshfw/architecture\" gives `MeshRecommended`, and `MeshStrict` is not it", null, 9],
+    ["a namespace import", 'import * as presets from "meshfw/architecture"\n', "mesh_reference_import_form", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
+    ["a type import", 'import type { MeshRecommended } from "meshfw/architecture"\n', "mesh_reference_import_form", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
+    ["a default import", 'import MeshRecommended from "meshfw/architecture"\n', "mesh_reference_import_form", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
+    ["a side-effect import", 'import "meshfw/architecture"\n', "mesh_reference_import_form", "import a preset by name: \"meshfw/architecture\" gives the named export `MeshRecommended`", 'write `import { MeshRecommended } from "meshfw/architecture"`', 0],
   ])("%s", (_, imports, code, message, fix, column) => {
     expect(brief(build({ ...PROJECT, [FILE]: arch("", imports) }).diagnostics)).toEqual([[FILE, 1, column, code, message, fix]]);
   });
@@ -165,25 +165,25 @@ describe("imports (R7, ruling D40 OD6)", () => {
     ["a type import", 'import type { MeshRecommended } from "meshfw/architecture"\n'],
     ["a default import beside a named one", 'import X, { MeshRecommended } from "meshfw/architecture"\n'],
   ])("a preset named by an import refused for its form draws no second error at its use line: %s", (_, imports) => {
-    expect(codes(build({ ...PROJECT, [FILE]: arch("  use preset=MeshRecommended\n", imports) }).diagnostics)).toEqual([[FILE, 1, 0, "MESH_IMPORT_FORM"]]);
+    expect(codes(build({ ...PROJECT, [FILE]: arch("  use preset=MeshRecommended\n", imports) }).diagnostics)).toEqual([[FILE, 1, 0, "mesh_reference_import_form"]]);
   });
 });
 
 describe("use lines", () => {
   test("a preset the file does not import, with the nearest import as advice, or the import to add", () => {
     expect(brief(build({ [FILE]: arch("  use preset=MeshRecomended\n") }).diagnostics)).toEqual([
-      [FILE, 3, 13, "MESH_UNKNOWN_IMPORT", "`MeshRecomended` is not an imported preset: the architecture file includes a preset it imports from \"meshfw/architecture\". Did you mean `MeshRecommended`?", null],
+      [FILE, 3, 13, "mesh_reference_unknown_import", "`MeshRecomended` is not an imported preset: the architecture file includes a preset it imports from \"meshfw/architecture\". Did you mean `MeshRecommended`?", null],
     ]);
     expect(brief(build({ [FILE]: arch("  use preset=MeshRecommended\n", "") }).diagnostics)).toEqual([
-      [FILE, 2, 13, "MESH_UNKNOWN_IMPORT", "`MeshRecommended` is not an imported preset: the architecture file includes a preset it imports from \"meshfw/architecture\"", 'add `import { MeshRecommended } from "meshfw/architecture"`'],
+      [FILE, 2, 13, "mesh_reference_unknown_import", "`MeshRecommended` is not an imported preset: the architecture file includes a preset it imports from \"meshfw/architecture\"", 'add `import { MeshRecommended } from "meshfw/architecture"`'],
     ]);
     // A member of a namespace passes MX's reference check; no preset is a namespace member.
-    expect(codes(build({ [FILE]: arch("  use preset=presets.MeshRecommended\n") }).diagnostics)).toEqual([[FILE, 3, 13, "MESH_UNKNOWN_IMPORT"]]);
+    expect(codes(build({ [FILE]: arch("  use preset=presets.MeshRecommended\n") }).diagnostics)).toEqual([[FILE, 3, 13, "mesh_reference_unknown_import"]]);
   });
   test("one preset used twice, under its name or an alias, is a duplicate at the later line", () => {
     const twice = arch("  use preset=MeshRecommended\n  use preset=R\n", 'import { MeshRecommended, MeshRecommended as R } from "meshfw/architecture"\n');
     expect(brief(build({ [FILE]: twice }).diagnostics)).toEqual([
-      [FILE, 4, 2, "MESH_DUPLICATE_MEMBER", "Duplicate use of the preset MeshRecommended: this file already uses it", "remove this line"],
+      [FILE, 4, 2, "mesh_name_duplicate_member", "Duplicate use of the preset MeshRecommended: this file already uses it", "remove this line"],
     ]);
   });
 });
@@ -203,23 +203,23 @@ describe("settings (R9 to R15, ruling D40 OD3 to OD5)", () => {
     expect(settingsOf(arch("  disable :serviceTouchesOneEntity\n  severity :cross-aggregate level=:error\n"))).toEqual({
       settings: DEFAULTS,
       diagnostics: [
-        [FILE, 3, 10, "MESH_UNKNOWN_RULE", "`:serviceTouchesOneEntity` is not an architecture rule. Did you mean `:service-touches-one-entity`?", fix],
-        [FILE, 4, 11, "MESH_UNKNOWN_RULE", "`:cross-aggregate` is not an architecture rule", fix],
+        [FILE, 3, 10, "mesh_architecture_unknown_rule", "`:serviceTouchesOneEntity` is not an architecture rule. Did you mean `:service-touches-one-entity`?", fix],
+        [FILE, 4, 11, "mesh_architecture_unknown_rule", "`:cross-aggregate` is not an architecture rule", fix],
       ],
     });
     // camelCase and misspelt at once: the nearest rule to the kebab spelling.
     expect(settingsOf(arch("  disable :actionCallsOtherAgregate\n")).diagnostics).toEqual([
-      [FILE, 3, 10, "MESH_UNKNOWN_RULE", "`:actionCallsOtherAgregate` is not an architecture rule. Did you mean `:action-calls-other-aggregate`?", fix],
+      [FILE, 3, 10, "mesh_architecture_unknown_rule", "`:actionCallsOtherAgregate` is not an architecture rule. Did you mean `:action-calls-other-aggregate`?", fix],
     ]);
     expect(settingsOf(arch("  disable :action-calls-other-agregate\n")).diagnostics).toEqual([
-      [FILE, 3, 10, "MESH_UNKNOWN_RULE", "`:action-calls-other-agregate` is not an architecture rule. Did you mean `:action-calls-other-aggregate`?", fix],
+      [FILE, 3, 10, "mesh_architecture_unknown_rule", "`:action-calls-other-agregate` is not an architecture rule. Did you mean `:action-calls-other-aggregate`?", fix],
     ]);
   });
   test("one rule set by two of the file's lines is a duplicate at the later line, which sets nothing", () => {
     for (const second of ["  disable :service-touches-one-entity\n", "  severity :service-touches-one-entity level=:error\n"])
       expect(settingsOf(arch(`  disable :service-touches-one-entity\n${second}`))).toEqual({
         settings: { ...DEFAULTS, "service-touches-one-entity": "off" },
-        diagnostics: [[FILE, 4, 2, "MESH_DUPLICATE_MEMBER", "Duplicate setting of `:service-touches-one-entity`: line 3 already sets it", "keep one line for the rule"]],
+        diagnostics: [[FILE, 4, 2, "mesh_name_duplicate_member", "Duplicate setting of `:service-touches-one-entity`: line 3 already sets it", "keep one line for the rule"]],
       });
   });
   test.each([
@@ -238,26 +238,26 @@ describe("R8: no file imports the architecture file", () => {
   test("by name, at each binding; a binding used as a reference also draws the reference's error", () => {
     const list = 'import { Project } from "../architecture.mesh.mx"\nentity :List\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :project entity=Project\n  actions auto=[:read]\n';
     expect(brief(build({ ...ARCH, "todo/list.mesh.mx": list }).diagnostics)).toEqual([
-      ["todo/list.mesh.mx", 1, 9, "MESH_UNKNOWN_IMPORT", "`Project` is not what ../architecture.mesh.mx declares: it is the architecture file, which declares nothing to import", "remove the import"],
-      ["todo/list.mesh.mx", 6, 31, "MESH_UNKNOWN_ENTITY", "Project is not an imported entity.", null],
+      ["todo/list.mesh.mx", 1, 9, "mesh_reference_unknown_import", "`Project` is not what ../architecture.mesh.mx declares: it is the architecture file, which declares nothing to import", "remove the import"],
+      ["todo/list.mesh.mx", 6, 31, "mesh_reference_unknown_entity", "Project is not an imported entity.", null],
     ]);
   });
   test("as a namespace, once at the import", () => {
     const list = `import * as rules from "../architecture.mesh.mx"\n${LIST}`;
     expect(brief(build({ ...ARCH, "todo/list.mesh.mx": list }).diagnostics)).toEqual([
-      ["todo/list.mesh.mx", 1, 0, "MESH_UNKNOWN_IMPORT", "../architecture.mesh.mx is the architecture file, which declares nothing to import", "remove the import"],
+      ["todo/list.mesh.mx", 1, 0, "mesh_reference_unknown_import", "../architecture.mesh.mx is the architecture file, which declares nothing to import", "remove the import"],
     ]);
   });
   test("in a form readImports refuses (type-only, side-effect, default), once at the import with R8's message", () => {
     for (const statement of ['import type { Project } from "../architecture.mesh.mx"', 'import "../architecture.mesh.mx"', 'import Project from "../architecture.mesh.mx"'])
       expect(brief(build({ ...ARCH, "todo/list.mesh.mx": `${statement}\n${LIST}` }).diagnostics)).toEqual([
-        ["todo/list.mesh.mx", 1, 0, "MESH_UNKNOWN_IMPORT", "../architecture.mesh.mx is the architecture file, which declares nothing to import", "remove the import"],
+        ["todo/list.mesh.mx", 1, 0, "mesh_reference_unknown_import", "../architecture.mesh.mx is the architecture file, which declares nothing to import", "remove the import"],
       ]);
   });
   test("from an aggregate file too", () => {
     const aggregate = 'import { List } from "./list.mesh.mx"\nimport { Project } from "../architecture.mesh.mx"\naggregate :Lists\n  root entity=List\n';
     expect(codes(build({ ...ARCH, "todo/list.mesh.mx": LIST, "todo/lists.mesh.mx": aggregate }).diagnostics)).toEqual([
-      ["todo/lists.mesh.mx", 2, 9, "MESH_UNKNOWN_IMPORT"],
+      ["todo/lists.mesh.mx", 2, 9, "mesh_reference_unknown_import"],
     ]);
   });
 });
@@ -265,13 +265,13 @@ describe("R8: no file imports the architecture file", () => {
 describe("other files and meshfw/architecture (R19)", () => {
   test("an entity file that imports it is refused; an event file keeps its own message; a package import keeps its message", () => {
     const entity = `import { MeshRecommended } from "meshfw/architecture"\n${LIST}`;
-    expect(codes(build({ "todo/list.mesh.mx": entity }).diagnostics)).toEqual([["todo/list.mesh.mx", 1, 0, "MESH_UNKNOWN_IMPORT"]]);
+    expect(codes(build({ "todo/list.mesh.mx": entity }).diagnostics)).toEqual([["todo/list.mesh.mx", 1, 0, "mesh_reference_unknown_import"]]);
     const event = 'import { MeshRecommended } from "meshfw/architecture"\nevent :Paid\n  uuid :id\n';
     expect(brief(build({ "todo/paid.mesh.mx": event }).diagnostics)).toEqual([
-      ["todo/paid.mesh.mx", 1, 0, "MESH_UNKNOWN_IMPORT", "An event file takes no import: its fields are attribute lines, whose kinds are attribute types", "remove the import"],
+      ["todo/paid.mesh.mx", 1, 0, "mesh_reference_unknown_import", "An event file takes no import: its fields are attribute lines, whose kinds are attribute types", "remove the import"],
     ]);
     expect(brief(build({ "todo/list.mesh.mx": `import { z } from "zod"\n${LIST}` }).diagnostics)).toEqual([
-      ["todo/list.mesh.mx", 1, 0, "MESH_UNKNOWN_IMPORT", 'The import path must be relative (start with ./ or ../), or be "meshfw" for Mesh\'s own functions (`import { Mesh } from "meshfw"`) or "meshfw/mixins" for Mesh\'s mixins (`import { Timestamps } from "meshfw/mixins"`)', null],
+      ["todo/list.mesh.mx", 1, 0, "mesh_reference_unknown_import", 'The import path must be relative (start with ./ or ../), or be "meshfw" for Mesh\'s own functions (`import { Mesh } from "meshfw"`) or "meshfw/mixins" for Mesh\'s mixins (`import { Timestamps } from "meshfw/mixins"`)', null],
     ]);
   });
 });
@@ -308,7 +308,7 @@ describe("a project on disk: the domain root never moves for the file", () => {
   test("an ignore pattern that matches the file leaves it unread", async () => {
     const files = { ...work, [`src/domain/${FILE}`]: "architecture :project\n  disable :nope\n" };
     const read = await project("src/domain", files);
-    expect(codes(read.built.diagnostics)).toEqual([[`src/domain/${FILE}`, 2, 10, "MESH_UNKNOWN_RULE"]]);
+    expect(codes(read.built.diagnostics)).toEqual([[`src/domain/${FILE}`, 2, 10, "mesh_architecture_unknown_rule"]]);
     const ignored = await project("src/domain", files, { ignore: [`**/${FILE}`] });
     expect(ignored.built.diagnostics).toEqual([]);
     expect(ignored.built.document!.entities.map((e) => e.fqn)).toEqual(["work.List"]);
@@ -327,7 +327,7 @@ describe("a project on disk: the domain root never moves for the file", () => {
     // Listed above it: the root does not widen to reach it, so the file is out of place.
     const above = await project([...listed, `src/domain/${FILE}`], { ...work, [`src/domain/${FILE}`]: SPEC });
     expect(rootOf(above)).toBe("src/domain/work");
-    expect(codes(above.built.diagnostics)).toEqual([[`src/domain/${FILE}`, 3, 0, "MESH_ARCHITECTURE_FILE"]]);
+    expect(codes(above.built.diagnostics)).toEqual([[`src/domain/${FILE}`, 3, 0, "mesh_architecture_file"]]);
   });
   test("a list that names the file alone takes its folder as the root", async () => {
     const { loaded, built } = await project([`src/domain/${FILE}`], { [`src/domain/${FILE}`]: SPEC });

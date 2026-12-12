@@ -9,8 +9,8 @@ const atoms = (names: readonly string[]) => names.map((name) => `:${name}`).join
 /**
  * What a service's lines need the built entities for (services design, section 5.1 step 4; ruling D42): each `uses`
  * line's entity FQN (`ServiceUse.fqn`), from the file its `entity=` resolved to; each atom of `actions=` names an action
- * of that entity, its `auto=` actions included (`MESH_UNKNOWN_ACTION`); one entity in two `uses` lines of an operation is
- * `MESH_DUPLICATE_MEMBER`; a policy with no check is `MESH_POLICY_NO_CHECKS`, as for an entity. A line whose `entity=`
+ * of that entity, its `auto=` actions included (`mesh_reference_unknown_action`); one entity in two `uses` lines of an operation is
+ * `mesh_name_duplicate_member`; a policy with no check is `mesh_policy_no_checks`, as for an entity. A line whose `entity=`
  * resolved to no built entity is skipped: its import or reference was reported.
  * The one-entity warning is the architecture rule's check, `serviceTouchesOneEntity` below.
  */
@@ -28,13 +28,13 @@ export function checkServices(
         if (!entity) continue;
         use.fqn = entity.fqn;
         if (reached.has(entity.fqn))
-          diagnostics.push(error("MESH_DUPLICATE_MEMBER", `Duplicate uses of ${entity.fqn}: one line per entity; list every action it calls in that line's actions=`, use.position, "merge the two lines into one"));
+          diagnostics.push(error("mesh_name_duplicate_member", `Duplicate uses of ${entity.fqn}: one line per entity; list every action it calls in that line's actions=`, use.position, "merge the two lines into one"));
         else reached.set(entity.fqn, entity);
         const actions = [...entity.actions.map((action) => action.name), ...entity.auto];
         for (const action of use.actions)
           if (!actions.includes(action.name)) {
             const near = nearestName(action.name, actions);
-            diagnostics.push(error("MESH_UNKNOWN_ACTION", `:${action.name} is not an action of ${entity.fqn}: a \`uses\` line names actions of the entity it uses${actions.length ? ` (${atoms(actions)})` : ", and it has none"}.${near === undefined ? "" : ` Did you mean :${near}?`}`, action.position, null,
+            diagnostics.push(error("mesh_reference_unknown_action", `:${action.name} is not an action of ${entity.fqn}: a \`uses\` line names actions of the entity it uses${actions.length ? ` (${atoms(actions)})` : ", and it has none"}.${near === undefined ? "" : ` Did you mean :${near}?`}`, action.position, null,
               didYouMean(action.position, `:${action.name}`, [near && `:${near}`])));
           }
       }
@@ -45,7 +45,7 @@ export function checkServices(
 
 /**
  * The check of the architecture rule `:service-touches-one-entity` (`model/architecture-rules.ts`; services design R3,
- * OD-10, ruling D42): an operation whose `uses` lines name exactly one entity, `MESH_SERVICE_ONE_ENTITY` at its line, since
+ * OD-10, ruling D42): an operation whose `uses` lines name exactly one entity, `mesh_service_one_entity` at its line, since
  * an operation that touches one entity belongs on that entity, as an action. It reads `ServiceUse.fqn`, which
  * `checkServices` sets; an operation with a line that resolved to no entity is skipped (that line's error is enough).
  */

@@ -1,6 +1,6 @@
 // The globals tables list everything the TypeScript library declares up to esnext, while a Mesh project compiles against
 // its `typescript.target` (beads mesh-g46u, mesh-yh69; rulings D78, D80), tsc's own default when mesh.config.ts sets none.
-// A body that names a newer global fails the Mesh build with MESH_EXPR_FREE_VARIABLE instead of building and then failing
+// A body that names a newer global fails the Mesh build with mesh_expression_free_variable instead of building and then failing
 // `tsc` in `$globals.ts`.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -98,11 +98,11 @@ const emit = (files: Record<string, string>, target?: EsTarget) => {
 const entity = (body: string) => `entity :Task table="tasks"\n  attributes\n    uuid :id primary-key\n    integer :size\n  actions auto=[:read]\n    update :grow\n      do\n        set\n          &size=() => ${body}\n${OPEN}`;
 
 describe("a global newer than the project's lib", () => {
-  test("read as a value is MESH_EXPR_FREE_VARIABLE naming its lib file and the target that loads it", () => {
+  test("read as a value is mesh_expression_free_variable naming its lib file and the target that loads it", () => {
     const [error, ...rest] = errors(service("      return Temporal.Now.instant().epochMilliseconds"));
     expect(rest).toEqual([]);
     expect(error).toMatchObject({
-      code: "MESH_EXPR_FREE_VARIABLE",
+      code: "mesh_expression_free_variable",
       message: "`Temporal` is a JavaScript global newer than the project's library: TypeScript declares it in `lib.esnext.temporal.d.ts`, and this project compiles against ES2025",
       hint: 'use a global of ES2025 or earlier, set `typescript: { target: "ESNext" }` in mesh.config.ts, or import an implementation of `Temporal` from a helper module',
     });
@@ -111,7 +111,7 @@ describe("a global newer than the project's lib", () => {
 
   test("read as a value in an entity's function is refused the same way; one of the project's lib is not", () => {
     const float16 = { "src/domain/work/task.mesh.mx": entity("new Float16Array(2).length") };
-    expect(errors(float16, undefined, "ES2024").map((d) => d.code)).toEqual(["MESH_EXPR_FREE_VARIABLE"]);
+    expect(errors(float16, undefined, "ES2024").map((d) => d.code)).toEqual(["mesh_expression_free_variable"]);
     expect(errors(float16, undefined, "ES2024")[0]!.message).toContain("this project compiles against ES2024");
     expect(errors({ "src/domain/work/task.mesh.mx": entity("new Uint8Array(2).length") }, undefined, "ES2022")).toEqual([]);
   });
@@ -142,11 +142,11 @@ describe("a global newer than the project's lib", () => {
     }
   });
 
-  test("named as a type fails the emit with MESH_EXPR_FREE_VARIABLE naming its lib file", async () => {
+  test("named as a type fails the emit with mesh_expression_free_variable naming its lib file", async () => {
     const error = await emit(service("      const halves: Float16Array | null = null\n      return halves"), "ES2024").then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EXPR_FREE_VARIABLE",
+      code: "mesh_expression_free_variable",
       message: "`Float16Array` is a JavaScript global newer than the project's library: TypeScript declares it in `lib.es2025.float16.d.ts`, and this project compiles against ES2024",
       hint: 'use a type of ES2024 or earlier, set `typescript: { target: "ES2025" }` in mesh.config.ts, or import a type named `Float16Array` from a helper module',
     });

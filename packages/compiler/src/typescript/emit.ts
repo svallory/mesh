@@ -112,7 +112,7 @@ export async function renderGenerator<View extends object>(
       // template's error, named on the template, not an unpositioned build failure.
       const reason = (cause instanceof Error ? cause.message : String(cause)).split("\n")[0];
       throw emitError(
-        "MESH_TEMPLATE_RENDER",
+        "mesh_emit_template_render",
         `Generator "${generator.name}" cannot render ${template.path}: rendered output for ${path} is not valid TypeScript: ${reason}`,
         { file: template.path, line: 1, column: 0, offset: 0 },
         "Fix the template so that it prints valid TypeScript",
@@ -139,7 +139,7 @@ export function generatedImportDiagnostics(projectRoot: string, emitters: readon
   for (const specifier of [...required].sort(compareText)) {
     try { Bun.resolveSync(specifier, projectRoot); }
     catch {
-      diagnostics.push({ severity: "error", code: "MESH_GENERATED_IMPORT",
+      diagnostics.push({ severity: "error", code: "mesh_emit_generated_import",
         message: `generated code imports "${specifier}", which is not installed in this project. Run: bun add ${specifier}`,
         position: { file: "mesh.config.ts", line: 1, column: 0, offset: 0 }, hint: null });
     }
@@ -170,7 +170,7 @@ export async function generateFiles(input: EmitInput, adapter?: AdapterBuild | n
       if (!isProjectRelativePath(file.path)) {
         throw new EmitError({
           severity: "error",
-          code: "MESH_EMIT_PATH",
+          code: "mesh_emit_path",
           message: `Emitter "${emitter.name}" produced the path "${file.path}", which is not a project-relative path`,
           position: { file: "mesh.config.ts", line: 1, column: 0, offset: 0 },
           hint: "Report this emitter bug: a generated path must be relative to the project root",
@@ -244,7 +244,7 @@ function entryKind(info: Stats): string {
 }
 
 function writeError(file: string, message: string): EmitError {
-  return new EmitError({ severity: "error", code: "MESH_WRITE_PATH", message,
+  return new EmitError({ severity: "error", code: "mesh_emit_write_path", message,
     position: { file, line: 1, column: 0, offset: 0 }, hint: null });
 }
 

@@ -73,7 +73,7 @@ describe("generators", () => {
   });
 });
 
-describe("MESH_TEMPLATE_RENDER", () => {
+describe("mesh_emit_template_render", () => {
   test("negative: a valid template renders without a diagnostic", async () => {
     const files = await renderGenerator(typesGenerator, inputOf(), only(".mesh-generators/types.ts.jig", "export type {{ record.name }} = {};\n"));
     expect(files.map((file) => file.contents)).toEqual(["export type List = {};\n", "export type Todo = {};\n"]);
@@ -83,7 +83,7 @@ describe("MESH_TEMPLATE_RENDER", () => {
     const error = await renderError("// first line\n  @if(\n");
     expect(error.diagnostic).toEqual({
       severity: "error",
-      code: "MESH_TEMPLATE_RENDER",
+      code: "mesh_emit_template_render",
       message: 'Generator "types" cannot render .mesh-generators/types.ts.jig: Missing token ")"',
       position: { file: ".mesh-generators/types.ts.jig", line: 2, column: 6, offset: 0 },
       hint: "Fix the template; it receives the view documented for this generator",
@@ -94,7 +94,7 @@ describe("MESH_TEMPLATE_RENDER", () => {
     // Jig reports no column for an error raised while rendering, only the line: the
     // expression is indented so that a real column would not read as 0.
     const error = await renderError("a\nb\n  x {{ record.missing.name }}\n");
-    expect(error.diagnostic.code).toBe("MESH_TEMPLATE_RENDER");
+    expect(error.diagnostic.code).toBe("mesh_emit_template_render");
     expect(error.diagnostic.position).toEqual({ file: ".mesh-generators/types.ts.jig", line: 3, column: 0, offset: 0 });
     expect(error.diagnostic.message).toStartWith('Generator "types" cannot render .mesh-generators/types.ts.jig: ');
   });
@@ -102,7 +102,7 @@ describe("MESH_TEMPLATE_RENDER", () => {
 
 test("output the formatter rejects is positioned on the template, naming the generator and the file", async () => {
   const error = await renderError("const = ;\n");
-  expect(error.diagnostic.code).toBe("MESH_TEMPLATE_RENDER");
+  expect(error.diagnostic.code).toBe("mesh_emit_template_render");
   expect(error.diagnostic.position).toEqual({ file: ".mesh-generators/types.ts.jig", line: 1, column: 0, offset: 0 });
   expect(error.diagnostic.message).toStartWith(
     'Generator "types" cannot render .mesh-generators/types.ts.jig: rendered output for generated/domain/todo/list.types.ts is not valid TypeScript: ',

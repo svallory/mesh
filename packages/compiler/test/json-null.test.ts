@@ -12,7 +12,7 @@ import { build, keyed } from "./v4.ts";
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }); });
 
-const warnings = (source: string) => build(source).diagnostics.filter((d) => d.code === "MESH_JSON_NULLABLE");
+const warnings = (source: string) => build(source).diagnostics.filter((d) => d.code === "mesh_model_json_nullable");
 
 describe("the warning on `nullable` of a json", () => {
   test("is a warning, not an error: the build still yields a document, with the attribute nullable", () => {
@@ -20,7 +20,7 @@ describe("the warning on `nullable` of a json", () => {
     expect(result.document).not.toBeNull();
     expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      severity: "warning", code: "MESH_JSON_NULLABLE", message: "a json attribute already accepts null, so `nullable` on it has no effect", hint: "remove `nullable`",
+      severity: "warning", code: "mesh_model_json_nullable", message: "a json attribute already accepts null, so `nullable` on it has no effect", hint: "remove `nullable`",
     })]);
     expect(result.document!.entities[0]!.attributes.find((a) => a.name === "data")!.nullable).toBe(true);
   });
@@ -59,7 +59,7 @@ describe("the warning on `nullable` of a json", () => {
 
   test("`default=null` is accepted on a json, nullable or not", () => {
     expect(build(keyed + "    json :data default=null\n").diagnostics).toEqual([]);
-    expect(codesOf(keyed + "    json :data nullable default=null\n")).toEqual(["MESH_JSON_NULLABLE"]);
+    expect(codesOf(keyed + "    json :data nullable default=null\n")).toEqual(["mesh_model_json_nullable"]);
   });
 });
 const codesOf = (source: string) => build(source).diagnostics.map((d) => d.code);

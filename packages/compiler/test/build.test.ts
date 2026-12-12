@@ -74,7 +74,7 @@ describe("always actions= cannot name a read", () => {
   const always = (line: string, body = BODY, auto = " auto=[:read]") =>
     build(`${keyed}    integer :n\n  actions${auto}\n    update :change\n    read :all\n${line}\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
   const refused = (column: number, name: string) =>
-    [8, column, "error", "MESH_OPTION_VALUE", `\`actions=\` names read :${name} of todo.Todo, and a read runs neither \`validate\` nor \`do\`, so an always block never applies to it`, `Remove \`&${name}\` from \`actions=\``];
+    [8, column, "error", "mesh_option_value", `\`actions=\` names read :${name} of todo.Todo, and a read runs neither \`validate\` nor \`do\`, so an always block never applies to it`, `Remove \`&${name}\` from \`actions=\``];
   test("a declared read and the auto read, each at its own reference", () => {
     expect(always("    always actions=[&all]")).toEqual([refused(20, "all")]);
     expect(always("    always actions=[&read]")).toEqual([refused(20, "read")]);
@@ -92,8 +92,8 @@ describe("always actions= cannot name a read", () => {
     expect(always("    always")).toEqual([]);
     expect(build(`${keyed}  actions auto=[:read]\n    read :all\n  policies\n    policy :readers actions=[&all, &read] authorize-if=({ actor }) => !!actor\n`).diagnostics).toEqual([]);
   });
-  test("&read with no auto read and no action of that name is still MESH_UNKNOWN_ACTION", () => {
-    expect(always("    always actions=[&read]", BODY, "").map((d) => d[3])).toEqual(["MESH_UNKNOWN_ACTION"]);
+  test("&read with no auto read and no action of that name is still mesh_reference_unknown_action", () => {
+    expect(always("    always actions=[&read]", BODY, "").map((d) => d[3])).toEqual(["mesh_reference_unknown_action"]);
   });
 });
 test("reference fixture is the hand-built model's authored file", () =>
@@ -114,10 +114,10 @@ test(
     });
     // The read policy `:staffOrOwnerReads` reads the record (`&customer.userId`), so it is folded into the query and
     // must run as SQL (M10); the fixture's Customer has no `userId`, so the function is plain and has no SQL form.
-    // This pins a gap, not the M10 behaviour: an unknown member in a policy should be MESH_UNKNOWN_MEMBER (and the
+    // This pins a gap, not the M10 behaviour: an unknown member in a policy should be mesh_reference_unknown_member (and the
     // fixture should name a member Customer has). When that is fixed, this assertion changes with it.
     const refused = buildWith(postSource);
-    expect(refused.diagnostics.map((d) => d.code)).toEqual(["MESH_EXPR_PLAIN", "MESH_EXPR_NOT_SQL"]);
+    expect(refused.diagnostics.map((d) => d.code)).toEqual(["mesh_expression_plain", "mesh_expression_not_sql"]);
     expect(refused.diagnostics[1]!.message).toContain("policy :staffOrOwnerReads authorize-if must run as SQL");
     expect(refused.diagnostics[1]!.message).toContain("&userId is not a member of billing.Customer");
     // Scoped to the updates (and renamed so that every offset stays put), the same policy builds; the rest of the model
@@ -126,7 +126,7 @@ test(
     const result = buildWith(postSource.replace("policy :staffOrOwnerReads types=[:read]", scoped));
     // `label` concatenates strings and calls a helper with the record: plain code, so the build warns (M4). With no
     // policy left on its read, an Invoice is loaded by no caller, which each relationship that reaches it says (R2-N2).
-    expect(result.diagnostics.map((d) => d.code)).toEqual(["MESH_LOAD_NO_POLICY", "MESH_EXPR_PLAIN", "MESH_LOAD_NO_POLICY"]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["mesh_policy_load_uncovered", "mesh_expression_plain", "mesh_policy_load_uncovered"]);
     const expected = postDocument.entities[0]!;
     // The hand-built model predates M4: compare it without the trees (expressions.test.ts covers those).
     expect(
@@ -136,11 +136,11 @@ test(
 );
 test("empty and multiple entities fail positioned", () => {
   expect(build("").diagnostics[0]).toMatchObject({
-    code: "MESH_DUPLICATE_ENTITY",
+    code: "mesh_name_duplicate_entity",
     position: { line: 1, column: 0 },
   });
   expect(build(keyed + keyed).diagnostics[0]).toMatchObject({
-    code: "MESH_DUPLICATE_ENTITY",
+    code: "mesh_name_duplicate_entity",
     position: { line: 4, column: 0 },
   });
 });
@@ -152,41 +152,41 @@ test("identity is module/path scoped, not a global entity-name index", () => {
   expect(buildModel({ root: "/project", files }).diagnostics).toEqual([]);
   files[1]!.file = "a/two.mesh.mx";
   expect(buildModel({ root: "/project", files }).diagnostics[0]?.code).toBe(
-    "MESH_DUPLICATE_ENTITY",
+    "mesh_name_duplicate_entity",
   );
 });
 test.each([
-  [keyed.replace("uuid :id primary-key", "string :title"), "MESH_PRIMARY_KEY"],
-  [keyed + "    uuid :other primary-key\n", "MESH_PRIMARY_KEY"],
-  [keyed + "    enum :status\n", "MESH_ENUM_VALUES"],
-  [keyed + "    string :title\n    integer :title\n", "MESH_DUPLICATE_MEMBER"],
-  [keyed + "    string :__proto__\n", "MESH_ATTRIBUTE_NAME"],
+  [keyed.replace("uuid :id primary-key", "string :title"), "mesh_model_primary_key"],
+  [keyed + "    uuid :other primary-key\n", "mesh_model_primary_key"],
+  [keyed + "    enum :status\n", "mesh_option_enum_values"],
+  [keyed + "    string :title\n    integer :title\n", "mesh_name_duplicate_member"],
+  [keyed + "    string :__proto__\n", "mesh_name_attribute"],
   [
     keyed +
       "  actions\n    create :create\n      input\n        &id\n        uuid :id\n",
-    "MESH_DUPLICATE_INPUT",
+    "mesh_name_duplicate_input",
   ],
   [
     keyed +
       "  actions\n    create :create\n      input\n        &id nullable\n",
-    "MESH_PARSE_INVALID_CHARACTER",
+    "mesh_parse_invalid_character",
   ],
   [
     keyed + "  actions\n    create :create\n      input\n        &id=true\n",
-    "MESH_UNKNOWN_OPTION",
+    "mesh_option_unknown",
   ],
   [
     keyed + "  actions\n    read :read\n      input\n        &id\n",
-    "MESH_READ_INPUT_MEMBER",
+    "mesh_action_read_input_member",
   ],
   [
     keyed + "  relationships\n    belongs-to :list entity=Lost\n",
-    "MESH_UNKNOWN_ENTITY",
+    "mesh_reference_unknown_entity",
   ],
-  [keyed + "    integer :n default=1.5\n", "MESH_DEFAULT"],
-  [keyed + "    boolean :ok min=0\n", "MESH_UNKNOWN_OPTION"],
-  [keyed + "    string :title on=:create\n", "MESH_UNKNOWN_OPTION"],
-  [keyed + "  actions auto=[:read]\n    read :read\n", "MESH_DUPLICATE_MEMBER"],
+  [keyed + "    integer :n default=1.5\n", "mesh_model_default"],
+  [keyed + "    boolean :ok min=0\n", "mesh_option_unknown"],
+  [keyed + "    string :title on=:create\n", "mesh_option_unknown"],
+  [keyed + "  actions auto=[:read]\n    read :read\n", "mesh_name_duplicate_member"],
 ])("rejects invalid model %s", (source, code) => {
   const result = build(source);
   expect(result.document).toBeNull();
@@ -201,7 +201,7 @@ test("unknown member has exactly the documented suggestion", () => {
     keyed +
     "    string :title\n  actions\n    create :create\n      input\n        &titel\n";
   expect(build(source).diagnostics[0]).toMatchObject({
-    code: "MESH_UNKNOWN_MEMBER",
+    code: "mesh_reference_unknown_member",
     message: "&titel is not a member of todo.Todo. Did you mean &title?",
     position: { line: 8, column: 8, offset: source.indexOf("&titel") },
   });
@@ -209,13 +209,13 @@ test("unknown member has exactly the documented suggestion", () => {
 test("unknown entity suggests nearest entity import", () => {
   const result = buildModel(project(todo.replace("entity=List", "entity=Lst")));
   expect(result.diagnostics[0]).toMatchObject({
-    code: "MESH_UNKNOWN_ENTITY",
+    code: "mesh_reference_unknown_entity",
     message: "Lst is not an imported entity. Did you mean List?",
   });
 });
 test("missing imports fail and file-relative virtual imports succeed", () => {
   expect(build(todo).diagnostics.map((d) => d.code)).toContain(
-    "MESH_UNKNOWN_IMPORT",
+    "mesh_reference_unknown_import",
   );
   expect(buildModel(project()).diagnostics).toEqual([]);
 });
@@ -230,8 +230,8 @@ test("errors collect across independent files", () => {
     })),
   });
   expect(result.diagnostics.map((d) => d.code)).toEqual([
-    "MESH_UNKNOWN_MEMBER",
-    "MESH_UNKNOWN_MEMBER",
+    "mesh_reference_unknown_member",
+    "mesh_reference_unknown_member",
   ]);
 });
 test("required by default, default table and module inferred", () => {

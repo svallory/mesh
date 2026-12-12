@@ -27,7 +27,7 @@ const an = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
 /**
  * The reference a node writes: an identifier, or one plain member access on one. Anything else is no reference, which the
- * contract of the option that holds it has refused (`MESH_ENTITY_REFERENCE`).
+ * contract of the option that holds it has refused (`mesh_option_entity_reference`).
  */
 export function writtenReference(node: SyntaxNode | null | undefined): WrittenReference | undefined {
   const n = node as Node | null | undefined;
@@ -43,7 +43,7 @@ export interface ReferenceScope {
   /** Each name the file's imports bind, to its import: a named import's local, or a namespace import's alias. */
   imports: ReadonlyMap<string, Import>;
   /**
-   * The names two imports bind. `MESH_DUPLICATE_IMPORT` reports the second binding, so a reference through such a name
+   * The names two imports bind. `mesh_reference_duplicate_import` reports the second binding, so a reference through such a name
    * resolves to nothing and reports nothing more.
    */
   duplicates: ReadonlySet<string>;
@@ -77,7 +77,7 @@ export interface ReferenceKind {
    * only when the declaration is of the position's kind.
    */
   kindOf: (from: string, name: string) => string | undefined;
-  /** The code of an unknown reference: `MESH_UNKNOWN_ENTITY`. */
+  /** The code of an unknown reference: `mesh_reference_unknown_entity`. */
   code: string;
 }
 
@@ -89,7 +89,7 @@ export type Resolution =
    * the misspelt name (`renamed`).
    */
   | { ok: false; code: string; message: string; offset: number; fix?: string; end?: number; fixes?: DiagnosticFix[] }
-  /** A reference through a name two imports bind: `MESH_DUPLICATE_IMPORT` already reports it. */
+  /** A reference through a name two imports bind: `mesh_reference_duplicate_import` already reports it. */
   | { ok: false; reported: true };
 
 /**
@@ -133,7 +133,7 @@ export function resolveReference(written: WrittenReference, scope: ReferenceScop
       const importedName = importedNameOf(imported, name);
       const found = kind.names(imported.from) === undefined ? kind.noun : kind.kindOf(imported.from, importedName);
       if (found === kind.noun) return { ok: true, identifier, from: imported.from, declared: importedName };
-      // A name the file does not declare: the import's own check reports the binding (`MESH_UNKNOWN_IMPORT`).
+      // A name the file does not declare: the import's own check reports the binding (`mesh_reference_unknown_import`).
       if (found === undefined) return { ok: false, reported: true };
       return unknown(`: ${imported.from} declares ${importedName} as ${an(found)}`);
     }

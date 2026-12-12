@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildModel } from "../src/front-end/build.ts";
 
-// MESH_EXPR_NEGATED_UNKNOWN says what an unknown value does where the expression sits (`runCheck`, MESH_VALIDATE_UNFILLED's wording):
+// mesh_expression_negated_unknown says what an unknown value does where the expression sits (`runCheck`, mesh_check_unfilled's wording):
 // `that` fails the check, `when` skips it, `details` is null.
 const source = (check: string) => `entity :Task
   attributes
@@ -22,7 +22,7 @@ ${check}
 `;
 const messages = (check: string) =>
   buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: source(check) }] }).diagnostics
-    .filter((d) => d.code === "MESH_EXPR_NEGATED_UNKNOWN").map((d) => d.message);
+    .filter((d) => d.code === "mesh_expression_negated_unknown").map((d) => d.message);
 
 test.each([
   ["!==", "({ input }) => input.m !== 5", "unknown when it is null, so"],
@@ -43,7 +43,7 @@ test.each([
 test("outside a check the position is not known, so the wording keeps both outcomes", () => {
   const base = source("          that=() => true").replace("      validate\n", "").replace(/        check[\s\S]*$/, "");
   const built = buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: base + "      do\n        set\n          &m=({ input }) => input.m !== 5 ? 1 : 2\n" }] });
-  const found = built.diagnostics.filter((d) => d.code === "MESH_EXPR_NEGATED_UNKNOWN").map((d) => d.message);
+  const found = built.diagnostics.filter((d) => d.code === "mesh_expression_negated_unknown").map((d) => d.message);
   expect(found.length).toBeGreaterThan(0);
   for (const message of found) expect(message).toContain("the check fails or the row is left out");
 });
@@ -52,7 +52,7 @@ test("outside a check the position is not known, so the wording keeps both outco
 // and the right of `||` what it tested null. The same reference means the same path, and nothing else narrows.
 const warned = (fn: string) => {
   const built = buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: source(`          that=${fn}`) }] });
-  return built.diagnostics.filter((d) => d.severity !== "error" || d.code.startsWith("MESH_EXPR")).map((d) => `${d.severity}:${d.code}`);
+  return built.diagnostics.filter((d) => d.severity !== "error" || d.code.startsWith("mesh_expression_")).map((d) => `${d.severity}:${d.code}`);
 };
 
 test.each([
@@ -77,7 +77,7 @@ test.each([
   ["another member", "() => &maybe !== null && &m !== 5"],
   ["an optional chain is not the same path", "({ self }) => self?.m !== null && self.m !== 5"],
 ] as const)("still warns: %s", (_, fn) => {
-  expect(warned(fn)).toContain("warning:MESH_EXPR_NEGATED_UNKNOWN");
+  expect(warned(fn)).toContain("warning:mesh_expression_negated_unknown");
 });
 
 test("the right of && sees a nullable before as not null, and only inside it", () => {
@@ -85,5 +85,5 @@ test("the right of && sees a nullable before as not null, and only inside it", (
   const run = (value: string) => buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: base + `      do\n        set\n          &m=${value}\n` }] })
     .diagnostics.map((d) => `${d.severity}:${d.code}`);
   expect(run("({ before }) => before.m !== null && before.m !== 5 ? 1 : 2")).toEqual([]);
-  expect(run("({ before }) => before.m !== 5 && before.m !== null ? 1 : 2")).toContain("warning:MESH_EXPR_NEGATED_UNKNOWN");
+  expect(run("({ before }) => before.m !== 5 && before.m !== null ? 1 : 2")).toContain("warning:mesh_expression_negated_unknown");
 });

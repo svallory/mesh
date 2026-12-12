@@ -1,6 +1,6 @@
 // MX's diagnostic codes reach Mesh's output under Mesh's names (MX alpha.23: every error and warning has a stable code; alpha.27:
 // the dialect's `diagnosticCodes` renames them, `MX_TO_MESH_CODES`, pinned in `diagnostic-codes.test.ts`). A Mesh hook's `MESH_*`
-// code is unchanged; `MESH_SYNTAX` is only the fallback for a diagnostic that arrives with none.
+// code is unchanged; `mesh_syntax_invalid` is only the fallback for a diagnostic that arrives with none.
 import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { fixture, fixtureDir } from "./helpers.ts";
@@ -13,38 +13,38 @@ import { build, keyed } from "./v4.ts";
 // That an MX code arrives under its Mesh name (an unknown tag, an unknown option) is pinned in `diagnostic-codes.test.ts`,
 // beside the control that proves the rename.
 describe("MX codes arrive as Mesh's", () => {
-  test("no diagnostic MX reports for a Mesh source reaches the MESH_SYNTAX fallback", () => {
+  test("no diagnostic MX reports for a Mesh source reaches the mesh_syntax_invalid fallback", () => {
     for (const [source, codes] of [
-      ["entity :T\n  mystery\n", ["MESH_UNKNOWN_TAG"]],
-      ["let x\n", ["MESH_UNKNOWN_TAG"]],
-      ["entity :T\n  attributes\n    string :a min=\n", ["MESH_PARSE_INVALID_OPTION_VALUE"]],
-      ["entity\n", ["MESH_MISSING_OPTION"]],
+      ["entity :T\n  mystery\n", ["mesh_tag_unknown"]],
+      ["let x\n", ["mesh_tag_unknown"]],
+      ["entity :T\n  attributes\n    string :a min=\n", ["mesh_parse_invalid_option_value"]],
+      ["entity\n", ["mesh_option_missing"]],
     ] as const) {
       expect(parseEntitySource(source, "t.mesh.mx").diagnostics.map((d) => d.code), source).toEqual([...codes]);
     }
   });
 });
 
-// A Mesh hook's own code reaches the build unchanged: unspaced-name.test.ts pins MESH_UNSPACED_NAME with its message
+// A Mesh hook's own code reaches the build unchanged: unspaced-name.test.ts pins mesh_syntax_unspaced_name with its message
 // and position.
 
 describe("meshDiagnostic", () => {
   const base = { severity: "error", message: "m", line: 3, column: 4, offset: 20 } as const;
-  test("a diagnostic with no code is MESH_SYNTAX", () => {
+  test("a diagnostic with no code is mesh_syntax_invalid", () => {
     expect(meshDiagnostic(base as MxDiagnostic, "a.mesh.mx")).toEqual({
-      severity: "error", code: "MESH_SYNTAX", message: "m", position: { file: "a.mesh.mx", line: 3, column: 4, offset: 20 }, hint: null,
+      severity: "error", code: "mesh_syntax_invalid", message: "m", position: { file: "a.mesh.mx", line: 3, column: 4, offset: 20 }, hint: null,
     });
   });
-  test.each(["MESH_UNKNOWN_TAG", "MX_DIALECT_HOOK_ERROR", "MESH_UNSPACED_NAME", "MESH_ANYTHING"])("%s is kept as it is", (code) => {
+  test.each(["mesh_tag_unknown", "MX_DIALECT_HOOK_ERROR", "mesh_syntax_unspaced_name", "MESH_ANYTHING"])("%s is kept as it is", (code) => {
     expect(meshDiagnostic({ ...base, code } as MxDiagnostic, "a.mesh.mx").code).toBe(code);
   });
   test("a warning keeps its severity and code", () => {
-    const d = meshDiagnostic({ ...base, severity: "warning", code: "MESH_POLICY_NOT_APPLIED" } as MxDiagnostic, "a.mesh.mx");
-    expect([d.severity, d.code]).toEqual(["warning", "MESH_POLICY_NOT_APPLIED"]);
+    const d = meshDiagnostic({ ...base, severity: "warning", code: "mesh_policy_not_applied" } as MxDiagnostic, "a.mesh.mx");
+    expect([d.severity, d.code]).toEqual(["warning", "mesh_policy_not_applied"]);
   });
 
   // MX names another file in `file` (a tag template's, a sidecar's, a concept's) and gives `offset: -1` there.
-  const elsewhere = { ...base, code: "MESH_UNKNOWN_OPTION", offset: -1, file: "/project/src/concepts/money.mesh.mx" } as MxDiagnostic;
+  const elsewhere = { ...base, code: "mesh_option_unknown", offset: -1, file: "/project/src/concepts/money.mesh.mx" } as MxDiagnostic;
   const answer = (other: OtherFile) => (path: string) => {
     expect(path).toBe("/project/src/concepts/money.mesh.mx");
     return other;
@@ -53,7 +53,7 @@ describe("meshDiagnostic", () => {
     const source = "concept :Money\n  attributes\n    decimal :amount\n";
     const d = meshDiagnostic(elsewhere, "a.mesh.mx", answer({ kind: "project", file: "src/concepts/money.mesh.mx", source }));
     expect(d).toEqual({
-      severity: "error", code: "MESH_UNKNOWN_OPTION", message: "m",
+      severity: "error", code: "mesh_option_unknown", message: "m",
       position: { file: "src/concepts/money.mesh.mx", line: 3, column: 4, offset: 32 }, hint: null,
     });
     expect(source.slice(d.position.offset)).toStartWith("decimal");
@@ -72,7 +72,7 @@ describe("meshDiagnostic", () => {
   });
   test("the fix line is kept on a diagnostic in another file", () => {
     const d = meshDiagnostic({ ...elsewhere, message: "`belongs-to`: unknown option `value`" }, "a.mesh.mx", answer({ kind: "unread", name: "x.mesh.mx" }));
-    expect(d.hint).toBe(relationshipValueFix({ code: "MESH_UNKNOWN_OPTION", message: "`belongs-to`: unknown option `value`" }));
+    expect(d.hint).toBe(relationshipValueFix({ code: "mesh_option_unknown", message: "`belongs-to`: unknown option `value`" }));
     expect(d.hint).not.toBeNull();
   });
 });
@@ -172,25 +172,25 @@ describe("the relationship fix line", () => {
   const synthetic = (code: string, message: string) => ({ severity: "error", code, message, line: 1, column: 0, offset: 0 }) as MxDiagnostic;
 
   test.each(["belongs-to", "has-many", "has-one"])("`%s` with the unknown option `value` gets the fix with its kind", (kind) => {
-    expect(relationshipValueFix(synthetic("MESH_UNKNOWN_OPTION", `\`${kind}\`: unknown option \`value\``))).toBe(fixFor(kind));
+    expect(relationshipValueFix(synthetic("mesh_option_unknown", `\`${kind}\`: unknown option \`value\``))).toBe(fixFor(kind));
   });
   test("the message with a suffix (`belongs-to :list=:List`) still gets the fix", () => {
-    const d = synthetic("MESH_UNKNOWN_OPTION", "`belongs-to`: unknown option `value` (set by `:list=…`)");
+    const d = synthetic("mesh_option_unknown", "`belongs-to`: unknown option `value` (set by `:list=…`)");
     expect(relationshipValueFix(d)).toBe(fixFor("belongs-to"));
   });
   test.each([
-    ["another kind", "MESH_UNKNOWN_OPTION", "`entity`: unknown option `value`"],
-    ["another option", "MESH_UNKNOWN_OPTION", "`belongs-to`: unknown option `foo`"],
-    ["a kind that only ends like one", "MESH_UNKNOWN_OPTION", "`x-belongs-to`: unknown option `value`"],
-    ["the right message under another code", "MESH_OPTION_VALUE", "`belongs-to`: unknown option `value`"],
+    ["another kind", "mesh_option_unknown", "`entity`: unknown option `value`"],
+    ["another option", "mesh_option_unknown", "`belongs-to`: unknown option `foo`"],
+    ["a kind that only ends like one", "mesh_option_unknown", "`x-belongs-to`: unknown option `value`"],
+    ["the right message under another code", "mesh_option_value", "`belongs-to`: unknown option `value`"],
     ["no code", undefined, "`belongs-to`: unknown option `value`"],
   ])("%s gives no fix", (_, code, message) => {
     expect(relationshipValueFix(synthetic(code as string, message))).toBeNull();
   });
   test("meshDiagnostic carries the fix, and `staticFileFix`'s diagnostic keeps its own", () => {
-    expect(meshDiagnostic(synthetic("MESH_UNKNOWN_OPTION", "`has-one`: unknown option `value`"), "a.mesh.mx").hint).toBe(fixFor("has-one"));
-    const forLoop = meshDiagnostic(synthetic("MESH_STRUCTURAL_CONSTRUCT", "Mesh files are static, so they do not evaluate `for`"), "a.mesh.mx");
-    expect(forLoop.hint).toBe(staticFileFix(synthetic("MESH_STRUCTURAL_CONSTRUCT", "Mesh files are static, so they do not evaluate `for`")));
+    expect(meshDiagnostic(synthetic("mesh_option_unknown", "`has-one`: unknown option `value`"), "a.mesh.mx").hint).toBe(fixFor("has-one"));
+    const forLoop = meshDiagnostic(synthetic("mesh_tag_structural_construct", "Mesh files are static, so they do not evaluate `for`"), "a.mesh.mx");
+    expect(forLoop.hint).toBe(staticFileFix(synthetic("mesh_tag_structural_construct", "Mesh files are static, so they do not evaluate `for`")));
     expect(forLoop.hint).toStartWith("a Mesh file has no loops");
   });
 
@@ -199,7 +199,7 @@ describe("the relationship fix line", () => {
   const back = 'import { Todo } from "./todo.mesh.mx"\n';
   const others = [
     { file: "list.mesh.mx", source: plain("List") },
-    // has-many and has-one need a belongs-to back (MESH_NO_INVERSE), so Item and Profile have one
+    // has-many and has-one need a belongs-to back (mesh_relationship_no_inverse), so Item and Profile have one
     { file: "item.mesh.mx", source: back + plain("Item", "  relationships\n    belongs-to :todo entity=Todo\n") },
     { file: "profile.mesh.mx", source: back + plain("Profile", "  relationships\n    belongs-to :todo entity=Todo\n") },
     { file: "tagging.mesh.mx", source: plain("Tagging") },
@@ -222,30 +222,30 @@ describe("the relationship fix line", () => {
     ["has-many=:items entity=Item", "has-many"],
     ["belongs-to=:invoice_line :line", "belongs-to"],
   ])("`%s` keeps MX's message and position and gets the fix", (line, kind) => {
-    expect(report(relationship(line))).toEqual([["MESH_UNKNOWN_OPTION", unknownValue(kind), fixFor(kind), 9, 4 + kind.length]]);
+    expect(report(relationship(line))).toEqual([["mesh_option_unknown", unknownValue(kind), fixFor(kind), 9, 4 + kind.length]]);
   });
   test("`belongs-to :list=:List` keeps MX's suffixed message and position and gets the fix", () => {
     expect(report(relationship("belongs-to :list=:List"))).toEqual([
-      ["MESH_UNKNOWN_OPTION", "`belongs-to`: unknown option `value` (set by `:list=…`)", fixFor("belongs-to"), 9, 21],
+      ["mesh_option_unknown", "`belongs-to`: unknown option `value` (set by `:list=…`)", fixFor("belongs-to"), 9, 21],
     ]);
   });
   test("a file with another error keeps both diagnostics; only the relationship gets the fix", () => {
     const source = "entity :Todo\n  attributes\n    string=:text :title\n  relationships\n    belongs-to=:List :list\n";
     expect(report(source)).toEqual([
-      ["MESH_OPTION_VALUE", "`string`: option `value` must be function, got atom", null, 7, 10],
-      ["MESH_UNKNOWN_OPTION", unknownValue("belongs-to"), fixFor("belongs-to"), 9, 14],
+      ["mesh_option_value", "`string`: option `value` must be function, got atom", null, 7, 10],
+      ["mesh_option_unknown", unknownValue("belongs-to"), fixFor("belongs-to"), 9, 14],
     ]);
   });
   test("two old lines in one file give two diagnostics, each with its fix", () => {
     expect(report(keyed + "  relationships\n    belongs-to=:List :list\n    has-many=:Item :items\n")).toEqual([
-      ["MESH_UNKNOWN_OPTION", unknownValue("belongs-to"), fixFor("belongs-to"), 9, 14],
-      ["MESH_UNKNOWN_OPTION", unknownValue("has-many"), fixFor("has-many"), 10, 12],
+      ["mesh_option_unknown", unknownValue("belongs-to"), fixFor("belongs-to"), 9, 14],
+      ["mesh_option_unknown", unknownValue("has-many"), fixFor("has-many"), 10, 12],
     ]);
   });
-  test("an old relationship line in an event is MESH_PARENT_NOT_ALLOWED with no fix", () => {
+  test("an old relationship line in an event is mesh_tag_parent_not_allowed with no fix", () => {
     const found = buildModel({ root: "/project", files: [{ file: "moved.mesh.mx", source: "event :Moved\n  uuid :id\n  belongs-to=:List :list\n" }] })
       .diagnostics.map((d) => [d.code, d.hint, d.position.line]);
-    expect(found).toEqual([["MESH_PARENT_NOT_ALLOWED", null, 3]]);
+    expect(found).toEqual([["mesh_tag_parent_not_allowed", null, 3]]);
   });
   test("the legal relationship lines lower with no diagnostic", () => {
     expect(report(relationship("belongs-to :list entity=List\n    has-many :items entity=Item\n    has-one :profile entity=Profile"))).toEqual([]);
@@ -253,25 +253,25 @@ describe("the relationship fix line", () => {
   test.each([
     "belongs-to :list entity=:List",
     "has-many :items entity=Item through=:Tagging",
-  ])("`%s` stays MESH_ENTITY_REFERENCE with no fix", (line) => {
+  ])("`%s` stays mesh_option_entity_reference with no fix", (line) => {
     const found = report(relationship(line));
-    expect(found.map((d) => [d[0], d[2]])).toEqual([["MESH_ENTITY_REFERENCE", null]]);
+    expect(found.map((d) => [d[0], d[2]])).toEqual([["mesh_option_entity_reference", null]]);
   });
   test("`entity=:Todo :todo` keeps MX's unknown option `value` with no fix", () => {
     expect(report("entity=:Todo :todo\n  attributes\n    uuid :id primary-key\n")).toEqual([
-      ["MESH_UNKNOWN_OPTION", unknownValue("entity"), null, 5, 6],
+      ["mesh_option_unknown", unknownValue("entity"), null, 5, 6],
     ]);
   });
   test.each([
     ["policy=:allow :p", "policy", keyed + "  policies\n    policy=:allow :p\n"],
     ["create=:create :c", "create", keyed + "  actions\n    create=:create :c\n"],
   ])("`%s` keeps MX's unknown option `value` with no fix", (_, kind, source) => {
-    expect(report(source)).toEqual([["MESH_UNKNOWN_OPTION", unknownValue(kind), null, 9, 10]]);
+    expect(report(source)).toEqual([["mesh_option_unknown", unknownValue(kind), null, 9, 10]]);
   });
   test.each([
-    ["belongs-to=List :list", "MESH_EXPECTED_SINGLE_EXPRESSION"],
-    ["has-many=:billing.Item :items", "MESH_EXPECTED_SINGLE_EXPRESSION"],
-    ["belongs-to=::Foo", "MESH_SYNTAX"],
+    ["belongs-to=List :list", "mesh_parse_expected_single_expression"],
+    ["has-many=:billing.Item :items", "mesh_parse_expected_single_expression"],
+    ["belongs-to=::Foo", "mesh_syntax_invalid"],
   ])("`%s` stays MX's parse error with no fix", (line, code) => {
     const found = report(relationship(line));
     expect(found.map((d) => [d[0], d[2]])).toEqual([[code, null]]);

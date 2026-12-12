@@ -117,12 +117,12 @@ ${DUE}`;
   });
 
   test.each([
-    ["`checks` twice", invoice(DUE, ISSUE("        check &dueAfterIssue\n"), "  checks\n"), "8:2 MESH_REPEATED_CHILD"],
-    ["an option on `checks`", invoice(DUE, ISSUE("        check &dueAfterIssue\n")).replace("  checks\n", "  checks strict\n"), "7:9 MESH_UNKNOWN_OPTION"],
-    ["a `policy` under `checks`", invoice(DUE + "    policy :open\n      authorize-if=() => true\n", ISSUE("        check &dueAfterIssue\n")), "13:4 MESH_TAG_NOT_ALLOWED"],
-    ["`checks` under `actions`", invoice("", `    checks\n${ISSUE('        check :ok that=() => true code="ok" message="ok"\n')}`), "8:4 MESH_TAG_NOT_ALLOWED"],
-    ["two members on one line", invoice(DUE, ISSUE("        check &dueAfterIssue &issuedOn\n")), "19:29 MESH_SYNTAX"],
-    ["a member written as a string", invoice(DUE, ISSUE('        check member="dueAfterIssue"\n')), "19:21 MESH_OPTION_VALUE"],
+    ["`checks` twice", invoice(DUE, ISSUE("        check &dueAfterIssue\n"), "  checks\n"), "8:2 mesh_tag_repeated_child"],
+    ["an option on `checks`", invoice(DUE, ISSUE("        check &dueAfterIssue\n")).replace("  checks\n", "  checks strict\n"), "7:9 mesh_option_unknown"],
+    ["a `policy` under `checks`", invoice(DUE + "    policy :open\n      authorize-if=() => true\n", ISSUE("        check &dueAfterIssue\n")), "13:4 mesh_tag_not_allowed"],
+    ["`checks` under `actions`", invoice("", `    checks\n${ISSUE('        check :ok that=() => true code="ok" message="ok"\n')}`), "8:4 mesh_tag_not_allowed"],
+    ["two members on one line", invoice(DUE, ISSUE("        check &dueAfterIssue &issuedOn\n")), "19:29 mesh_syntax_invalid"],
+    ["a member written as a string", invoice(DUE, ISSUE('        check member="dueAfterIssue"\n')), "19:21 mesh_option_value"],
   ])("%s is refused by the contracts", (_name, source, expected) => {
     expect(parsed(source)).toEqual([expected]);
   });
@@ -131,59 +131,59 @@ ${DUE}`;
 describe("the form of a `check` line, reported by the builder line by line", () => {
   test("D-1: a line that declares and refers", () => {
     expect(said(invoice(DUE, ISSUE('        check :a &dueAfterIssue that=() => true code="a" message="m"\n')))).toEqual([
-      "8:4 MESH_CHECK_UNUSED check :dueAfterIssue is declared and no `validate` uses it, so it never runs",
-      "19:17 MESH_MEMBER_REFERENCE `check`: a line declares a check (`check :name` with its options) or uses one (`check &name` alone), not both",
+      "8:4 mesh_check_unused check :dueAfterIssue is declared and no `validate` uses it, so it never runs",
+      "19:17 mesh_option_member_reference `check`: a line declares a check (`check :name` with its options) or uses one (`check &name` alone), not both",
     ]);
   });
 
   test("D-2: an option on a reference, one diagnostic per line, at the option", () => {
     expect(said(invoice(DUE, ISSUE('        check &dueAfterIssue when=() => true\n        check &dueAfterIssue code="x" message="y"\n')))).toEqual([
-      "19:29 MESH_UNKNOWN_OPTION `check`: a reference to a check takes no option: remove `when`, or change the check where `checks` declares it",
-      "20:29 MESH_UNKNOWN_OPTION `check`: a reference to a check takes no option: remove `code`, or change the check where `checks` declares it",
+      "19:29 mesh_option_unknown `check`: a reference to a check takes no option: remove `when`, or change the check where `checks` declares it",
+      "20:29 mesh_option_unknown `check`: a reference to a check takes no option: remove `code`, or change the check where `checks` declares it",
     ]);
   });
 
   test("D-3: a line under a reference", () => {
     expect(said(invoice(DUE, ISSUE("        check &dueAfterIssue\n          publish=() => null\n")))).toEqual([
-      "20:10 MESH_TAG_NOT_ALLOWED `check`: a reference to a check takes no line under it: remove `publish`",
+      "20:10 mesh_tag_not_allowed `check`: a reference to a check takes no line under it: remove `publish`",
     ]);
   });
 
   test("D-4: a declaration missing an option keeps MX's text and position, one per line", () => {
     const missing = (lines: string) => said(invoice("", RESCHEDULE(lines)));
     // The texts and positions `main` gave when the contract required the four options.
-    expect(missing('        check :a code="x" message="m"\n')).toEqual(["13:8 MESH_MISSING_OPTION `check`: missing required option `that`"]);
-    expect(missing('        check that=() => true code="x" message="m"\n')).toEqual(["13:8 MESH_MISSING_OPTION `check`: missing required option `name`"]);
-    expect(missing('        check :a that=() => true message="m"\n')).toEqual(["13:8 MESH_MISSING_OPTION `check`: missing required option `code`"]);
-    expect(missing('        check :a that=() => true code="x"\n')).toEqual(["13:8 MESH_MISSING_OPTION `check`: missing required option `message`"]);
-    expect(missing("        check\n")).toEqual(["13:8 MESH_MISSING_OPTION `check`: missing required option `name`"]);
+    expect(missing('        check :a code="x" message="m"\n')).toEqual(["13:8 mesh_option_missing `check`: missing required option `that`"]);
+    expect(missing('        check that=() => true code="x" message="m"\n')).toEqual(["13:8 mesh_option_missing `check`: missing required option `name`"]);
+    expect(missing('        check :a that=() => true message="m"\n')).toEqual(["13:8 mesh_option_missing `check`: missing required option `code`"]);
+    expect(missing('        check :a that=() => true code="x"\n')).toEqual(["13:8 mesh_option_missing `check`: missing required option `message`"]);
+    expect(missing("        check\n")).toEqual(["13:8 mesh_option_missing `check`: missing required option `name`"]);
     expect(missing('        check :a code="x" message="m"\n        check :b that=() => true message="m"\n')).toEqual([
-      "13:8 MESH_MISSING_OPTION `check`: missing required option `that`",
-      "14:8 MESH_MISSING_OPTION `check`: missing required option `code`",
+      "13:8 mesh_option_missing `check`: missing required option `that`",
+      "14:8 mesh_option_missing `check`: missing required option `code`",
     ]);
     // Under `checks` too.
     expect(said(invoice('    check :x code="x" message="m"\n    check :y that=() => true message="m"\n', ""))).toEqual([
-      "8:4 MESH_MISSING_OPTION `check`: missing required option `that`",
-      "9:4 MESH_MISSING_OPTION `check`: missing required option `code`",
+      "8:4 mesh_option_missing `check`: missing required option `that`",
+      "9:4 mesh_option_missing `check`: missing required option `code`",
     ]);
     // A reference to an incomplete declaration is no second error: the check exists, it is only incomplete.
     expect(said(invoice('    check :x that=() => true message="m"\n    check :y that=() => true code="y" message="m"\n', RESCHEDULE("        check &x\n        check &y\n")))).toEqual([
-      "8:4 MESH_MISSING_OPTION `check`: missing required option `code`",
+      "8:4 mesh_option_missing `check`: missing required option `code`",
     ]);
   });
 
   test("D-5: a reference under `checks`, one per line", () => {
     expect(said(invoice(DUE + "    check &dueAfterIssue\n    check &other\n", ISSUE("        check &dueAfterIssue\n")))).toEqual([
-      "13:10 MESH_MEMBER_REFERENCE `checks` declares checks: a line under it is `check :name` with its options, and `check &name` is how a `validate` block uses one",
-      "14:10 MESH_MEMBER_REFERENCE `checks` declares checks: a line under it is `check :name` with its options, and `check &name` is how a `validate` block uses one",
+      "13:10 mesh_option_member_reference `checks` declares checks: a line under it is `check :name` with its options, and `check &name` is how a `validate` block uses one",
+      "14:10 mesh_option_member_reference `checks` declares checks: a line under it is `check :name` with its options, and `check &name` is how a `validate` block uses one",
     ]);
   });
 
   test("what the contract said before still holds: blank text, `publish` in `validate` and in a declared check", () => {
-    expect(codes(invoice("", RESCHEDULE('        check :a that=() => true code="x" message=""\n')))).toEqual(["13:42 MESH_TEXT"]);
-    expect(codes(invoice("", RESCHEDULE("        publish=() => null\n")))).toEqual(["13:8 MESH_PUBLISH"]);
-    expect(codes(invoice("", RESCHEDULE('        check :a that=() => true code="x" message="m"\n          publish=() => null\n')))).toEqual(["14:10 MESH_PUBLISH"]);
-    expect(codes(invoice('    check :a that=() => true code="x" message="m"\n      publish=() => null\n', RESCHEDULE("        check &a\n")))).toEqual(["9:6 MESH_PUBLISH"]);
+    expect(codes(invoice("", RESCHEDULE('        check :a that=() => true code="x" message=""\n')))).toEqual(["13:42 mesh_option_text"]);
+    expect(codes(invoice("", RESCHEDULE("        publish=() => null\n")))).toEqual(["13:8 mesh_event_publish"]);
+    expect(codes(invoice("", RESCHEDULE('        check :a that=() => true code="x" message="m"\n          publish=() => null\n')))).toEqual(["14:10 mesh_event_publish"]);
+    expect(codes(invoice('    check :a that=() => true code="x" message="m"\n      publish=() => null\n', RESCHEDULE("        check &a\n")))).toEqual(["9:6 mesh_event_publish"]);
   });
 });
 
@@ -229,7 +229,7 @@ describe("references the build refuses", () => {
     ["an entity with no `checks` section", "check &dueAfterIssue", "", "&dueAfterIssue is not a check of billing.Invoice: `check &name` uses a check the entity's `checks` section declares, and it declares none."],
   ])("D-6: a reference to %s", (_name, line, checks, message) => {
     const source = invoice(checks, ISSUE(`        ${line}\n`) + ATTEMPTS + (checks ? RESCHEDULE("        check &dueAfterIssue\n") : ""));
-    expect(build(source).diagnostics.filter((d) => d.code === "MESH_UNKNOWN_MEMBER").map((d) => d.message)).toEqual([message]);
+    expect(build(source).diagnostics.filter((d) => d.code === "mesh_reference_unknown_member").map((d) => d.message)).toEqual([message]);
   });
 
   test("D-6 is legal for a check declared later in the file", () => {
@@ -239,20 +239,20 @@ describe("references the build refuses", () => {
 
   test("D-7: the same reference twice in one block, at the second", () => {
     expect(said(invoice(DUE, ISSUE("        check &dueAfterIssue\n        check &dueAfterIssue\n")))).toEqual([
-      "20:14 MESH_DUPLICATE_MEMBER Duplicate check &dueAfterIssue: this `validate` already lists it, and a check runs once",
+      "20:14 mesh_name_duplicate_member Duplicate check &dueAfterIssue: this `validate` already lists it, and a check runs once",
     ]);
     // The same reference in two actions, and in an action and an `always` block that does not cover it, are legal.
     expect(said(invoice(DUE, `    always types=[:create]\n      validate\n        check &dueAfterIssue\n${RESCHEDULE("        check &dueAfterIssue\n")}`))).toEqual([]);
   });
 
   test("a named check is a member: named like an attribute, or twice, it is a duplicate", () => {
-    expect(codes(invoice(DUE + '    check :note that=() => true code="n" message="m"\n', ISSUE("        check &dueAfterIssue\n        check &note\n")))).toEqual(["13:4 MESH_DUPLICATE_MEMBER"]);
-    expect(codes(invoice(DUE + '    check :dueAfterIssue that=() => true code="n" message="m"\n', ISSUE("        check &dueAfterIssue\n")))).toEqual(["13:4 MESH_DUPLICATE_MEMBER"]);
+    expect(codes(invoice(DUE + '    check :note that=() => true code="n" message="m"\n', ISSUE("        check &dueAfterIssue\n        check &note\n")))).toEqual(["13:4 mesh_name_duplicate_member"]);
+    expect(codes(invoice(DUE + '    check :dueAfterIssue that=() => true code="n" message="m"\n', ISSUE("        check &dueAfterIssue\n")))).toEqual(["13:4 mesh_name_duplicate_member"]);
   });
 
   test("two declarations of one name under `checks`: the fix says to rename or remove one", () => {
     expect(build(invoice(DUE + DUE, ISSUE("        check &dueAfterIssue\n"))).diagnostics.map((d) => [d.position.line, d.code, d.message, d.hint])).toEqual([
-      [13, "MESH_DUPLICATE_MEMBER", "Duplicate member :dueAfterIssue", "give each rule its own name, or remove one"],
+      [13, "mesh_name_duplicate_member", "Duplicate member :dueAfterIssue", "give each rule its own name, or remove one"],
     ]);
   });
 
@@ -260,20 +260,20 @@ describe("references the build refuses", () => {
     // The inline check's name is the declaration's (SYN-08): the member list reports the pair at the later line.
     const inline = '        check :dueAfterIssue that=() => true code="i" message="m"\n';
     for (const [lines, at] of [[`${inline}        check &dueAfterIssue\n`, "19:8"], [`        check &dueAfterIssue\n${inline}`, "20:8"]] as const)
-      expect(said(invoice(DUE, ISSUE(lines)))).toEqual([`${at} MESH_DUPLICATE_MEMBER Duplicate member :dueAfterIssue`]);
+      expect(said(invoice(DUE, ISSUE(lines)))).toEqual([`${at} mesh_name_duplicate_member Duplicate member :dueAfterIssue`]);
     // With `checks` written after `actions`, the declaration is the later line, and the pair is reported there.
     const after = invoice("", ISSUE(`${inline}        check &dueAfterIssue\n`)) + `  checks\n${DUE}`;
     expect(build(after).diagnostics.map((d) => [d.position.line, d.code, d.hint])).toEqual([
-      [16, "MESH_DUPLICATE_MEMBER", "declare the check once under `checks` and use it with `check &dueAfterIssue` in each `validate`, or give each rule its own name"],
+      [16, "mesh_name_duplicate_member", "declare the check once under `checks` and use it with `check &dueAfterIssue` in each `validate`, or give each rule its own name"],
     ]);
   });
 
   test("D-9: a named check no `validate` uses is a warning; a refused reference counts as a use", () => {
     expect(build(invoice(DUE, ISSUE('        check :ok that=() => true code="ok" message="ok"\n'))).diagnostics).toEqual([{
-      severity: "warning", code: "MESH_CHECK_UNUSED", message: "check :dueAfterIssue is declared and no `validate` uses it, so it never runs",
+      severity: "warning", code: "mesh_check_unused", message: "check :dueAfterIssue is declared and no `validate` uses it, so it never runs",
       position: expect.objectContaining({ line: 8, column: 4 }), hint: "list it in the `validate` of each action it is a rule of: `check &dueAfterIssue`",
     }]);
-    expect(codes(invoice(DUE, ISSUE("        check &dueAfterIssue when=() => true\n")))).toEqual(["19:29 MESH_UNKNOWN_OPTION"]);
+    expect(codes(invoice(DUE, ISSUE("        check &dueAfterIssue when=() => true\n")))).toEqual(["19:29 mesh_option_unknown"]);
   });
 });
 
@@ -347,12 +347,12 @@ ${invoice(SPEC, `    create :issue
 ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
     const result = buildModel({ root: "/p", files: [{ file: FILE, source }, { file: "billing/open-invoice.mesh.mx", source: "command :OpenInvoice\n  date :dueOn\n" }] });
     expect(result.diagnostics.map((d) => `${d.position.line}:${d.position.column} ${d.code} ${d.message.split(":")[0]!.trim()}`)).toEqual([
-      "10:17 MESH_VALIDATE_UNFILLED `&dueOn` is null in create",
-      "10:17 MESH_VALIDATE_NOT_APPLIED in create",
-      "10:17 MESH_VALIDATE_NOT_APPLIED in create",
-      "10:27 MESH_VALIDATE_UNFILLED `&issuedOn` is null in create",
-      "10:27 MESH_VALIDATE_UNFILLED `&issuedOn` is null in create",
-      "10:27 MESH_VALIDATE_UNFILLED `&issuedOn` is null in create",
+      "10:17 mesh_check_unfilled `&dueOn` is null in create",
+      "10:17 mesh_check_not_applied in create",
+      "10:17 mesh_check_not_applied in create",
+      "10:27 mesh_check_unfilled `&issuedOn` is null in create",
+      "10:27 mesh_check_unfilled `&issuedOn` is null in create",
+      "10:27 mesh_check_unfilled `&issuedOn` is null in create",
     ]);
     const messages = result.diagnostics.map((d) => d.message);
     expect(messages).toContain("`&dueOn` is null in create :issue, which uses this check: `validate` sees the new instance before the input is applied, so a result that depends on it is unknown and the check fails");
@@ -373,8 +373,8 @@ ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
         &dueOn
 `);
     expect(said(source)).toEqual([
-      "8:28 MESH_VALIDATE_NOT_APPLIED in create :issue, which uses this check through the `always` block at line 10, `&dueOn` here is the new instance's value before the input is applied (its default, or null), not the caller's: `validate` sees `self` before the input",
-      "8:28 MESH_VALIDATE_NOT_APPLIED in create :draft, which uses this check through the `always` block at line 10, `&dueOn` here is the new instance's value before the input is applied (its default, or null), not the caller's: `validate` sees `self` before the input",
+      "8:28 mesh_check_not_applied in create :issue, which uses this check through the `always` block at line 10, `&dueOn` here is the new instance's value before the input is applied (its default, or null), not the caller's: `validate` sees `self` before the input",
+      "8:28 mesh_check_not_applied in create :draft, which uses this check through the `always` block at line 10, `&dueOn` here is the new instance's value before the input is applied (its default, or null), not the caller's: `validate` sees `self` before the input",
     ]);
   });
 
@@ -395,8 +395,8 @@ ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
         check &reads
 `);
     expect(build(source).diagnostics.map((d) => [d.code, d.position.line, d.position.column, d.message, d.hint])).toEqual([
-      ["MESH_CHECK_INPUT", 8, 37, "`input.note` is read by a check that update :reschedule uses, and update :reschedule takes no `note`", "add `note` to the input of update :reschedule, or write the check for that action in its own `validate`"],
-      ["MESH_CHECK_INPUT", 8, 37, "`input.note` is read by a check that destroy :drop uses, and destroy :drop takes no `note`", "add `note` to the input of destroy :drop, or write the check for that action in its own `validate`"],
+      ["mesh_check_input", 8, 37, "`input.note` is read by a check that update :reschedule uses, and update :reschedule takes no `note`", "add `note` to the input of update :reschedule, or write the check for that action in its own `validate`"],
+      ["mesh_check_input", 8, 37, "`input.note` is read by a check that destroy :drop uses, and destroy :drop takes no `note`", "add `note` to the input of destroy :drop, or write the check for that action in its own `validate`"],
     ]);
   });
 
@@ -405,7 +405,7 @@ ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
     ["`input.x ?? &x`", "({ input }) => (input.note ?? &note) !== null"],
   ])("D-11: %s is a read of the input too", (_name, body) => {
     const source = invoice(READS(body), `${RESCHEDULE("        check &reads\n")}    update :annotate\n      input\n        &note\n      validate\n        check &reads\n`);
-    expect(build(source).diagnostics.map((d) => [d.code, d.message.split(",")[0]])).toEqual([["MESH_CHECK_INPUT", "`input.note` is read by a check that update :reschedule uses"]]);
+    expect(build(source).diagnostics.map((d) => [d.code, d.message.split(",")[0]])).toEqual([["mesh_check_input", "`input.note` is read by a check that update :reschedule uses"]]);
   });
 
   test("D-11 holds for translated code only (D25): plain code, an object literal's parts and a demoted tree are left to tsc", () => {
@@ -414,9 +414,9 @@ ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
     expect(codes(plain("message=({ input }) => `x ${input.note}`"))).toEqual([]);
     // A non-boolean operand of `&&` demotes the tree to plain code.
     const demoted = invoice(READS("({ input }) => input.note !== null && &note"), RESCHEDULE("        check &reads\n"));
-    expect(codes(demoted)).toEqual(["8:37 MESH_EXPR_PLAIN"]);
+    expect(codes(demoted)).toEqual(["8:37 mesh_expression_plain"]);
     // The same read, translated, is the error.
-    expect(codes(plain("when=({ input }) => input.note !== null"))).toEqual(["8:74 MESH_CHECK_INPUT", "8:74 MESH_CHECK_INPUT"]);
+    expect(codes(plain("when=({ input }) => input.note !== null"))).toEqual(["8:74 mesh_check_input", "8:74 mesh_check_input"]);
   });
 
   test("D-11 legal neighbours: an input every referrer takes, required in one and optional in another; an inline check", () => {
@@ -438,7 +438,7 @@ ${RESCHEDULE("        check &dueAfterIssue\n")}`)}`;
 ${actions}`;
       const updates = "    update :touch\n      validate\n        check &keyed\n    destroy :drop\n      validate\n        check &keyed\n";
       expect(said(keyed(updates))).toEqual([]);
-      expect(codes(keyed(`${updates}    create :open\n      input\n        &dueOn\n      validate\n        check &keyed\n`))).toEqual(["6:37 MESH_CHECK_INPUT"]);
+      expect(codes(keyed(`${updates}    create :open\n      input\n        &dueOn\n      validate\n        check &keyed\n`))).toEqual(["6:37 mesh_check_input"]);
     }
   });
 
@@ -458,47 +458,47 @@ ${bump}        check :ok that=() => true code="ok" message="ok"
   const ALWAYS = "    always types=[:update]\n      validate\n        check &v\n";
   test("F5: an `always` block is checked in each action it covers, `auto=` ones included", () => {
     expect(said(AUTO(ALWAYS, ""))).toEqual([
-      "6:33 MESH_CHECK_INPUT `input.expectedVersion` is read by a check that update :update uses through the `always` block at line 8, and update :update takes no `expectedVersion`",
+      "6:33 mesh_check_input `input.expectedVersion` is read by a check that update :update uses through the `always` block at line 8, and update :update takes no `expectedVersion`",
     ]);
     expect(said(AUTO("", "        check &v\n"))).toEqual([]);
   });
 
   test("D-10: one named check reached twice by one action, through its own `validate` or a second block", () => {
-    expect(said(AUTO(ALWAYS, "        check &v\n")).filter((line) => line.includes("MESH_DUPLICATE_MEMBER"))).toEqual([
-      "15:14 MESH_DUPLICATE_MEMBER Duplicate check &v: update :bump already runs it through the `always` block at line 8, and a check runs once",
+    expect(said(AUTO(ALWAYS, "        check &v\n")).filter((line) => line.includes("mesh_name_duplicate_member"))).toEqual([
+      "15:14 mesh_name_duplicate_member Duplicate check &v: update :bump already runs it through the `always` block at line 8, and a check runs once",
     ]);
-    expect(said(AUTO(ALWAYS + ALWAYS, "")).filter((line) => line.includes("MESH_DUPLICATE_MEMBER"))).toEqual([
-      "13:14 MESH_DUPLICATE_MEMBER Duplicate check &v: update :bump already runs it through the `always` block at line 8, and a check runs once",
+    expect(said(AUTO(ALWAYS + ALWAYS, "")).filter((line) => line.includes("mesh_name_duplicate_member"))).toEqual([
+      "13:14 mesh_name_duplicate_member Duplicate check &v: update :bump already runs it through the `always` block at line 8, and a check runs once",
     ]);
     // With only the generated update covered by both blocks, the message names it.
     const auto = AUTO(ALWAYS.replace("types=[:update]", "actions=[&update]") + ALWAYS.replace("types=[:update]", "actions=[&update]"), "");
-    expect(said(auto).filter((line) => line.includes("MESH_DUPLICATE_MEMBER"))).toEqual([
-      "13:14 MESH_DUPLICATE_MEMBER Duplicate check &v: update :update already runs it through the `always` block at line 8, and a check runs once",
+    expect(said(auto).filter((line) => line.includes("mesh_name_duplicate_member"))).toEqual([
+      "13:14 mesh_name_duplicate_member Duplicate check &v: update :update already runs it through the `always` block at line 8, and a check runs once",
     ]);
     // An `always` block and an action it does not cover may use the same check.
-    expect(said(AUTO(ALWAYS.replace("types=[:update]", "actions=[&update]"), "        check &v\n")).filter((line) => line.includes("MESH_DUPLICATE_MEMBER"))).toEqual([]);
+    expect(said(AUTO(ALWAYS.replace("types=[:update]", "actions=[&update]"), "        check &v\n")).filter((line) => line.includes("mesh_name_duplicate_member"))).toEqual([]);
   });
 
   const NULLABLE = `    check :datesDiffer that=({ input }) => input.dueOn !== input.issuedOn code="dates" message="m"\n`;
   test("F6: a warning only some referrers have names them; one every referrer has does not", () => {
     expect(said(invoice(NULLABLE, ISSUE("        check &datesDiffer\n") + RESCHEDULE("        check &datesDiffer\n")))).toEqual([
-      "8:43 MESH_EXPR_NULL_EQUALITY in update :reschedule, which uses this check, both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)",
+      "8:43 mesh_expression_null_equality in update :reschedule, which uses this check, both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)",
     ]);
     const second = RESCHEDULE("        check &datesDiffer\n").replace("reschedule", "postpone");
     expect(said(invoice(NULLABLE, ISSUE("        check &datesDiffer\n") + RESCHEDULE("        check &datesDiffer\n") + second))).toEqual([
-      "8:43 MESH_EXPR_NULL_EQUALITY in update :reschedule and update :postpone, which use this check, both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)",
+      "8:43 mesh_expression_null_equality in update :reschedule and update :postpone, which use this check, both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)",
     ]);
     expect(said(invoice(NULLABLE, RESCHEDULE("        check &datesDiffer\n") + second))).toEqual([
-      "8:43 MESH_EXPR_NULL_EQUALITY both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)",
+      "8:43 mesh_expression_null_equality both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)",
     ]);
   });
 
   test("R12: a mistake every referrer has is reported once, with its own text", () => {
     const plain = invoice(READS("() => &note"), ISSUE("        check &reads\n") + RESCHEDULE("        check &reads\n") + "    update :annotate\n      validate\n        check &reads\n");
-    expect(codes(plain)).toEqual(["8:28 MESH_EXPR_PLAIN"]);
-    expect(said(plain)[0]).toContain("8:28 MESH_EXPR_PLAIN this expression runs as plain TypeScript");
+    expect(codes(plain)).toEqual(["8:28 mesh_expression_plain"]);
+    expect(said(plain)[0]).toContain("8:28 mesh_expression_plain this expression runs as plain TypeScript");
     const before = invoice(READS("({ before }) => { return before === null }"), RESCHEDULE("        check &reads\n") + "    update :annotate\n      validate\n        check &reads\n");
-    expect(codes(before)).toEqual(["8:22 MESH_VALIDATE_BEFORE"]);
+    expect(codes(before)).toEqual(["8:22 mesh_check_before"]);
   });
 
   test("R12 through an `always` block: a warning that demotes the check is reported once, as for the same check inline", () => {
@@ -508,13 +508,13 @@ ${validate}    update :reschedule
     update :annotate
 `);
     const inline = always('        check :reads that=() => &note code="r" message="m"\n');
-    expect(codes(inline)).toEqual(["10:32 MESH_EXPR_PLAIN"]);
+    expect(codes(inline)).toEqual(["10:32 mesh_expression_plain"]);
     // Covering two updates, one update, or none: the warning holds for every referrer, so it carries no prefix.
     const named = always("        check &reads\n");
-    expect(codes(named)).toEqual(["8:28 MESH_EXPR_PLAIN"]);
-    expect(said(named)[0]).toContain("8:28 MESH_EXPR_PLAIN this expression runs as plain TypeScript");
-    expect(codes(named.replace("    update :annotate\n", ""))).toEqual(["8:28 MESH_EXPR_PLAIN"]);
-    expect(codes(named.replace("types=[:update]", "types=[:destroy]"))).toEqual(["8:28 MESH_EXPR_PLAIN"]);
+    expect(codes(named)).toEqual(["8:28 mesh_expression_plain"]);
+    expect(said(named)[0]).toContain("8:28 mesh_expression_plain this expression runs as plain TypeScript");
+    expect(codes(named.replace("    update :annotate\n", ""))).toEqual(["8:28 mesh_expression_plain"]);
+    expect(codes(named.replace("types=[:update]", "types=[:destroy]"))).toEqual(["8:28 mesh_expression_plain"]);
   });
 });
 
@@ -541,22 +541,22 @@ ${actions}  policies
     { file: "billing/customer.mesh.mx", source: "entity :Customer\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n" },
     { file: "billing/close.mesh.mx", source: "command :Close\n  uuid :id\n" },
   ] });
-  const duplicates = (source: string) => project(source).diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED").map((d) => [`${d.position.line}:${d.position.column}`, d.code, d.message, d.hint]);
+  const duplicates = (source: string) => project(source).diagnostics.filter((d) => d.code !== "mesh_command_unanswered").map((d) => [`${d.position.line}:${d.position.column}`, d.code, d.message, d.hint]);
   const update = (name: string, lines: string) => `    update :${name}\n      validate\n${lines}`;
 
   test("one inline name in two actions, or in an action and an `always` block, is a duplicate at the later line", () => {
     expect(duplicates(entity(update("a", inline("noteGiven")) + update("b", inline("noteGiven"))))).toEqual([
-      ["17:8", "MESH_DUPLICATE_MEMBER", "Duplicate member :noteGiven", TWO],
+      ["17:8", "mesh_name_duplicate_member", "Duplicate member :noteGiven", TWO],
     ]);
     expect(duplicates(entity(`    always types=[:update]\n      validate\n${inline("noteGiven")}` + update("a", inline("noteGiven"))))).toEqual([
-      ["17:8", "MESH_DUPLICATE_MEMBER", "Duplicate member :noteGiven", TWO],
+      ["17:8", "mesh_name_duplicate_member", "Duplicate member :noteGiven", TWO],
     ]);
   });
 
   test("a named check and an inline check of one name are a duplicate at the later line", () => {
     const named = `  checks\n    check :noteGiven that=() => true code="c" message="m"\n`;
     expect(duplicates(entity(update("a", "        check &noteGiven\n") + update("b", inline("noteGiven")), named))).toEqual([
-      ["19:8", "MESH_DUPLICATE_MEMBER", "Duplicate member :noteGiven", TWO],
+      ["19:8", "mesh_name_duplicate_member", "Duplicate member :noteGiven", TWO],
     ]);
   });
 
@@ -568,23 +568,23 @@ ${actions}  policies
     ["an action `auto=` generates", "read"],
     ["a policy", "open"],
   ])("a check named like %s is a duplicate at the check, with the fix to rename it", (_name, name) => {
-    expect(duplicates(entity(update("a", inline(name))))).toEqual([["14:8", "MESH_DUPLICATE_MEMBER", `Duplicate member :${name}`, "rename the check"]]);
+    expect(duplicates(entity(update("a", inline(name))))).toEqual([["14:8", "mesh_name_duplicate_member", `Duplicate member :${name}`, "rename the check"]]);
   });
 
   test("a check named like an action that takes its name from a command gives the command's message, at the check", () => {
     expect(duplicates(entity(`    update on=Close\n      validate\n${inline("close")}`))).toEqual([
-      ["14:8", "MESH_DUPLICATE_MEMBER", "Duplicate member :close: the update that answers Close takes its name from the command; write a name for it (`update :name on=Close`) or rename the other member", "rename the check"],
+      ["14:8", "mesh_name_duplicate_member", "Duplicate member :close: the update that answers Close takes its name from the command; write a name for it (`update :name on=Close`) or rename the other member", "rename the check"],
     ]);
   });
 
   test("a check named like a belongs-to's key column is reported at the check", () => {
     expect(duplicates(entity(update("a", inline("customerId"))))).toEqual([
-      ["14:8", "MESH_DUPLICATE_MEMBER", "Generated key column customerId conflicts with a declared member", "rename the check"],
+      ["14:8", "mesh_name_duplicate_member", "Generated key column customerId conflicts with a declared member", "rename the check"],
     ]);
   });
 
-  test("a check named __proto__ is MESH_ATTRIBUTE_NAME", () => {
-    expect(duplicates(entity(update("a", inline("__proto__")))).map(([, code]) => code)).toEqual(["MESH_ATTRIBUTE_NAME"]);
+  test("a check named __proto__ is mesh_name_attribute", () => {
+    expect(duplicates(entity(update("a", inline("__proto__")))).map(([, code]) => code)).toEqual(["mesh_name_attribute"]);
   });
 
   test("legal: one name in two entities, one code for two checks, one body under two names", () => {
@@ -594,6 +594,6 @@ ${actions}  policies
       { file: "billing/customer.mesh.mx", source: customer },
       { file: "billing/close.mesh.mx", source: "command :Close\n  uuid :id\n" },
     ] });
-    expect(result.diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED")).toEqual([]);
+    expect(result.diagnostics.filter((d) => d.code !== "mesh_command_unanswered")).toEqual([]);
   });
 });

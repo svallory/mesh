@@ -73,7 +73,7 @@ const ROLLUP_FILTER_FIX = (param: string) => `compare columns of ${param} with l
 /**
  * What a rollup filter reads besides its parameter's stored columns, literals, atoms, `%.now`, `%.today` and the registry's
  * functions (R18): `&x`, `self`, `input`, `actor`, `context`, `before`, a helper, and a relationship or computed field of
- * the record, each `MESH_ROLLUP_FILTER`; a name the record does not have is `MESH_UNKNOWN_MEMBER`. A quantifier's own
+ * the record, each `mesh_relationship_rollup_filter`; a name the record does not have is `mesh_reference_unknown_member`. A quantifier's own
  * parameter is a row too, but only over a relationship of the record, which is refused first. A filter Mesh did not
  * translate has no tree: its error is the "must run as SQL" one.
  */
@@ -82,7 +82,7 @@ export function rollupFilterProblems(place: RollupFilter): Diagnostic[] {
   const param = filter.param;
   const named = `${computed.rollup!.fn} :${computed.name}`;
   const out: Diagnostic[] = [];
-  const refuse = (message: string, position: SourcePosition) => out.push(error("MESH_ROLLUP_FILTER", message, position, ROLLUP_FILTER_FIX(param)));
+  const refuse = (message: string, position: SourcePosition) => out.push(error("mesh_relationship_rollup_filter", message, position, ROLLUP_FILTER_FIX(param)));
   const tree = filter.tree;
   // A helper handed the record (`isOpen(line.state)`) leaves the function plain: it is still a helper call.
   const handed = filter.plain?.why === "reads-record-in-helper" ? /^a call to (.+), which is given the record$/.exec(filter.plain.detail)?.[1] : undefined;
@@ -110,7 +110,7 @@ export function rollupFilterProblems(place: RollupFilter): Diagnostic[] {
           refuse(`the filter of ${named} reads ${param}.${name}, a ${kind} of ${last.fqn}; it reads only stored columns of ${param}`, node.position);
           return;
         }
-        out.push(error("MESH_UNKNOWN_MEMBER", `${param}.${name}: \`${name}\` is not a member of ${last.fqn}`, node.position,
+        out.push(error("mesh_reference_unknown_member", `${param}.${name}: \`${name}\` is not a member of ${last.fqn}`, node.position,
           `read a stored column of ${param}: ${[...last.attributes.map((a) => a.name), ...last.relationships.flatMap((r) => (r.keyColumn ? [r.keyColumn] : []))].join(", ")}`));
         return;
       }
@@ -180,32 +180,32 @@ export function policyConditions(document: ModelDocument, entity: Entity, option
 function notSql(problem: Exclude<NotSql, { kind: "reported" }>, subject: string, head: string, kind: "filter" | "sort" | "policy"): Diagnostic {
   switch (problem.kind) {
     case "plain":
-      return error("MESH_EXPR_NOT_SQL", `${head}, and Mesh does not translate it (${problem.detail})`, problem.position, NOT_SQL_FIX);
+      return error("mesh_expression_not_sql", `${head}, and Mesh does not translate it (${problem.detail})`, problem.position, NOT_SQL_FIX);
     case "plain-computed": {
       const name = problem.through ? problem.field.split(" ")[0]! : problem.field.split(".").at(-1)!.replace(/^&/, "");
       const message = problem.through
         ? `${head}, and ${problem.through} reads computed :${problem.field}, which Mesh runs in memory (${problem.detail})`
         : `${head}, and ${problem.field} is a computed field Mesh runs in memory (${problem.detail})`;
-      return error("MESH_EXPR_NOT_SQL", message, problem.position, `rewrite computed :${name} as one expression Mesh translates, or write the condition over the members it reads`);
+      return error("mesh_expression_not_sql", message, problem.position, `rewrite computed :${name} as one expression Mesh translates, or write the condition over the members it reads`);
     }
     case "foreign-list":
-      return error("MESH_EXPR_NOT_SQL", `${head}, and \`${problem.op}\` here goes over a list that is not a relationship of the record, which a query cannot do`,
+      return error("mesh_expression_not_sql", `${head}, and \`${problem.op}\` here goes over a list that is not a relationship of the record, which a query cannot do`,
         problem.position, "go over a has-many of the record, or test the list in a helper that does not read the record");
     case "self-reaching":
-      return error("MESH_EXPR_NOT_SQL", `${head}, and computed :${problem.field} reaches itself again through a relationship, which a query cannot unfold`,
+      return error("mesh_expression_not_sql", `${head}, and computed :${problem.field} reaches itself again through a relationship, which a query cannot unfold`,
         problem.position, "store the value in an attribute, or write the condition over a fixed number of steps");
     case "json":
       // A concept member is one JSON value as well (ADR-0092), named as the concept.
       if (problem.concept !== undefined)
-        return error(kind === "sort" ? "MESH_SORT_TYPE" : "MESH_FILTER_TYPE",
+        return error(kind === "sort" ? "mesh_action_sort_type" : "mesh_action_filter_type",
           `${problem.member} is the concept ${problem.concept}, which a ${kind === "sort" ? "sort" : kind === "policy" ? "read policy" : "filter"} cannot use: it is stored as one JSON value`, problem.position);
       return kind === "sort"
-        ? error("MESH_SORT_TYPE", `${problem.member} is :json, which a sort cannot use: the database does not look inside it`, problem.position)
+        ? error("mesh_action_sort_type", `${problem.member} is :json, which a sort cannot use: the database does not look inside it`, problem.position)
         : kind === "policy"
-          ? error("MESH_FILTER_TYPE", `${problem.member} is :json, which a read policy cannot use: it is a filter on the query, and the database does not look inside it`, problem.position)
-          : error("MESH_FILTER_TYPE", `${problem.member} is :json, which a filter cannot use: the database does not look inside it`, problem.position);
+          ? error("mesh_action_filter_type", `${problem.member} is :json, which a read policy cannot use: it is a filter on the query, and the database does not look inside it`, problem.position)
+          : error("mesh_action_filter_type", `${problem.member} is :json, which a filter cannot use: the database does not look inside it`, problem.position);
     case "write-call":
-      return error("MESH_EXPR_NOT_SQL", `${head}, and it calls ${problem.callee}, which in a write policy counts as reading the record`, problem.position, NOT_SQL_FIX);
+      return error("mesh_expression_not_sql", `${head}, and it calls ${problem.callee}, which in a write policy counts as reading the record`, problem.position, NOT_SQL_FIX);
   }
 }
 
@@ -213,9 +213,9 @@ function notSql(problem: Exclude<NotSql, { kind: "reported" }>, subject: string,
  * Where SQL is required, what Mesh cannot run there is a build error, never evaluated over loaded rows (M10, ADR-0056,
  * roadmap principle 2): a read's declared filter and each key of its declared sort are lowered to a condition
  * (`lowerCondition`, `lowerSortKey`) and each problem is reported; any plain function of a policy that covers a read or a
- * load is `MESH_EXPR_NOT_SQL`, whatever made it plain (a block body, a helper given the record), and one that reads the
+ * load is `mesh_expression_not_sql`, whatever made it plain (a block body, a helper given the record), and one that reads the
  * record is lowered as a filter is (`policyConditions`), since the authorizer folds it into the query. A function that already
- * holds an error is left alone, and so is one that inlines a computed body that holds one; one that holds only a warning (`MESH_EXPR_PLAIN` from the type pass) still gets the error.
+ * holds an error is left alone, and so is one that inlines a computed body that holds one; one that holds only a warning (`mesh_expression_plain` from the type pass) still gets the error.
  */
 export function checkSqlRequired(document: ModelDocument, diagnostics: Diagnostic[]): void {
   const holdsError = (position: SourcePosition, length: number) => diagnostics.some((d) => d.severity === "error"

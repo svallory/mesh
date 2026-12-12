@@ -112,8 +112,8 @@ export interface ArchitectureRule {
  * `action-calls-other-aggregate` is checked by `actionCallsOtherAggregate` above.
  */
 export const ARCHITECTURE_RULES: readonly ArchitectureRule[] = Object.freeze([
-  { name: "action-calls-other-aggregate", code: "MESH_ACTION_CALLS_OTHER_AGGREGATE", defaultLevel: "warning", check: actionCallsOtherAggregate },
-  { name: "service-touches-one-entity", code: "MESH_SERVICE_ONE_ENTITY", defaultLevel: "warning", check: serviceTouchesOneEntity },
+  { name: "action-calls-other-aggregate", code: "mesh_architecture_action_calls_other_aggregate", defaultLevel: "warning", check: actionCallsOtherAggregate },
+  { name: "service-touches-one-entity", code: "mesh_service_one_entity", defaultLevel: "warning", check: serviceTouchesOneEntity },
 ] satisfies ArchitectureRule[]);
 
 /** The resolved settings: one entry per catalogue rule (R9, R10). */

@@ -176,7 +176,7 @@ describe("the one-entity warning (R3)", () => {
   const ONE = "  operation :close\n    uses entity=Task actions=[:complete]\n    run({ input, context }) {\n      return Task.complete({ id: input.id }, context)\n    }\n";
   test("an operation whose uses lines name one entity warns at its line; the build still succeeds", () => {
     const result = build(work(ONE + OPEN));
-    expect(diags(result)).toEqual([[WORK_FILE, 7, 2, "warning", "MESH_SERVICE_ONE_ENTITY",
+    expect(diags(result)).toEqual([[WORK_FILE, 7, 2, "warning", "mesh_service_one_entity",
       "operation :close of work.Work uses only work.Task: an operation that touches one entity belongs on that entity, as an action",
       "move it to Task as an action, add the other entities it reaches, or switch the rule off in the architecture file: `disable :service-touches-one-entity`"]]);
     expect(result.document).not.toBeNull();
@@ -192,40 +192,40 @@ describe("the one-entity warning (R3)", () => {
     const off = build({ ...work(ONE + OPEN), [ARCH]: "architecture :project\n  disable :service-touches-one-entity\n" });
     expect(diags(off)).toEqual([]);
     const graded = build({ ...work(ONE + OPEN), [ARCH]: "architecture :project\n  severity :service-touches-one-entity level=:error\n" });
-    expect(diags(graded).map((d) => [d[1], d[3], d[4]])).toEqual([[7, "error", "MESH_SERVICE_ONE_ENTITY"]]);
+    expect(diags(graded).map((d) => [d[1], d[3], d[4]])).toEqual([[7, "error", "mesh_service_one_entity"]]);
     const other = build({ ...work(ONE + OPEN), [ARCH]: "architecture :project\n  disable :action-calls-other-aggregate\n" });
-    expect(diags(other).map((d) => [d[1], d[3], d[4]])).toEqual([[7, "warning", "MESH_SERVICE_ONE_ENTITY"]]);
+    expect(diags(other).map((d) => [d[1], d[3], d[4]])).toEqual([[7, "warning", "mesh_service_one_entity"]]);
   });
   test("not when a uses line resolved to nothing (its own error is enough)", () => {
     const result = build(work("  operation :close\n    uses entity=Task actions=[:complete]\n    uses entity=Nope actions=[:read]\n    run() {\n      return 1\n    }\n"));
-    expect(diags(result).map((d) => d[4])).toEqual(["MESH_UNKNOWN_ENTITY"]);
+    expect(diags(result).map((d) => d[4])).toEqual(["mesh_reference_unknown_entity"]);
   });
 });
 
 describe("uses lines", () => {
-  test("an action the entity does not have is MESH_UNKNOWN_ACTION at the atom, with the nearest name", () => {
+  test("an action the entity does not have is mesh_reference_unknown_action at the atom, with the nearest name", () => {
     const result = build(work(op("return 1").replace("entity=Task actions=[:read]", "entity=Task actions=[:read, :compleet]")));
-    expect(diags(result)).toEqual([[WORK_FILE, 8, 37, "error", "MESH_UNKNOWN_ACTION",
+    expect(diags(result)).toEqual([[WORK_FILE, 8, 37, "error", "mesh_reference_unknown_action",
       ":compleet is not an action of work.Task: a `uses` line names actions of the entity it uses (:complete, :reassign, :reopenTask, :read, :create). Did you mean :complete?", null]]);
   });
-  test("a repeated atom is MESH_ATOM_LIST at the second; two lines of one entity MESH_DUPLICATE_MEMBER at the later", () => {
+  test("a repeated atom is mesh_option_atom_list at the second; two lines of one entity mesh_name_duplicate_member at the later", () => {
     const twice = build(work(op("return 1").replace("entity=Task actions=[:read]", "entity=Task actions=[:read, :read]")));
-    expect(diags(twice)).toEqual([[WORK_FILE, 8, 37, "error", "MESH_ATOM_LIST", "actions lists :read twice", "remove the second :read"]]);
+    expect(diags(twice)).toEqual([[WORK_FILE, 8, 37, "error", "mesh_option_atom_list", "actions lists :read twice", "remove the second :read"]]);
     const lines = build(work(op("return 1", "    uses entity=Task actions=[:create]\n")));
-    expect(diags(lines)).toEqual([[WORK_FILE, 10, 4, "error", "MESH_DUPLICATE_MEMBER",
+    expect(diags(lines)).toEqual([[WORK_FILE, 10, 4, "error", "mesh_name_duplicate_member",
       "Duplicate uses of work.Task: one line per entity; list every action it calls in that line's actions=", "merge the two lines into one"]]);
   });
   test("entity= that is no imported entity: an unknown name with the nearest one, an event's import (the import's error alone), a helper", () => {
     const unknown = build(work(op("return 1").replace("entity=Claim", "entity=Clam")));
-    expect(diags(unknown).map((d) => [d[1], d[2], d[4], d[5]])).toEqual([[9, 16, "MESH_UNKNOWN_ENTITY", "Clam is not an imported entity. Did you mean Claim?"]]);
+    expect(diags(unknown).map((d) => [d[1], d[2], d[4], d[5]])).toEqual([[9, 16, "mesh_reference_unknown_entity", "Clam is not an imported entity. Did you mean Claim?"]]);
     const event = build(work(op("return 1").replace("entity=Claim", "entity=TaskDone"), `${HEAD}import { TaskDone } from "./task-done.mesh.mx"\n`));
-    expect(diags(event).map((d) => [d[1], d[2], d[4], d[5]])).toEqual([[6, 0, "MESH_UNKNOWN_IMPORT",
+    expect(diags(event).map((d) => [d[1], d[2], d[4], d[5]])).toEqual([[6, 0, "mesh_reference_unknown_import",
       'A service file imports entity files, helper modules and `Mesh` from "meshfw": ./task-done.mesh.mx declares the event TaskDone, and a service owns no events yet']]);
   });
 });
 
-describe("the uses-vs-body check (MESH_SERVICE_USES)", () => {
-  const USES = (name: string, run: string) => [WORK_FILE, run === "" ? 0 : Number(run), 4, "error", "MESH_SERVICE_USES",
+describe("the uses-vs-body check (mesh_service_uses)", () => {
+  const USES = (name: string, run: string) => [WORK_FILE, run === "" ? 0 : Number(run), 4, "error", "mesh_service_uses",
     `operation :go of work.Work names ${name}, which no \`uses\` line of the operation lists: an operation reaches only the entities its \`uses\` lines name`,
     `add \`uses entity=${name} actions=[...]\` listing what it calls`];
   test("an imported entity the body names that no line lists, at the run line", () => {
@@ -254,7 +254,7 @@ describe("the uses-vs-body check (MESH_SERVICE_USES)", () => {
 });
 
 describe("functions of a service have no record", () => {
-  const free = (name: string, line: number, column: number, fix = "read `input`, `actor` and `context`") => [WORK_FILE, line, column, "error", "MESH_EXPR_FREE_VARIABLE",
+  const free = (name: string, line: number, column: number, fix = "read `input`, `actor` and `context`") => [WORK_FILE, line, column, "error", "mesh_expression_free_variable",
     `\`${name}\` is not defined in a service function: a service has no record; read \`input\`, \`actor\` and \`context\`, and the entities through their values`, fix];
   test("`self` and `before` in the body, read free or destructured, and `&x`", () => {
     expect(diags(build(work(op("return self")) ))).toEqual([free("self", 10, 7)]);
@@ -266,8 +266,8 @@ describe("functions of a service have no record", () => {
     expect(diags(build(work(`${op("return 1")}  policies\n    policy :p authorize-if=({ self }) => self != null\n`)))).toEqual([free("self", 14, 27)]);
     const beforeAndMember = build(work(`${op("return 1")}  policies\n    policy :p authorize-if=({ before }) => &x != null\n`));
     expect(diags(beforeAndMember).map((d) => [d[1], d[4], d[5]])).toEqual([
-      [14, "MESH_EXPR_FREE_VARIABLE", free("before", 0, 0)[5]],
-      [14, "MESH_EXPR_FREE_VARIABLE", free("&x", 0, 0)[5]],
+      [14, "mesh_expression_free_variable", free("before", 0, 0)[5]],
+      [14, "mesh_expression_free_variable", free("&x", 0, 0)[5]],
     ]);
     const legal = build(work(`${op("return 1")}  policies\n    policy :p authorize-if=async ({ actor, input, context }) => actor != null && input.kind === :big && (await Mesh.privileged(Task).read({}, context)).length > 0\n`));
     expect(diags(legal)).toEqual([]);
@@ -276,82 +276,82 @@ describe("functions of a service have no record", () => {
 });
 
 describe("policies", () => {
-  test("types= is MESH_UNKNOWN_OPTION; actions= names operations (MESH_UNKNOWN_ACTION with the nearest); a policy with no check MESH_POLICY_NO_CHECKS", () => {
+  test("types= is mesh_option_unknown; actions= names operations (mesh_reference_unknown_action with the nearest); a policy with no check mesh_policy_no_checks", () => {
     const types = build(work(`${op("return 1")}  policies\n    policy :p types=[:update] authorize-if=() => true\n`));
-    expect(diags(types)).toEqual([[WORK_FILE, 14, 14, "error", "MESH_UNKNOWN_OPTION",
+    expect(diags(types)).toEqual([[WORK_FILE, 14, 14, "error", "mesh_option_unknown",
       "`types` is not an option of a policy of a service: an operation has no action type; scope the policy with `actions=[&operation]`", "write `actions=[&operation]`, or remove `types` to cover every operation"]]);
     const unknown = build(work(`${op("return 1")}  policies\n    policy :p actions=[&og] authorize-if=() => true\n`));
-    expect(diags(unknown)).toEqual([[WORK_FILE, 14, 23, "error", "MESH_UNKNOWN_ACTION", "&og is not an operation of work.Work: `actions=` names the service's own operations (&go). Did you mean &go?", null]]);
+    expect(diags(unknown)).toEqual([[WORK_FILE, 14, 23, "error", "mesh_reference_unknown_action", "&og is not an operation of work.Work: `actions=` names the service's own operations (&go). Did you mean &go?", null]]);
     const empty = build(work(`${op("return 1")}  policies\n    policy :p\n`));
-    expect(diags(empty).map((d) => [d[1], d[4], d[5]])).toEqual([[14, "MESH_POLICY_NO_CHECKS", "policy :p of work.Work has no `authorize-if` and no `forbid-if`, so it would pass every call it covers"]]);
+    expect(diags(empty).map((d) => [d[1], d[4], d[5]])).toEqual([[14, "mesh_policy_no_checks", "policy :p of work.Work has no `authorize-if` and no `forbid-if`, so it would pass every call it covers"]]);
   });
-  test("two operations, or an operation and a policy, of one name are MESH_DUPLICATE_MEMBER at the later", () => {
-    expect(diags(build(work(op("return 1") + op("return 2"))), "MESH_DUPLICATE_MEMBER").map((d) => [d[1], d[5]])).toEqual([[13, "Duplicate member :go"]]);
-    expect(diags(build(work(`${op("return 1")}  policies\n    policy :go authorize-if=() => true\n`)), "MESH_DUPLICATE_MEMBER").map((d) => [d[1], d[5]])).toEqual([[14, "Duplicate member :go"]]);
+  test("two operations, or an operation and a policy, of one name are mesh_name_duplicate_member at the later", () => {
+    expect(diags(build(work(op("return 1") + op("return 2"))), "mesh_name_duplicate_member").map((d) => [d[1], d[5]])).toEqual([[13, "Duplicate member :go"]]);
+    expect(diags(build(work(`${op("return 1")}  policies\n    policy :go authorize-if=() => true\n`)), "mesh_name_duplicate_member").map((d) => [d[1], d[5]])).toEqual([[14, "Duplicate member :go"]]);
   });
 });
 
 describe("operation lines", () => {
-  test("a member line in input is MESH_UNKNOWN_MEMBER; a repeated field MESH_DUPLICATE_INPUT; run after= MESH_UNKNOWN_OPTION", () => {
-    expect(diags(build(work(op("return 1", "    input\n      &title\n"))))).toEqual([[WORK_FILE, 11, 6, "error", "MESH_UNKNOWN_MEMBER",
+  test("a member line in input is mesh_reference_unknown_member; a repeated field mesh_name_duplicate_input; run after= mesh_option_unknown", () => {
+    expect(diags(build(work(op("return 1", "    input\n      &title\n"))))).toEqual([[WORK_FILE, 11, 6, "error", "mesh_reference_unknown_member",
       "&title is not a member of work.Work: a service has no members; declare the field with its type (`string :title`)", "write `string :title`, or the type the field has"]]);
-    expect(diags(build(work(op("return 1", "    input\n      string :a\n      integer :a\n")))).map((d) => [d[1], d[4], d[5]])).toEqual([[12, "MESH_DUPLICATE_INPUT", "Duplicate input name a"]]);
+    expect(diags(build(work(op("return 1", "    input\n      string :a\n      integer :a\n")))).map((d) => [d[1], d[4], d[5]])).toEqual([[12, "mesh_name_duplicate_input", "Duplicate input name a"]]);
     const after = build(work(op("return 1").replace("    run(", "    run [after=:write] (")));
-    expect(diags(after).map((d) => [d[1], d[4], d[5]])).toEqual([[10, "MESH_UNKNOWN_OPTION", "`after` is not an option of an operation's `run`: the body is the whole operation, so there is no write to run after"]]);
+    expect(diags(after).map((d) => [d[1], d[4], d[5]])).toEqual([[10, "mesh_option_unknown", "`after` is not an option of an operation's `run`: the body is the whole operation, so there is no write to run after"]]);
   });
   test("an operation named like a JavaScript reserved word or `toString` builds; `__proto__` is refused", () => {
     expect(diags(build(work(op("return 1", "", "delete") + op("return 1", "", "toString"))))).toEqual([]);
-    expect(diags(build(work(op("return 1", "", "__proto__")))).map((d) => d[4])).toEqual(["MESH_NAME"]);
+    expect(diags(build(work(op("return 1", "", "__proto__")))).map((d) => d[4])).toEqual(["mesh_name_invalid"]);
   });
-  test("a service named with no class name is MESH_NAME", () => {
-    expect(diags(build({ [WORK_FILE]: `${HEAD}service :_1\n${op("return 1")}` })).map((d) => [d[4], d[5]])).toEqual([["MESH_NAME",
+  test("a service named with no class name is mesh_name_invalid", () => {
+    expect(diags(build({ [WORK_FILE]: `${HEAD}service :_1\n${op("return 1")}` })).map((d) => [d[4], d[5]])).toEqual([["mesh_name_invalid",
       "Service :_1 makes no class name: Mesh drops each `_` and capitalises the letter after it, so the name needs a letter, such as :Work"]]);
   });
 });
 
 describe("files and imports (R6, R7, R16, OD-12)", () => {
-  test("a second service in one file is MESH_DUPLICATE_ENTITY; two files of one FQN too; the same name in two modules is fine", () => {
+  test("a second service in one file is mesh_name_duplicate_entity; two files of one FQN too; the same name in two modules is fine", () => {
     const two = build({ [WORK_FILE]: `${HEAD}service :Work\n${op("return 1")}service :Other\n${op("return 1")}` });
-    expect(diags(two, "MESH_DUPLICATE_ENTITY").map((d) => [d[1], d[5]])).toEqual([[13, "A service file must contain exactly one service"]]);
+    expect(diags(two, "mesh_name_duplicate_entity").map((d) => [d[1], d[5]])).toEqual([[13, "A service file must contain exactly one service"]]);
     const dup = build({ ...work(op("return 1")), "src/domain/work/work2.mesh.mx": `${HEAD}service :Work\n${op("return 1")}` });
-    expect(diags(dup, "MESH_DUPLICATE_ENTITY").map((d) => [d[0], d[5]])).toEqual([["src/domain/work/work2.mesh.mx", `Duplicate service work.Work; first declared in ${WORK_FILE}`]]);
+    expect(diags(dup, "mesh_name_duplicate_entity").map((d) => [d[0], d[5]])).toEqual([["src/domain/work/work2.mesh.mx", `Duplicate service work.Work; first declared in ${WORK_FILE}`]]);
     const modules = build({ ...work(op("return 1")), "src/domain/execution/work.mesh.mx": `import { Run } from "./run.mesh.mx"\nimport { Task } from "../work/task.mesh.mx"\nservice :Work\n${op("return 1").replace("entity=Claim", "entity=Run")}` });
     expect(diags(modules)).toEqual([]);
   });
   test("a service file imports no event, command or service; an entity file imports no service", () => {
     const command = build(work(op("return 1"), `${HEAD}import { ReopenTask } from "./reopen-task.mesh.mx"\n`));
-    expect(diags(command).map((d) => [d[1], d[4], d[5]])).toEqual([[6, "MESH_UNKNOWN_IMPORT", 'A service file imports entity files, helper modules and `Mesh` from "meshfw": ./reopen-task.mesh.mx declares the command ReopenTask, and a service owns no commands yet']]);
+    expect(diags(command).map((d) => [d[1], d[4], d[5]])).toEqual([[6, "mesh_reference_unknown_import", 'A service file imports entity files, helper modules and `Mesh` from "meshfw": ./reopen-task.mesh.mx declares the command ReopenTask, and a service owns no commands yet']]);
     const namespaceEvent = build(work(op("return 1"), `${HEAD}import * as ev from "./task-done.mesh.mx"\n`));
-    expect(diags(namespaceEvent).map((d) => [d[1], d[4]])).toEqual([[6, "MESH_UNKNOWN_IMPORT"]]);
+    expect(diags(namespaceEvent).map((d) => [d[1], d[4]])).toEqual([[6, "mesh_reference_unknown_import"]]);
     const other = { "src/domain/work/other.mesh.mx": `import { Task } from "./task.mesh.mx"\nimport { Claim } from "./claim.mesh.mx"\nservice :Other\n${op("return 1")}` };
     const service = build({ ...work(op("return 1"), `${HEAD}import { Other } from "./other.mesh.mx"\n`), ...other });
-    expect(diags(service).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([[WORK_FILE, 6, "MESH_UNKNOWN_IMPORT", "./other.mesh.mx declares the service Other, and a service calls entities, not other services"]]);
+    expect(diags(service).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([[WORK_FILE, 6, "mesh_reference_unknown_import", "./other.mesh.mx declares the service Other, and a service calls entities, not other services"]]);
     const fromEntity = build({ ...other, "src/domain/work/notification.mesh.mx": `import { Other } from "./other.mesh.mx"\n${NOTIFICATION}` });
-    expect(diags(fromEntity).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([["src/domain/work/notification.mesh.mx", 1, "MESH_UNKNOWN_IMPORT",
+    expect(diags(fromEntity).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([["src/domain/work/notification.mesh.mx", 1, "mesh_reference_unknown_import",
       "./other.mesh.mx declares a service: an entity file cannot import a service; call the service from application code"]]);
   });
   test("an aggregate file and a surface file import no service, each in its own words, at the import line", () => {
     const aggregate = build({ ...work(op("return 1")), "src/domain/work/tasks.mesh.mx": 'import { Task } from "./task.mesh.mx"\nimport { Work } from "./work.mesh.mx"\naggregate :Tasks\n  root entity=Task\n' });
-    expect(diags(aggregate).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([["src/domain/work/tasks.mesh.mx", 2, "MESH_UNKNOWN_IMPORT",
+    expect(diags(aggregate).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([["src/domain/work/tasks.mesh.mx", 2, "mesh_reference_unknown_import",
       "./work.mesh.mx declares a service: an aggregate file cannot import a service; call the service from application code"]]);
     const ADMIN = "src/surfaces/admin/admin.mesh.mx";
     const surface = buildModel({
       ...project({ ...DOMAIN, ...work(op("return 1")) }),
       surfaces: { root: "src/surfaces", files: [{ file: ADMIN, source: 'import { Task } from "../../domain/work/task.mesh.mx"\nimport { Work } from "../../domain/work/work.mesh.mx"\nsurface :admin\n  expose :tasks entity=Task label="Tasks" fields=[:id]\n    action :read\n' }] },
     });
-    expect(diags(surface).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([[ADMIN, 2, "MESH_UNKNOWN_IMPORT",
+    expect(diags(surface).map((d) => [d[0], d[1], d[4], d[5]])).toEqual([[ADMIN, 2, "mesh_reference_unknown_import",
       "../../domain/work/work.mesh.mx declares the service Work, and a surface's lines name entities"]]);
   });
   test("a namespace import of a service file from a service file is one error, at the import", () => {
     const other = { "src/domain/work/other.mesh.mx": `import { Task } from "./task.mesh.mx"\nimport { Claim } from "./claim.mesh.mx"\nservice :Other\n${op("return 1")}` };
     const result = build({ ...work(op("return 1", "    uses entity=o.Other actions=[:go]\n"), `${HEAD}import * as o from "./other.mesh.mx"\n`), ...other });
-    expect(diags(result).map((d) => [d[0], d[1], d[4]])).toEqual([[WORK_FILE, 6, "MESH_UNKNOWN_IMPORT"]]);
+    expect(diags(result).map((d) => [d[0], d[1], d[4]])).toEqual([[WORK_FILE, 6, "mesh_reference_unknown_import"]]);
   });
-  test("an entity the file imports twice, named by a uses line, is MESH_DUPLICATE_IMPORT alone", () => {
+  test("an entity the file imports twice, named by a uses line, is mesh_reference_duplicate_import alone", () => {
     const result = build(work(op("return 1"), `${HEAD}import { Task } from "./task.mesh.mx"\n`));
-    expect(diags(result).map((d) => [d[1], d[4]])).toEqual([[6, "MESH_DUPLICATE_IMPORT"]]);
+    expect(diags(result).map((d) => [d[1], d[4]])).toEqual([[6, "mesh_reference_duplicate_import"]]);
   });
-  test("on disk: an import of an ignored file is MESH_IGNORED_IMPORT; a .mesh.mx file outside the domain MESH_UNKNOWN_ENTITY", async () => {
+  test("on disk: an import of an ignored file is mesh_reference_ignored_import; a .mesh.mx file outside the domain mesh_reference_unknown_entity", async () => {
     const dir = await mkdtemp(join(tmpdir(), "mesh-services-"));
     try {
       const files = { ...DOMAIN, ...work(op("return 1"), `${HEAD}import { Gone } from "./_wip/gone.mesh.mx"\nimport { Far } from "../../far/far.mesh.mx"\n`) };
@@ -366,8 +366,8 @@ describe("files and imports (R6, R7, R16, OD-12)", () => {
         ignored: [{ file: "src/domain/work/_wip/gone.mesh.mx", pattern: "**/_wip/**" }],
       });
       expect(diags(result).map((d) => [d[1], d[4], d[5]])).toEqual([
-        [6, "MESH_IGNORED_IMPORT", `${WORK_FILE} imports ./_wip/gone.mesh.mx, which \`ignore\` in mesh.config.ts excludes (pattern "**/_wip/**"); import a file that is not ignored, or remove the pattern`],
-        [7, "MESH_UNKNOWN_ENTITY", "../../far/far.mesh.mx exists but is not under the configured entity directories"],
+        [6, "mesh_reference_ignored_import", `${WORK_FILE} imports ./_wip/gone.mesh.mx, which \`ignore\` in mesh.config.ts excludes (pattern "**/_wip/**"); import a file that is not ignored, or remove the pattern`],
+        [7, "mesh_reference_unknown_entity", "../../far/far.mesh.mx exists but is not under the configured entity directories"],
       ]);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -375,8 +375,8 @@ describe("files and imports (R6, R7, R16, OD-12)", () => {
   });
   test("a service file's unresolvable import, and a binding its file does not declare", () => {
     const missing = build(work(op("return 1"), `${HEAD}import { Gone } from "./gone.mesh.mx"\n`));
-    expect(diags(missing).map((d) => [d[1], d[4], d[5]])).toEqual([[6, "MESH_UNKNOWN_IMPORT", 'Cannot resolve import "./gone.mesh.mx" inside the project']]);
+    expect(diags(missing).map((d) => [d[1], d[4], d[5]])).toEqual([[6, "mesh_reference_unknown_import", 'Cannot resolve import "./gone.mesh.mx" inside the project']]);
     const misnamed = build(work(op("return 1"), `${HEAD}import { Tsk } from "./task.mesh.mx"\n`));
-    expect(diags(misnamed).map((d) => [d[1], d[4], d[5]])).toEqual([[6, "MESH_UNKNOWN_IMPORT", "`Tsk` is not what ./task.mesh.mx declares; it declares `Task`"]]);
+    expect(diags(misnamed).map((d) => [d[1], d[4], d[5]])).toEqual([[6, "mesh_reference_unknown_import", "`Tsk` is not what ./task.mesh.mx declares; it declares `Task`"]]);
   });
 });

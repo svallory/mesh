@@ -19,11 +19,11 @@ export interface MxFixInput {
 
 /**
  * The fixes, and the end of the range when MX gives none and Mesh finds it: MX places the string-name check
- * (`MESH_OPTION_VALUE`) and a hook's `ctx.report` (`MESH_NAME`) at a start only, and the range is then the option the fix
+ * (`mesh_option_value`) and a hook's `ctx.report` (`mesh_name_invalid`) at a start only, and the range is then the option the fix
  * replaces.
  */
 export function mxDiagnosticFixes(d: MxFixInput): { fixes: DiagnosticFix[]; end?: number } {
-  if (d.code === "MESH_NAME" || d.code === "MESH_OPTION_VALUE") {
+  if (d.code === "mesh_name_invalid" || d.code === "mesh_option_value") {
     const fixes = stringNameFix(d);
     const end = d.end ? undefined : fixes[0]?.edits[0]?.end;
     return end === undefined ? { fixes } : { fixes, end };
@@ -33,9 +33,9 @@ export function mxDiagnosticFixes(d: MxFixInput): { fixes: DiagnosticFix[]; end?
 
 function fixesOf(d: MxFixInput): DiagnosticFix[] {
   switch (d.code) {
-    case "MESH_UNSPACED_NAME":
+    case "mesh_syntax_unspaced_name":
       return unspacedNameFix(d);
-    case "MESH_DUPLICATE_OPTION":
+    case "mesh_option_duplicate":
       return duplicateOptionFix(d);
     default:
       return [];
@@ -78,8 +78,8 @@ const NAME_STRING = /(?<![\w-])name=(?:"([^"\r\n]*)"|'([^'\r\n]*)')/g;
 
 /**
  * `name="title"` to `:title`, where a declaration's name is an atom. The `name=` option is found on the diagnostic's
- * line, around its start, from the text alone. Mesh's hook (`MESH_NAME`) reports at the option; MX's own check of the
- * option's kind (`MESH_OPTION_VALUE`) reports at its value, so for that code the start must be the value's opening quote
+ * line, around its start, from the text alone. Mesh's hook (`mesh_name_invalid`) reports at the option; MX's own check of the
+ * option's kind (`mesh_option_value`) reports at its value, so for that code the start must be the value's opening quote
  * and any end its closing one: a value written as a string where Mesh declares every `name` an atom (`contracts.ts`,
  * `concept-file.ts`; `member`'s string `name` is never refused for being a string).
  */
@@ -91,7 +91,7 @@ function stringNameFix({ code, offset, end, source }: MxFixInput): DiagnosticFix
     const from = lineStart + match.index;
     const to = from + match[0].length;
     if (offset < from || offset >= to) continue;
-    if (code === "MESH_OPTION_VALUE" && (offset !== from + "name=".length || (end && end.offset !== to))) return [];
+    if (code === "mesh_option_value" && (offset !== from + "name=".length || (end && end.offset !== to))) return [];
     const name = match[1] ?? match[2]!;
     if (!ATOM_NAME.test(name)) return [];
     return [{ title: `Write \`:${name}\``, edits: [{ offset: from, end: to, newText: `:${name}` }] }];

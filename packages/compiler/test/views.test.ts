@@ -21,7 +21,7 @@ function documentOf(): ModelDocument {
 }
 /**
  * The project plus a Note: an entity with no actions, which only one that no relationship reaches may be (a
- * relationship's target needs a read, `MESH_ON_LOAD`). It refers to a Todo, as a List does.
+ * relationship's target needs a read, `mesh_action_on_load`). It refers to a Todo, as a List does.
  */
 function documentWithNote(): ModelDocument {
   const { root, files } = project();

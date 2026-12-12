@@ -3,7 +3,7 @@ import { isCheckGroup, isExpression, type Check, type CheckGroup, type Entity, t
 /** Where an action's function sits: a part of a check, or a kind of step. */
 export type ActionExpressionKind = "that" | "check-when" | "details" | "message" | "validate-when" | "step-when" | "set" | "run" | "publish";
 
-/** The kinds of function that run in `validate`, where no `before` exists (`MESH_VALIDATE_BEFORE`). */
+/** The kinds of function that run in `validate`, where no `before` exists (`mesh_check_before`). */
 export const VALIDATE_KINDS: ReadonlySet<ActionExpressionKind> = new Set(["that", "check-when", "details", "message", "validate-when"]);
 
 export interface ActionExpression {

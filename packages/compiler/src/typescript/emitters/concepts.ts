@@ -15,7 +15,7 @@ export const conceptsGenerator: Generator<ConceptView> = {
     const paths = new Set<string>();
     return conceptsOf(input.document).map((concept) => {
       const path = `${outputPrefix(input.config)}/${conceptPath(concept)}.ts`;
-      if (paths.has(path.toLowerCase())) throw emitError("MESH_EMIT_PATH", `Generated path collision: ${path}`, concept.position);
+      if (paths.has(path.toLowerCase())) throw emitError("mesh_emit_path", `Generated path collision: ${path}`, concept.position);
       paths.add(path.toLowerCase());
       return { path, view: conceptView(concept, input.document) };
     });

@@ -50,18 +50,18 @@ export function readArchitectureFile(
     const offset = entry.span.sourceStart;
     const names = entry.names ?? [];
     if (entry.from !== MESHFW_ARCHITECTURE) {
-      fail("MESH_UNKNOWN_IMPORT", `The architecture file imports presets from "${MESHFW_ARCHITECTURE}" alone (${IMPORT_EXAMPLE})`, offset, "remove the import");
+      fail("mesh_reference_unknown_import", `The architecture file imports presets from "${MESHFW_ARCHITECTURE}" alone (${IMPORT_EXAMPLE})`, offset, "remove the import");
       continue;
     }
     if (!names.length || entry.typeOnly || names.some((name) => name.typeOnly || name.kind !== "named")) {
-      fail("MESH_IMPORT_FORM", `import a preset by name: "${MESHFW_ARCHITECTURE}" gives the named export${PRESET_NAMES.length === 1 ? "" : "s"} ${quoted(PRESET_NAMES.map((name) => `\`${name}\``))}`, offset, `write ${IMPORT_EXAMPLE}`);
+      fail("mesh_reference_import_form", `import a preset by name: "${MESHFW_ARCHITECTURE}" gives the named export${PRESET_NAMES.length === 1 ? "" : "s"} ${quoted(PRESET_NAMES.map((name) => `\`${name}\``))}`, offset, `write ${IMPORT_EXAMPLE}`);
       // Its named bindings of a preset still name it, so a `use` line of one draws no second error asking for the import.
       for (const name of names) if (name.kind === "named" && PRESETS.has(name.imported)) scope.set(name.local, name.imported);
       continue;
     }
     for (const name of names) {
       if (!PRESETS.has(name.imported))
-        fail("MESH_UNKNOWN_IMPORT", `"${MESHFW_ARCHITECTURE}" gives ${quoted(PRESET_NAMES.map((preset) => `\`${preset}\``))}, and \`${name.imported}\` is not it`, name.span.sourceStart);
+        fail("mesh_reference_unknown_import", `"${MESHFW_ARCHITECTURE}" gives ${quoted(PRESET_NAMES.map((preset) => `\`${preset}\``))}, and \`${name.imported}\` is not it`, name.span.sourceStart);
       else scope.set(name.local, name.imported);
     }
   }
@@ -78,7 +78,7 @@ export function readArchitectureFile(
     const preset = written.qualifier ? undefined : scope.get(written.name);
     if (!preset) {
       const near = written.qualifier ? undefined : nearestName(written.name, scope.keys());
-      fail("MESH_UNKNOWN_IMPORT",
+      fail("mesh_reference_unknown_import",
         `\`${text}\` is not an imported preset: the architecture file includes a preset it imports from "${MESHFW_ARCHITECTURE}"${near ? `. Did you mean \`${near}\`?` : ""}`,
         written.qualifier?.offset ?? written.offset,
         !near && PRESETS.has(written.name) ? `add \`import { ${written.name} } from "${MESHFW_ARCHITECTURE}"\`` : null,
@@ -86,7 +86,7 @@ export function readArchitectureFile(
       continue;
     }
     if (used.has(preset)) {
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate use of the preset ${preset}: this file already uses it`, line.nameSpan.sourceStart, "remove this line");
+      fail("mesh_name_duplicate_member", `Duplicate use of the preset ${preset}: this file already uses it`, line.nameSpan.sourceStart, "remove this line");
       continue;
     }
     used.add(preset);
@@ -105,14 +105,14 @@ export function readArchitectureFile(
       // spelling first, then the nearest rule to it.
       const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
       const near = RULE_NAMES.includes(kebab) ? kebab : nearestName(kebab, RULE_NAMES);
-      fail("MESH_UNKNOWN_RULE", `\`:${name}\` is not an architecture rule${near ? `. Did you mean \`:${near}\`?` : ""}`,
+      fail("mesh_architecture_unknown_rule", `\`:${name}\` is not an architecture rule${near ? `. Did you mean \`:${near}\`?` : ""}`,
         attrOffset(nameOption!), `the rules are ${quoted(RULE_NAMES.map((rule) => `:${rule}`))}`,
         didYouMean(at(attrOffset(nameOption!)), `:${name}`, [near && `:${near}`]));
       continue;
     }
     const first = own.get(name);
     if (first) {
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate setting of \`:${name}\`: line ${at(first.line.nameSpan.sourceStart).line} already sets it`, line.nameSpan.sourceStart, "keep one line for the rule");
+      fail("mesh_name_duplicate_member", `Duplicate setting of \`:${name}\`: line ${at(first.line.nameSpan.sourceStart).line} already sets it`, line.nameSpan.sourceStart, "keep one line for the rule");
       continue;
     }
     own.set(name, { setting: level as RuleSetting, line });

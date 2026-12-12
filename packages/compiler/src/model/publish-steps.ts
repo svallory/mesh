@@ -29,12 +29,12 @@ function flatten(steps: readonly Step[]): Step[] {
 }
 
 /**
- * `MESH_PUBLISH_BEFORE_WRITE` (a warning): a `publish` written ahead of a step that runs before the write. Every `publish`
+ * `mesh_event_publish_before_write` (a warning): a `publish` written ahead of a step that runs before the write. Every `publish`
  * runs after the write, in written order among the `run [after=:write]` steps (`notes/spec/events-and-commands.md`,
  * "Publishing"), so one written among the steps before the write reads as though it ran there, and does not. One written
  * after the last of them, or among the after-write steps, says what it does.
  *
- * `MESH_PUBLISH`, the fourth of the spec's cases (the other three are the front end's: a `publish` that is no function or
+ * `mesh_event_publish`, the fourth of the spec's cases (the other three are the front end's: a `publish` that is no function or
  * names no event, and one in a `validate`, a `check` or a read): a `publish` of an event that owners list, from an action
  * of an entity that is none of them and neither the root nor a part of an aggregate that is one ("Owners publish"). Only a `new` the build resolved is checked; a function that returns
  * a helper's result is not. When a file of the project did not parse (`complete` false) it is not checked at all: the
@@ -65,7 +65,7 @@ export function checkPublishSteps(
         if (allowed.ok) continue;
         const listers = allowed.owners.join(", ");
         const one = allowed.owners.length === 1;
-        diagnostics.push(error("MESH_PUBLISH",
+        diagnostics.push(error("mesh_event_publish",
           `\`${target.identifier}\` is ${fqn}, which ${listers} ${one ? "lists in its" : "list in their"} \`events\` section, and ${entity.fqn} is not one of its owners: an action publishes only events its owner lists, or events no owner lists`,
           target.position,
           `list it in the \`events\` section of ${entity.fqn}, or publish it from an action of ${one ? allowed.publishers[0] : `one of ${allowed.publishers.join(", ")}`}`));
@@ -76,7 +76,7 @@ export function checkPublishSteps(
     const list = flatten(steps);
     list.forEach((step, index) => {
       if (step.kind !== "publish" || !list.slice(index + 1).some(runsBeforeWrite)) return;
-      diagnostics.push({ ...error("MESH_PUBLISH_BEFORE_WRITE",
+      diagnostics.push({ ...error("mesh_event_publish_before_write",
         `A \`publish\` of ${where} is written among the steps before the write, and it runs after the write, in written order among the \`run [after=:write]\` steps: it reads \`self\` as the stored record`,
         step.position, "write it after the steps that run before the write, so the order on the page is the order it runs in"), severity: "warning" });
     });

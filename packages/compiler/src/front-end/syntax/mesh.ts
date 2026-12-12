@@ -13,7 +13,7 @@
  * carried: Mesh writes neither. The table also turns the tag head's shorthands
  * off (`tagShorthands: false`, MX 0.1.0-alpha.28): a `.` continues the tag
  * name, so a dotted head (`billing.InvoiceVoided`) is one tag, and a `#`, or a
- * head that starts with `.`, is `MESH_NO_TAG_SHORTHAND`.
+ * head that starts with `.`, is `mesh_parse_no_tag_shorthand`.
  *
  * The atom contract checks (`contractFields`, `checkContract`,
  * `afterLower`, `describeAttribute`) are in `atoms-sugars.ts`.
@@ -73,7 +73,7 @@ const atomValue: NodeType<AtomNode> = {
 export const AtomValue: NodeType<AtomNode> = Object.freeze(atomValue);
 
 /** The pieces of Mesh's dialect, minus its identity (`id`, `name`, `tagRules`), which `MESH_DIALECT` sets. */
-export const MESH_SYNTAX = {
+export const MESH_SYNTAX_TABLE = {
   table: Object.freeze({
     expressionTriggers: Object.freeze([ATOM, MEMBER_NODE, TRANSACTION]),
     attributeTriggers: Object.freeze([NAME_SUGAR, MEMBER]),

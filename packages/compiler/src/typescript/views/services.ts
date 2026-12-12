@@ -67,7 +67,7 @@ export interface ServiceInputsView {
   /** True when a schema has a line rule: the file declares the `$ruled` helper. */
   readonly lineRules: boolean;
   /** Each concept a field holds, sorted by FQN: its type and schema under their locals. Always empty for now: the contract
-   * refuses a concept field under an operation's `input` (`MESH_TAG_NOT_ALLOWED`). */
+   * refuses a concept field under an operation's `input` (`mesh_tag_not_allowed`). */
   readonly concepts: readonly ConceptImport[];
   /** The globals the file names (`$Date`, `$RegExp`), from `$globals.ts`; null when it names none. */
   readonly globals: GlobalsImport | null;
@@ -80,7 +80,7 @@ function inputNamesOf(service: Service): { operation: Operation; typeName: strin
     const name = `${typeName(operation.name, operation.position)}${typeName(service.name, service.position)}Input`;
     const other = taken.get(name);
     if (other !== undefined)
-      throw emitError("MESH_EMIT_NAME", `Service ${service.fqn} would generate the type ${name} twice: for :${other} and for :${operation.name}`, operation.position, "Rename one of the two operations");
+      throw emitError("mesh_emit_name", `Service ${service.fqn} would generate the type ${name} twice: for :${other} and for :${operation.name}`, operation.position, "Rename one of the two operations");
     taken.set(name, operation.name);
     return { operation, typeName: name, constName: schemaName(name) };
   });
@@ -234,7 +234,7 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
       };
     }
     const target = targets.get(name);
-    if (!target) throw emitError("MESH_UNKNOWN_ENTITY", `Entity ${name} is not imported by ${service.file}`, service.position);
+    if (!target) throw emitError("mesh_reference_unknown_entity", `Entity ${name} is not imported by ${service.file}`, service.position);
     return { value: entityLocal(target, "value"), type: `typeof ${entityLocal(target, "value")}`, record: entityLocal(target, "Record") };
   };
 

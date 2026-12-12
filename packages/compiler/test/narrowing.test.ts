@@ -25,18 +25,18 @@ const found = (checks: string, create = "") =>
   buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: source(checks, create) }] }).diagnostics.map((d) => `${d.severity}:${d.code}`);
 const that = (fn: string) => found(check(`          that=${fn}`));
 
-test("a guard removes MESH_EXPR_NULLABLE_ACCESS from the read it covers, and only from that", () => {
+test("a guard removes mesh_expression_nullable_access from the read it covers, and only from that", () => {
   expect(that("() => &parent !== null && &parent.n > 0")).toEqual([]);
   expect(that("() => &parent === null || &parent.n > 0")).toEqual([]);
-  expect(that("() => &parent.n > 0")).toEqual(["error:MESH_EXPR_NULLABLE_ACCESS"]);
-  expect(that("() => &parent.n > 0 && &parent !== null")).toEqual(["error:MESH_EXPR_NULLABLE_ACCESS"]);
-  expect(that("() => (&parent !== null && &n > 0) || &parent.n > 0")).toContain("error:MESH_EXPR_NULLABLE_ACCESS");
-  expect(that("() => &parent === null && &parent.n > 0")).toContain("error:MESH_EXPR_NULLABLE_ACCESS");
+  expect(that("() => &parent.n > 0")).toEqual(["error:mesh_expression_nullable_access"]);
+  expect(that("() => &parent.n > 0 && &parent !== null")).toEqual(["error:mesh_expression_nullable_access"]);
+  expect(that("() => (&parent !== null && &n > 0) || &parent.n > 0")).toContain("error:mesh_expression_nullable_access");
+  expect(that("() => &parent === null && &parent.n > 0")).toContain("error:mesh_expression_nullable_access");
 });
 
 test("a read inside a callback is narrowed by a guard outside it in a translated tree", () => {
   expect(that("() => &parent !== null && &kids.some((k) => k.n > &parent.n)")).toEqual([]);
-  expect(that("() => &kids.some((k) => k.n > &parent.n)")).toEqual(["error:MESH_EXPR_NULLABLE_ACCESS"]);
+  expect(that("() => &kids.some((k) => k.n > &parent.n)")).toEqual(["error:mesh_expression_nullable_access"]);
 });
 
 test.each([
@@ -45,26 +45,26 @@ test.each([
   ["a demoted tree (self and &)", check("          that=() => true\n          when=({ self }) => self.parent !== null && &parent.n > 0 && &title")],
   ["a details part (self and &)", check("          that=() => true\n          details=({ self }) => ({ v: &parent !== null && self.parent.n > 0 })")],
 ])("narrowing does not reach %s, which tsc would not narrow", (_, checks) => {
-  expect(found(checks)).toContain("error:MESH_EXPR_NULLABLE_ACCESS");
+  expect(found(checks)).toContain("error:mesh_expression_nullable_access");
 });
 
-test("a demoted tree prints JavaScript division, so it has no MESH_EXPR_INTEGER_DIVISION; a translated tree has one", () => {
+test("a demoted tree prints JavaScript division, so it has no mesh_expression_integer_division; a translated tree has one", () => {
   const diagnostics = found(check("          that=() => true\n          when=() => &n / 2 > 0 && &title"));
-  expect(diagnostics.filter((d) => d === "warning:MESH_EXPR_INTEGER_DIVISION")).toHaveLength(0);
+  expect(diagnostics.filter((d) => d === "warning:mesh_expression_integer_division")).toHaveLength(0);
   const translated = found(check("          that=() => &parent !== null && &n / 2 > 0"));
-  expect(translated.filter((d) => d === "warning:MESH_EXPR_INTEGER_DIVISION")).toHaveLength(1);
+  expect(translated.filter((d) => d === "warning:mesh_expression_integer_division")).toHaveLength(1);
 });
 
 test("a guard does not make known a member that a create leaves null", () => {
   const create = "    create :make\n      input\n        &n\n      validate\n";
   // `label` is required and a step fills it, so every create's check sees null.
   const filled = (fn: string) => found("", `${create}${check(`          that=${fn}`)}\n      do\n        set\n          &label="x"\n`);
-  expect(filled('() => &label !== null && &label !== "x"')).toEqual(expect.arrayContaining(["warning:MESH_VALIDATE_UNFILLED", "warning:MESH_EXPR_NEGATED_UNKNOWN"]));
-  expect(filled("() => &owner !== null && &owner.n > 0").filter((d) => d === "error:MESH_EXPR_NULLABLE_ACCESS")).toHaveLength(1);
+  expect(filled('() => &label !== null && &label !== "x"')).toEqual(expect.arrayContaining(["warning:mesh_check_unfilled", "warning:mesh_expression_negated_unknown"]));
+  expect(filled("() => &owner !== null && &owner.n > 0").filter((d) => d === "error:mesh_expression_nullable_access")).toHaveLength(1);
 });
 
 // The conditional operator narrows as `&&` and `||` do: `c ? a : b` gives `a` what `c` proves when true and `b` what it proves when false.
-const ONE = "error:MESH_EXPR_NULLABLE_ACCESS";
+const ONE = "error:mesh_expression_nullable_access";
 const read = (fn: string) => that(fn).filter((d) => d === ONE).length;
 
 test.each([
@@ -80,10 +80,10 @@ test.each([
   expect(read(same(`${path} !== null ? false : ${member} > 0`))).toBe(1);
 });
 
-// `input.x` has no member access to report, so the proof is seen through MESH_EXPR_NEGATED_UNKNOWN, which narrowing silences.
+// `input.x` has no member access to report, so the proof is seen through mesh_expression_negated_unknown, which narrowing silences.
 const inputWarns = (value: string) =>
   buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: source("", `    create :make\n      input\n        &title\n      do\n        set\n          &label=${value}\n`) }] })
-    .diagnostics.filter((d) => d.code === "MESH_EXPR_NEGATED_UNKNOWN").length;
+    .diagnostics.filter((d) => d.code === "mesh_expression_negated_unknown").length;
 
 test("a ternary on input.x narrows the branch the guard covers", () => {
   expect(inputWarns('({ input }) => input.title !== null ? (input.title !== "x" ? "a" : "b") : "c"')).toBe(0);
@@ -96,7 +96,7 @@ test("a ternary on input.x narrows the branch the guard covers", () => {
 // `before` is allowed in a step of an action, where on a create it is null: a `set` in a create has it typed `Task | null`.
 const inCreate = (value: string) =>
   buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: source("", `    create :make\n      input\n        &n\n      do\n        set\n          &label=${value}\n`) }] })
-    .diagnostics.filter((d) => d.code === "MESH_EXPR_NULLABLE_ACCESS").length;
+    .diagnostics.filter((d) => d.code === "mesh_expression_nullable_access").length;
 
 test("a ternary on before, before.parent and the bare before narrows a read through it", () => {
   expect(inCreate("({ before }) => before !== null ? before.label : \"x\"")).toBe(0);
@@ -150,13 +150,13 @@ test("a ternary does not narrow in a details part or a demoted tree, where tsc w
 test("a ternary does not make known a member that a create leaves null", () => {
   const create = "    create :make\n      input\n        &n\n      validate\n";
   const filled = (fn: string) => found("", `${create}${check(`          that=${fn}`)}\n      do\n        set\n          &label="x"\n`);
-  expect(filled('() => &label !== null ? &label !== "x" : false')).toEqual(expect.arrayContaining(["warning:MESH_VALIDATE_UNFILLED", "warning:MESH_EXPR_NEGATED_UNKNOWN"]));
+  expect(filled('() => &label !== null ? &label !== "x" : false')).toEqual(expect.arrayContaining(["warning:mesh_check_unfilled", "warning:mesh_expression_negated_unknown"]));
   expect(filled("() => &owner !== null ? &owner.n > 0 : false").filter((d) => d === ONE)).toHaveLength(1);
 });
 
 // A `details` part is printed as the author's TypeScript, where `/` gives 3.5: it is neither rewritten to `idiv` nor warned about.
-test("a details part has no MESH_EXPR_INTEGER_DIVISION; the same / in that does", () => {
-  const division = (parts: string) => found(check(parts)).filter((d) => d === "warning:MESH_EXPR_INTEGER_DIVISION").length;
+test("a details part has no mesh_expression_integer_division; the same / in that does", () => {
+  const division = (parts: string) => found(check(parts)).filter((d) => d === "warning:mesh_expression_integer_division").length;
   expect(division("          that=() => &n > 0\n          details=() => ({ half: &n / 2 })")).toBe(0);
   expect(division("          that=() => &n / 2 > 0\n          details=() => ({ half: &n / 2 })")).toBe(1);
 });

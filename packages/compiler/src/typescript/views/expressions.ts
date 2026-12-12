@@ -416,7 +416,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
       };
     }
     const target = targets.get(name);
-    if (!target) throw emitError("MESH_UNKNOWN_ENTITY", `Entity ${name} is not imported by ${entity.file}`, entity.position);
+    if (!target) throw emitError("mesh_reference_unknown_entity", `Entity ${name} is not imported by ${entity.file}`, entity.position);
     return { value: entityLocal(target, "value"), type: entityLocal(target, "ReadOnly"), record: entityLocal(target, "Record") };
   };
   // Each function is printed again when it names something only in a type; `emitted` is the last print's record of what
@@ -470,15 +470,15 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
       for (const name of [...types, ...[...values].filter((name) => !SCOPE_NAMES.includes(name))]) if (unread.has(name)) typed.add(name);
       if (roots.includes("before") && (f.scope === "check" || f.scope === "new")) {
         const policy = f.id.startsWith("policy.");
-        throw emitError(policy ? "MESH_POLICY_BEFORE" : "MESH_VALIDATE_BEFORE",
+        throw emitError(policy ? "mesh_policy_before" : "mesh_check_before",
           `${f.what} reads \`before\` in a type, which ${policy ? "a policy" : "`validate`"} does not have: it sees \`self\` before the input is applied (the stored record, or a create's new instance), and the caller's values as \`input.x\``,
           f.expression.position, "write `typeof self` for the record before the input, and `typeof input` for the caller's values");
       }
-      // A computed field has no `before` either (MESH_COMPUTED_BEFORE at build for a value); found by its body, since an
+      // A computed field has no `before` either (mesh_model_computed_before at build for a value); found by its body, since an
       // action may be named `computed`.
       const computed = roots.includes("before") ? entity.computed.find((c) => c.body === f.expression) : undefined;
       if (computed)
-        throw emitError("MESH_COMPUTED_BEFORE",
+        throw emitError("mesh_model_computed_before",
           `computed :${computed.name} of ${entity.fqn} reads \`before\` in a type, which a computed field does not have: it is worked out on a loaded record, which has no earlier version`,
           f.expression.position, "write `typeof self` for the loaded record");
       if (inTypes.roots.length || inTypes.values.length || inTypes.types.length || inTypes.globals!.length) {
@@ -502,7 +502,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   // `rows`: the entity whose rows depth 0 reads, this one's but for a rollup filter, which reads the last entity its path reaches.
   const literalEntry = (lower: () => LowerResult, subject: string, position: SourcePosition, id: string, comment: string, scope: string, rows: string = entity.fqn): ExpressionEntry => {
     const lowered = lower();
-    if (!lowered.ok) throw emitError("MESH_EXPR_NOT_SQL", `${subject} has no SQL form`, lowered.problems[0]!.position);
+    if (!lowered.ok) throw emitError("mesh_expression_not_sql", `${subject} has no SQL form`, lowered.problems[0]!.position);
     const renames = new Map<string, Map<string, string>>();
     for (const { name, module, file } of lowered.lowered.imports) {
       const source = document.entities.find((candidate) => candidate.file === file)!;

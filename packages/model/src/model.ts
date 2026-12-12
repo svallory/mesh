@@ -86,7 +86,7 @@ export interface Expression {
 
 /**
  * Tells a `set` line's function from its literal (`Step` `set` assignments hold either). An Expression has a `source`
- * string, a `params` list and a `position` object; the builder refuses a literal of that shape (`MESH_SET_VALUE`), so no
+ * string, a `params` list and a `position` object; the builder refuses a literal of that shape (`mesh_model_set_value`), so no
  * literal answers true here, whatever its concept's or json value's keys. Every reader of a set value uses this one test.
  */
 export function isExpression(value: Literal | Atom | Expression): value is Expression {

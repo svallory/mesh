@@ -3,7 +3,7 @@
  * `concepts` (the dialect manifest's `tagDirs`) is a tag file: MX names a tag after it (the file `Money` in `concepts/` is
  * the tag `Money`), and the first call of that tag asks the dialect's `tagFile` hook, `conceptTagFile`, for its contract.
  * The hook returns `CONCEPT_USE`, the contract of a concept use (`Money :total`), when the file is a sound concept, and
- * its problems otherwise, so MX fails each use with `MESH_TAG_FILE_ERROR` and reports the file's own problems at the
+ * its problems otherwise, so MX fails each use with `mesh_project_tag_file_error` and reports the file's own problems at the
  * file. The build checks the same problems with `conceptFileProblems` (`buildConcept` in `build.ts`), whose messages are
  * the hook's, so a problem reached both ways is reported once.
  *
@@ -81,13 +81,13 @@ export function conceptFileProblems(body: readonly IrNode[], tagName: string, pa
   const root = roots[0];
   const label = conceptFileLabel(path);
   // A file with no root (empty, or comments only) is still a concept file to MX: refused, so each use is
-  // `MESH_TAG_FILE_ERROR` and never a clean use of a concept the build cannot index.
+  // `mesh_project_tag_file_error` and never a clean use of a concept the build cannot index.
   if (!root) {
     const hint = PASCAL_CASE.test(tagName)
       ? `write \`concept :${tagName}\` and its field lines`
       : `write \`concept :Name\` and its field lines in a file named Name${MESH_EXTENSIONS[0]}`;
     return [{
-      code: "MESH_CONCEPT_PLACE",
+      code: "mesh_concept_place",
       message: `${label} is in a \`concepts\` folder, so it declares one concept, and it declares nothing: ${hint}, or move the file out of the folder`,
       offset: 0,
     }];
@@ -96,47 +96,47 @@ export function conceptFileProblems(body: readonly IrNode[], tagName: string, pa
     const declared = nameOf(root)?.name;
     const suggestion = pascal(declared ?? tagName) || "Name";
     return [{
-      code: "MESH_CONCEPT_PLACE",
+      code: "mesh_concept_place",
       message: `${label} is in a \`concepts\` folder, so it declares one concept: move this ${root.name} out of the folder, or write \`concept :${suggestion}\``,
       offset: headOffset(root),
     }];
   }
   if (roots.length > 1)
-    return [{ code: "MESH_DUPLICATE_ENTITY", message: "A concept file declares exactly one concept", offset: headOffset(roots[1]!) }];
+    return [{ code: "mesh_name_duplicate_entity", message: "A concept file declares exactly one concept", offset: headOffset(roots[1]!) }];
   const problems: ConceptFileProblem[] = [];
   const named = nameOf(root);
   if (named && named.name !== tagName)
     problems.push({
-      code: "MESH_CONCEPT_NAME",
+      code: "mesh_concept_name",
       message: `${label} declares \`concept :${named.name}\`: a concept's name is its file name, so ${nameFix(named.name, tagName)}`,
       offset: named.offset,
     });
   else if (named && !PASCAL_CASE.test(named.name)) {
     const fixed = pascal(named.name) || "Name";
     problems.push({
-      code: "MESH_CONCEPT_NAME",
+      code: "mesh_concept_name",
       message: `concept :${named.name} is not PascalCase: a concept is used as a PascalCase line head (\`${fixed} :price\`), so name the file ${fixed}${MESH_EXTENSIONS[0]} and write \`concept :${fixed}\``,
       offset: named.offset,
     });
   }
   const fields = tagsOf(root.children ?? []);
   if (fields.length === 0)
-    problems.push({ code: "MESH_MISSING_CHILD", message: "`concept`: a concept needs at least one field line", offset: headOffset(root) });
+    problems.push({ code: "mesh_tag_missing_child", message: "`concept`: a concept needs at least one field line", offset: headOffset(root) });
   const seen = new Set<string>();
   for (const field of fields) {
     const fieldName = nameOf(field)?.name;
     if (fieldName === undefined) continue;
-    if (seen.has(fieldName)) problems.push({ code: "MESH_DUPLICATE_MEMBER", message: `Duplicate member :${fieldName}`, offset: headOffset(field) });
+    if (seen.has(fieldName)) problems.push({ code: "mesh_name_duplicate_member", message: `Duplicate member :${fieldName}`, offset: headOffset(field) });
     seen.add(fieldName);
     if (fieldName === PROTO)
       problems.push({
-        code: "MESH_ATTRIBUTE_NAME",
+        code: "mesh_name_attribute",
         message: `:${PROTO} cannot be a field name: ${PROTO} sets an object's prototype instead of adding a property. Choose another name.`,
         offset: headOffset(field),
       });
     if (DATE_TYPES.has(field.name))
       problems.push({
-        code: "MESH_CONCEPT_FIELD",
+        code: "mesh_concept_field",
         message: `\`${field.name} :${fieldName}\` cannot be a field of a concept yet: a concept is stored as one JSON value, which keeps no date; write it as a \`string\`, or declare it on the entity`,
         offset: headOffset(field),
       });
@@ -153,7 +153,7 @@ function lineColumn(source: string, offset: number): { line: number; column: num
 /**
  * `Dialect.tagFile`: a file in a `concepts` folder becomes the contract of a concept use. A parse error or a cycle passes
  * MX's diagnostics on as they are (MX keeps an `MX_` code only on the object `ctx.lower` returned, unchanged), and each
- * use is then `MESH_TAG_FILE_ERROR`. `lowered.diagnostics` may hold errors although the file lowered (a field's
+ * use is then `mesh_project_tag_file_error`. `lowered.diagnostics` may hold errors although the file lowered (a field's
  * `optional`, from `checkFieldOptions`): MX then fails each use whatever this returns, which is R17.
  */
 export function conceptTagFile(file: TagFileInput, ctx: TagFileContext): TagFileResult {

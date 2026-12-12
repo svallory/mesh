@@ -64,12 +64,12 @@ describe("an entity file", () => {
     ['import { c } from "../../../../outside"', "../../../../outside"],
   ])("refuses a relative path no file of the project answers: %s", (line, path) => {
     expect(found({ ...DOMAIN, [E_FILE]: entity("E", { imports: `${line}\n` }) })).toEqual([
-      [E_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", `Cannot resolve import ${JSON.stringify(path)} inside the project`, null],
+      [E_FILE, 1, 0, "mesh_reference_unknown_import", `Cannot resolve import ${JSON.stringify(path)} inside the project`, null],
     ]);
   });
   test("refuses a .mesh.mx file of the project outside the domain root", () => {
     expect(found({ ...DOMAIN, [E_FILE]: entity("E", { imports: 'import { Other } from "../../lib/other.mesh.mx"\n' }) })).toEqual([
-      [E_FILE, 1, 0, "MESH_UNKNOWN_ENTITY", "../../lib/other.mesh.mx exists but is not under the configured entity directories", null],
+      [E_FILE, 1, 0, "mesh_reference_unknown_entity", "../../lib/other.mesh.mx exists but is not under the configured entity directories", null],
     ]);
   });
   test.each([
@@ -79,7 +79,7 @@ describe("an entity file", () => {
     'import "meshfw/architecture"',
   ])("refuses meshfw/architecture by its path, whatever the form: %s", (line) => {
     expect(found({ ...DOMAIN, [E_FILE]: entity("E", { imports: `${line}\n` }) })).toEqual([
-      [E_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", ARCHITECTURE, "remove the import"],
+      [E_FILE, 1, 0, "mesh_reference_unknown_import", ARCHITECTURE, "remove the import"],
     ]);
   });
   test.each([
@@ -95,13 +95,13 @@ describe("an entity file", () => {
     'import { a } from "."',
     'import { a } from ".."',
   ])("refuses any other package path by its path: %s", (line) => {
-    expect(found({ ...DOMAIN, [E_FILE]: entity("E", { imports: `${line}\n` }) })).toEqual([[E_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", ENTITY_PACKAGE, null]]);
+    expect(found({ ...DOMAIN, [E_FILE]: entity("E", { imports: `${line}\n` }) })).toEqual([[E_FILE, 1, 0, "mesh_reference_unknown_import", ENTITY_PACKAGE, null]]);
   });
   test("a name only a refused package import binds draws nothing more where it is used", () => {
     const lines = "  use mixin=Audited\n";
     expect(found({ ...DOMAIN, [E_FILE]: entity("E", { imports: 'import { Audited } from "@acme/mixins"\nimport { Other } from "meshfw/architecture"\n', lines: `${lines}  relationships\n    belongs-to :other entity=Other\n` }) }).map((d) => [d[1], d[3]])).toEqual([
-      [1, "MESH_UNKNOWN_IMPORT"],
-      [2, "MESH_UNKNOWN_IMPORT"],
+      [1, "mesh_reference_unknown_import"],
+      [2, "mesh_reference_unknown_import"],
     ]);
   });
 });
@@ -121,20 +121,20 @@ describe("a service file", () => {
     'import type { Z } from "zod"',
     'import { Mesh } from "@meshfw/runtime"',
   ])("refuses another package with a message that names only meshfw: %s", (line) => {
-    expect(found({ ...DOMAIN, [WORK_FILE]: service(line) })).toEqual([[WORK_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", SERVICE_PACKAGE, null]]);
+    expect(found({ ...DOMAIN, [WORK_FILE]: service(line) })).toEqual([[WORK_FILE, 1, 0, "mesh_reference_unknown_import", SERVICE_PACKAGE, null]]);
   });
   test("refuses meshfw/architecture as the architecture file's", () => {
     expect(found({ ...DOMAIN, [WORK_FILE]: service('import { MeshRecommended } from "meshfw/architecture"') })).toEqual([
-      [WORK_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", ARCHITECTURE, "remove the import"],
+      [WORK_FILE, 1, 0, "mesh_reference_unknown_import", ARCHITECTURE, "remove the import"],
     ]);
   });
   test("refuses meshfw/mixins: only an entity includes a mixin", () => {
     expect(found({ ...DOMAIN, [WORK_FILE]: service('import { Timestamps } from "meshfw/mixins"') })).toEqual([
-      [WORK_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", MIXINS_ELSEWHERE, "remove the import"],
+      [WORK_FILE, 1, 0, "mesh_reference_unknown_import", MIXINS_ELSEWHERE, "remove the import"],
     ]);
   });
   test("a name a refused package import binds, called in a run body, draws nothing more", () => {
-    expect(found({ ...DOMAIN, [WORK_FILE]: service('import { z } from "zod"', "return z.string()") }).map((d) => [d[1], d[3]])).toEqual([[1, "MESH_UNKNOWN_IMPORT"]]);
+    expect(found({ ...DOMAIN, [WORK_FILE]: service('import { z } from "zod"', "return z.string()") }).map((d) => [d[1], d[3]])).toEqual([[1, "mesh_reference_unknown_import"]]);
   });
 });
 
@@ -145,21 +145,21 @@ describe("an aggregate file", () => {
     ['import * as M from "meshfw"'],
     ['import type { Mesh } from "meshfw"'],
   ])("refuses meshfw by its path, before its form: %s", (line) => {
-    expect(found({ ...DOMAIN, [AGG_FILE]: aggregate(line) })).toEqual([[AGG_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", AGGREGATE_MESH, "remove the import"]]);
+    expect(found({ ...DOMAIN, [AGG_FILE]: aggregate(line) })).toEqual([[AGG_FILE, 1, 0, "mesh_reference_unknown_import", AGGREGATE_MESH, "remove the import"]]);
   });
   test.each([
     'import { z } from "zod"',
     'import z from "zod"',
     'import "zod"',
   ])("refuses any other package with its own message: %s", (line) => {
-    expect(found({ ...DOMAIN, [AGG_FILE]: aggregate(line) })).toEqual([[AGG_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", AGGREGATE_PACKAGE, "remove the import"]]);
+    expect(found({ ...DOMAIN, [AGG_FILE]: aggregate(line) })).toEqual([[AGG_FILE, 1, 0, "mesh_reference_unknown_import", AGGREGATE_PACKAGE, "remove the import"]]);
   });
   test("refuses meshfw/architecture as the architecture file's", () => {
     expect(found({ ...DOMAIN, [AGG_FILE]: aggregate('import { MeshRecommended } from "meshfw/architecture"') })).toEqual([
-      [AGG_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", ARCHITECTURE, "remove the import"],
+      [AGG_FILE, 1, 0, "mesh_reference_unknown_import", ARCHITECTURE, "remove the import"],
     ]);
   });
   test("a part named through a refused package import draws nothing more", () => {
-    expect(found({ ...DOMAIN, [AGG_FILE]: aggregate('import { C } from "@acme/domain"', "    B\n    C\n") }).map((d) => [d[1], d[3]])).toEqual([[1, "MESH_UNKNOWN_IMPORT"]]);
+    expect(found({ ...DOMAIN, [AGG_FILE]: aggregate('import { C } from "@acme/domain"', "    B\n    C\n") }).map((d) => [d[1], d[3]])).toEqual([[1, "mesh_reference_unknown_import"]]);
   });
 });

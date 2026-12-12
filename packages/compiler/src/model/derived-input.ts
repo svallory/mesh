@@ -19,7 +19,7 @@ export const locksIn = (steps: readonly Step[]): LockStep[] => steps.filter((ste
 /**
  * The lock that reaches `action`: one of the `always` blocks that cover it, then its own `do`; undefined for a create or a
  * read, which no lock reaches (`checkLockRelate` refuses a lock written for one). On a project that builds, at most one is
- * found (the build refuses a second, `MESH_LOCK_STEP`).
+ * found (the build refuses a second, `mesh_action_lock_step`).
  */
 export function lockOf(entity: Pick<Entity, "always">, action: Pick<Action, "kind" | "name" | "do">): { step: LockStep; field: string } | undefined {
   if (action.kind !== "update" && action.kind !== "destroy") return undefined;
@@ -49,7 +49,7 @@ export type DerivedField =
 
 /**
  * The derived input fields of an action, in the order its input type lists them after the authored ones: the lock's,
- * then one per `relate` in written order (a second relate of one relationship is refused, `MESH_RELATE_STEP`, and adds
+ * then one per `relate` in written order (a second relate of one relationship is refused, `mesh_action_relate_step`, and adds
  * no second field).
  */
 export function derivedInputs(entity: Pick<Entity, "always">, action: Pick<Action, "kind" | "name" | "do">): DerivedField[] {

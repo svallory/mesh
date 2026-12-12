@@ -45,7 +45,7 @@ export function checkLifecycleLimits(
       // no read to load with, which is refused at each relationship that reaches it (ACT-20). A written read does not
       // count until `on:load=` names it.
       if (target && !target.onLoad && !target.auto.includes("read"))
-        diagnostics.push(error("MESH_ON_LOAD",
+        diagnostics.push(error("mesh_action_on_load",
           `${relation.kind} :${relation.name} of ${from.fqn} reaches ${target.fqn}, which has neither \`on:load=\` nor an auto read, so Mesh has no read to load it with`,
           relation.position,
           `List \`:read\` in \`auto=\` on the \`actions\` line of ${target.fqn} (\`actions auto=[:read]\`), or name one of its reads there with \`on:load=&name\``));
@@ -54,19 +54,19 @@ export function checkLifecycleLimits(
       const named = relation.through && byFile.get(resolve(dirname(from.file), relation.through.entity.from));
       const link = named && named !== from && named !== target ? named : undefined;
       if (link && !link.onLoad && !link.auto.includes("read"))
-        diagnostics.push(error("MESH_ON_LOAD",
+        diagnostics.push(error("mesh_action_on_load",
           `${relation.kind} :${relation.name} of ${from.fqn} goes through ${link.fqn}, which has neither \`on:load=\` nor an auto read, so Mesh has no read to load it with`,
           options.throughPositionOf?.(relation) ?? relation.position,
           `List \`:read\` in \`auto=\` on the \`actions\` line of ${link.fqn} (\`actions auto=[:read]\`), or name one of its reads there with \`on:load=&name\``));
       const unloadable = (entity: Entity | undefined) => !!entity?.policies.length && !loadPolicies(entity).length;
       if (link && unloadable(link))
-        diagnostics.push({ ...error("MESH_LOAD_NO_POLICY",
+        diagnostics.push({ ...error("mesh_policy_load_uncovered",
           `${relation.kind} :${relation.name} of ${from.fqn} goes through ${link.fqn}, and no policy of ${link.fqn} covers the read a load runs, so every caller's load of it is [], a count over it 0 and any other rollup null (through \`Mesh.privileged\` and in a computed field's body it is loaded)`,
           relation.position,
           `If callers may load it, give ${link.fqn} a policy that covers its read: \`types=[:read]\`, \`actions=[&read]\` or no scope`), severity: "warning" });
       if (!target || !unloadable(target)) continue;
       const empty = relation.kind === "has-many" ? "[]" : "null";
-      diagnostics.push({ ...error("MESH_LOAD_NO_POLICY",
+      diagnostics.push({ ...error("mesh_policy_load_uncovered",
         `${relation.kind} :${relation.name} of ${from.fqn} reaches ${target.fqn}, and no policy of ${target.fqn} covers the read a load runs, so every caller's load of it is ${empty}, a count over it 0 and any other rollup null (through \`Mesh.privileged\` and in a computed field's body it is loaded)`,
         relation.position,
         `If callers may load it, give ${target.fqn} a policy that covers its read: \`types=[:read]\`, \`actions=[&read]\` or no scope`), severity: "warning" });
@@ -84,14 +84,14 @@ export function checkLifecycleLimits(
         body.plain?.acts ? "calls an entity's action" : undefined,
       ].filter((what) => what !== undefined).join(" and ") || undefined;
       if (reaches)
-        diagnostics.push(error("MESH_COMPUTED_COMPOSES",
+        diagnostics.push(error("mesh_model_computed_composes",
           `computed :${field.name} of ${entity.fqn} ${reaches}, which only a function that runs inside an action may: a computed field is worked out whenever a record is loaded, outside any action`,
           body.position, "Compute it from the record, its relationships and other computed fields; a read through `Mesh.privileged`, a question to `Mesh.can` or a call to another action belongs in a step or a check"));
       // A load evaluates a computed body synchronously: a promise it returned would be the field's value, and what it awaits
       // would run after the load, outside any frame. The runtime refuses a promise result too (`ensureField` in `load.ts`).
       const asynchrony = options.asynchronyOf?.(body);
       if (asynchrony)
-        diagnostics.push(error("MESH_COMPUTED_ASYNC",
+        diagnostics.push(error("mesh_model_computed_async",
           `computed :${field.name} of ${entity.fqn} ${asynchrony === "async" ? "is `async`" : "uses `await`"}: a computed field is synchronous, and reads only its record and what it loads`,
           body.position, "Compute it from the record, its relationships and other computed fields; a read through `Mesh.privileged` or anything else that awaits belongs in a step or a check"));
       // Nor has it a `before`: the record it is worked out on was loaded, not written, so it has no earlier version. The type
@@ -103,8 +103,8 @@ export function checkLifecycleLimits(
       const restReads = !body.rest ? false : reach === undefined ? /\bbefore\b/.test(body.source) : reach === "any" || reach.has("before");
       const readsBefore = body.params.includes("before") || restReads || body.plain?.roots.includes("before");
       const end = body.position.offset + body.source.length;
-      if (readsBefore && !diagnostics.some((d) => d.code === "MESH_COMPUTED_BEFORE" && d.position.file === body.position.file && d.position.offset >= body.position.offset && d.position.offset < end))
-        diagnostics.push(error("MESH_COMPUTED_BEFORE",
+      if (readsBefore && !diagnostics.some((d) => d.code === "mesh_model_computed_before" && d.position.file === body.position.file && d.position.offset >= body.position.offset && d.position.offset < end))
+        diagnostics.push(error("mesh_model_computed_before",
           `computed :${field.name} of ${entity.fqn} reads \`before\`, which a computed field does not have: it is worked out on a loaded record, which has no earlier version`,
           body.position, "compute it from `&x`; a rule about the value before a write belongs in a `do` step or a `run`"));
     }
@@ -122,8 +122,8 @@ export function checkLifecycleLimits(
       // A check runs before the input is applied, on `self` as it is: `before` would be the same record.
       // The type pass reports a `before` it reads in a translated check; this catches a plain one, read free (the root) or
       // destructured, or one only destructured.
-      if (!reported("MESH_VALIDATE_BEFORE"))
-        diagnostics.push(error("MESH_VALIDATE_BEFORE",
+      if (!reported("mesh_check_before"))
+        diagnostics.push(error("mesh_check_before",
           `${what} reads \`before\`, which is gone from \`validate\`: there \`self\` is the record before the input is applied (the stored record, or a create's new instance), and the caller's values are \`input.x\``,
           expression.position, "write `&x` for the value before the input, `input.x` for the caller's, and `input.x ?? &x` for the value the action will store"));
     }
@@ -135,12 +135,12 @@ export function checkLifecycleLimits(
         const uses = (name: string) => expression.params.includes(name) || expression.plain?.roots.includes(name) || (expression.rest === true && new RegExp(`\\b${name}\\b`).test(expression.source));
         const end = expression.position.offset + expression.source.length;
         const reported = (code: string) => diagnostics.some((d) => d.code === code && d.position.file === expression.position.file && d.position.offset >= expression.position.offset && d.position.offset < end);
-        if (uses("before") && !reported("MESH_POLICY_BEFORE"))
-          diagnostics.push(error("MESH_POLICY_BEFORE",
+        if (uses("before") && !reported("mesh_policy_before"))
+          diagnostics.push(error("mesh_policy_before",
             `${what} reads \`before\`, which a policy does not have: it sees \`self\` as \`validate\` does, before the input is applied (the stored record, or a create's new instance), and the caller's values as \`input.x\``,
             expression.position, "write `&x` for the stored value and `input.x` for the caller's"));
         if (expression.plain?.acts)
-          diagnostics.push(error("MESH_POLICY_ACTS",
+          diagnostics.push(error("mesh_policy_acts",
             `${what} calls an entity's action: a policy decides whether the call may run, and must not run actions itself`,
             expression.position, "read what the decision needs through `Mesh.privileged(Entity)`, which runs reads only"));
         // Nor does it ask: a policy that asks another action's policies can be asked back, and the build cannot see where that ends. Allowing it
@@ -148,7 +148,7 @@ export function checkLifecycleLimits(
         const asks = expression.plain?.asks ? options.askCallsOf?.(expression) : undefined;
         if (expression.plain?.asks)
           for (const position of asks?.length ? asks : [expression.position])
-            diagnostics.push(error("MESH_POLICY_ASKS",
+            diagnostics.push(error("mesh_policy_asks",
               `${what} asks another action's policies (\`Mesh.can\` or \`Mesh.checkPolicies\`): a policy may not ask, since the policy it asks could ask back, and the build cannot see where that ends`,
               position, !reads.some((action) => policiesCovering(entity, action).includes(policy)) && !loads.includes(policy)
                 ? "decide in the policy from what it can read through `Mesh.privileged(Entity)`, and ask in a step or a `validate` check"
@@ -166,19 +166,19 @@ export function checkLifecycleLimits(
           if (!expression.plain?.privileged) continue;
           const calls = options.privilegedCallsOf?.(expression) ?? [];
           for (const position of calls.length ? calls : [expression.position])
-            diagnostics.push(error("MESH_READ_POLICY_PRIVILEGED",
+            diagnostics.push(error("mesh_policy_read_privileged",
               `${what} calls \`Mesh.privileged\`, and the policy covers ${covered.join(", ")} of ${entity.fqn}: a read policy is a filter on the query, and reads no other entity`,
               position,
               "Move the condition into a write policy (scope this one to the writes with `types=` or `actions=`) or a check, or into a computed field that the filter compares"));
         }
-      // A plain condition is `MESH_EXPR_NOT_SQL`, and one that reads the record is lowered as a filter is, by
+      // A plain condition is `mesh_expression_not_sql`, and one that reads the record is lowered as a filter is, by
       // `checkSqlRequired` (`model/sql-required.ts`).
     }
     // A destroy returns nothing and writes nothing: a `set` or `load` in one would be dropped, so it is refused.
     const refuseDestroyStep = (steps: Step[], where: string): void => {
       for (const step of steps) {
         if (step.kind === "set" || step.kind === "load")
-          diagnostics.push(error("MESH_DESTROY_STEP",
+          diagnostics.push(error("mesh_action_destroy_step",
             `${where} has a \`${step.kind}\` step, and a destroy returns nothing and writes nothing, so it would do nothing`,
             step.position, step.kind === "set" ? "Remove it. A destroy can `check` the record, and `run` work before the delete or, with `after=:write`, after it" : "Remove it. A destroy returns nothing for a loaded record to appear on"));
         else if (step.kind === "when") refuseDestroyStep(step.steps, where);
@@ -195,7 +195,7 @@ export function checkLifecycleLimits(
     for (const always of entity.always)
       for (const ref of always.actions ?? [])
         if (entity.actions.find((a) => a.name === ref.name)?.kind === "read" || (ref.name === "read" && entity.auto.includes("read")))
-          diagnostics.push(error("MESH_OPTION_VALUE",
+          diagnostics.push(error("mesh_option_value",
             `\`actions=\` names read :${ref.name} of ${entity.fqn}, and a read runs neither \`validate\` nor \`do\`, so an always block never applies to it`,
             ref.position, `Remove \`&${ref.name}\` from \`actions=\``));
     // A named check runs once in an action: listed by the action and by an `always` block that covers it, or by two such
@@ -216,7 +216,7 @@ export function checkLifecycleLimits(
         const key = `${listing.at.file}:${listing.at.offset}`;
         if (reported.has(key)) continue;
         reported.add(key);
-        diagnostics.push(error("MESH_DUPLICATE_MEMBER",
+        diagnostics.push(error("mesh_name_duplicate_member",
           `Duplicate check &${listing.name}: ${action.kind} :${action.name} already runs it through the \`always\` block at ${earlier.block!.position.file === listing.at.file ? "line " : `${earlier.block!.position.file}:`}${earlier.block!.position.line}, and a check runs once`,
           listing.at, `remove this \`check &${listing.name}\`, or scope the \`always\` block with \`types=\` or \`actions=\` so it does not cover ${action.kind} :${action.name}`));
       }
@@ -224,10 +224,10 @@ export function checkLifecycleLimits(
     // A member is set once per action: one that an `always` block covering the action sets, and that the action's own
     // `set` or another covering block sets too, would be written twice in one action (ruling D37 OD11, the mixins design's
     // R28; a block from a mixin is "as if written there"). Sets at any depth of a step `when` count. Two of the action's
-    // own sets are not this rule's concern (`MESH_DUPLICATE_SET` in one `set` block is the builder's). Each write is
+    // own sets are not this rule's concern (`mesh_name_duplicate_set` in one `set` block is the builder's). Each write is
     // reported once, at its member, naming the first action it happens for: the later write, except that a mixin's
     // block, which sorts after the entity's own blocks, is never the one reported against an own block's write, whose
-    // line the author can edit (a shipped mixin's line is its `use` line). A destroy's `set` is `MESH_DESTROY_STEP`.
+    // line the author can edit (a shipped mixin's line is its `use` line). A destroy's `set` is `mesh_action_destroy_step`.
     const written = new Set<string>();
     for (const action of [...entity.actions, ...entity.auto.map((kind) => ({ kind, name: kind as string, do: [] as Step[] }))]) {
       if (action.kind !== "create" && action.kind !== "update") continue;
@@ -248,7 +248,7 @@ export function checkLifecycleLimits(
         const line = `${by.position.file === at.position.file ? "line " : `${by.position.file}:`}${by.position.line}`;
         const mixin = mixinOfLine(by)?.name;
         const name = at.name;
-        diagnostics.push(error("MESH_DUPLICATE_SET",
+        diagnostics.push(error("mesh_name_duplicate_set",
           `&${name} is already set in ${action.kind} :${action.name} of ${entity.fqn} by the \`always\` block ${mixin ? `of the mixin ${mixin} (${line})` : `at ${line}`}, and a member is set once per action`,
           at.position,
           mixin
@@ -266,12 +266,12 @@ function setsIn(steps: readonly Step[]): { name: string; position: SourcePositio
 }
 
 /**
- * A policy with no `authorize-if` and no `forbid-if` would pass every call it covers: `MESH_POLICY_NO_CHECKS` at the
+ * A policy with no `authorize-if` and no `forbid-if` would pass every call it covers: `mesh_policy_no_checks` at the
  * policy, naming its owner by FQN (an entity's, or a service's, `model/services.ts`).
  */
 export function checkPolicyHasChecks(policy: Policy, owner: string, diagnostics: Diagnostic[]): void {
   if (!policy.authorizeIf.length && !policy.forbidIf.length)
-    diagnostics.push(error("MESH_POLICY_NO_CHECKS",
+    diagnostics.push(error("mesh_policy_no_checks",
       `policy :${policy.name} of ${owner} has no \`authorize-if\` and no \`forbid-if\`, so it would pass every call it covers`,
       policy.position,
       "To let every caller through, say so: `authorize-if=() => true`. Otherwise write the check the policy stands for"));

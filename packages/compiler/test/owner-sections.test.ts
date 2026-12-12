@@ -1,4 +1,4 @@
-// An owner's `events` and `commands` sections with listing lines, and the owner check (`MESH_PUBLISH`'s fourth case):
+// An owner's `events` and `commands` sections with listing lines, and the owner check (`mesh_event_publish`'s fourth case):
 // `notes/architecture/aggregates-design.md`, PR 1. A listing line is an imported event or command, by its identifier or as
 // a member of a namespace import, alone on its line; MX claims it through a wildcard child (`listing()`), which works only
 // with `bindingsCallTags: false` on Mesh's dialect. Inline declarations are `owner-sections-inline.test.ts`; aggregate files are `aggregates.test.ts`.
@@ -75,17 +75,17 @@ describe("the dialect and the contracts", () => {
   });
 
   test.each([
-    ["a second section", "  events\n    InvoicePaid\n  events\n    Paid\n", [[13, 2, "MESH_REPEATED_CHILD", "`entity`: `events` may not be repeated"]], ""],
-    ["a declaration line under events", "  events\n    command :X\n      uuid :id\n", [[12, 4, "MESH_TAG_NOT_ALLOWED", `\`events\`: \`command\` is not allowed here; allowed children: \`event\`; other names must match \`${REFERENCE_HEAD}\` (\`command\` is a registered tag, so the wildcard does not apply to it)`]], ""],
-    ["an attribute line under commands", "  commands\n    string :s\n", [[12, 4, "MESH_TAG_NOT_ALLOWED", `\`commands\`: \`string\` is not allowed here; allowed children: \`command\`; other names must match \`${REFERENCE_HEAD}\` (\`string\` is a registered tag, so the wildcard does not apply to it)`]], ""],
-    ["an option on a listing", "  events\n    InvoicePaid prop=:x\n", [[12, 16, "MESH_UNKNOWN_OPTION", "`InvoicePaid` (inline contract): accepts no options"]], ""],
-    ["a name after a listing", "  events\n    InvoicePaid :x\n", [[12, 16, "MESH_UNKNOWN_OPTION", "`InvoicePaid` (inline contract): accepts no options"]], ""],
-    ["a child under a listing", "  events\n    InvoicePaid\n      uuid :x\n", [[13, 6, "MESH_TAG_NOT_ALLOWED", "`InvoicePaid` (inline contract): `uuid` is not allowed here; allowed children: none"]], ""],
-    ["a value on a listing", "  events\n    InvoicePaid=1\n", [[12, 15, "MESH_UNKNOWN_OPTION", "`InvoicePaid` (inline contract): accepts no options"]], ""],
-    ["whitespace after the dot", "  events\n    notices. InvoiceOverdue\n", [[12, 11, "MESH_INVALID_TAG_NAME", "a tag name cannot have an empty part: a `.` must be followed by a name, as in `billing.InvoiceVoided`, and cannot end the name or follow another `.`"]], ""],
-    ["an entity line under events", "  events\n    entity :X\n", [[12, 4, "MESH_TAG_NOT_ALLOWED", `\`events\`: \`entity\` is not allowed here; allowed children: \`event\`; other names must match \`${REFERENCE_HEAD}\` (\`entity\` is a registered tag, so the wildcard does not apply to it)`]], ""],
-    ["whitespace before the dot", "  events\n    notices .InvoiceOverdue\n", [[12, 12, "MESH_INVALID_OPTION", "Invalid option name `.InvoiceOverdue` — this file's dialect has no `.class` shorthand; write `class=` as an option"]], ""],
-    ["a section under actions", "", [[11, 4, "MESH_TAG_NOT_ALLOWED", "`actions`: `events` is not allowed here; allowed children: `create`, `read`, `update`, `destroy`, `always`"]], "    events\n"],
+    ["a second section", "  events\n    InvoicePaid\n  events\n    Paid\n", [[13, 2, "mesh_tag_repeated_child", "`entity`: `events` may not be repeated"]], ""],
+    ["a declaration line under events", "  events\n    command :X\n      uuid :id\n", [[12, 4, "mesh_tag_not_allowed", `\`events\`: \`command\` is not allowed here; allowed children: \`event\`; other names must match \`${REFERENCE_HEAD}\` (\`command\` is a registered tag, so the wildcard does not apply to it)`]], ""],
+    ["an attribute line under commands", "  commands\n    string :s\n", [[12, 4, "mesh_tag_not_allowed", `\`commands\`: \`string\` is not allowed here; allowed children: \`command\`; other names must match \`${REFERENCE_HEAD}\` (\`string\` is a registered tag, so the wildcard does not apply to it)`]], ""],
+    ["an option on a listing", "  events\n    InvoicePaid prop=:x\n", [[12, 16, "mesh_option_unknown", "`InvoicePaid` (inline contract): accepts no options"]], ""],
+    ["a name after a listing", "  events\n    InvoicePaid :x\n", [[12, 16, "mesh_option_unknown", "`InvoicePaid` (inline contract): accepts no options"]], ""],
+    ["a child under a listing", "  events\n    InvoicePaid\n      uuid :x\n", [[13, 6, "mesh_tag_not_allowed", "`InvoicePaid` (inline contract): `uuid` is not allowed here; allowed children: none"]], ""],
+    ["a value on a listing", "  events\n    InvoicePaid=1\n", [[12, 15, "mesh_option_unknown", "`InvoicePaid` (inline contract): accepts no options"]], ""],
+    ["whitespace after the dot", "  events\n    notices. InvoiceOverdue\n", [[12, 11, "mesh_tag_invalid_name", "a tag name cannot have an empty part: a `.` must be followed by a name, as in `billing.InvoiceVoided`, and cannot end the name or follow another `.`"]], ""],
+    ["an entity line under events", "  events\n    entity :X\n", [[12, 4, "mesh_tag_not_allowed", `\`events\`: \`entity\` is not allowed here; allowed children: \`event\`; other names must match \`${REFERENCE_HEAD}\` (\`entity\` is a registered tag, so the wildcard does not apply to it)`]], ""],
+    ["whitespace before the dot", "  events\n    notices .InvoiceOverdue\n", [[12, 12, "mesh_option_invalid", "Invalid option name `.InvoiceOverdue` — this file's dialect has no `.class` shorthand; write `class=` as an option"]], ""],
+    ["a section under actions", "", [[11, 4, "mesh_tag_not_allowed", "`actions`: `events` is not allowed here; allowed children: `create`, `read`, `update`, `destroy`, `always`"]], "    events\n"],
   ])("MX refuses %s", (_label, sections, expected, inActions) => {
     expect(lowered(invoice(sections, { steps: "", imports: IMPORTS }).replace("    update on=PayInvoice\n", `    update on=PayInvoice\n${inActions}`))).toEqual(expected);
   });
@@ -97,9 +97,9 @@ describe("the dialect and the contracts", () => {
 
   test("outside a listing section a name an import binds is still no tag: as the root line, and as an attribute line head (D10)", () => {
     const root = parseEntitySource('import { InvoicePaid } from "./invoice-paid.mesh.mx"\nInvoicePaid\n', "/project/billing/x.mesh.mx");
-    expect(root.diagnostics.map((d) => [d.line, d.column, d.code, d.message])).toEqual([[2, 0, "MESH_UNKNOWN_TAG", "`InvoicePaid` is not a known tag in the `mesh` dialect"]]);
+    expect(root.diagnostics.map((d) => [d.line, d.column, d.code, d.message])).toEqual([[2, 0, "mesh_tag_unknown", "`InvoicePaid` is not a known tag in the `mesh` dialect"]]);
     const money = lowered('import { Task } from "../work/task.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n    Task :price\n');
-    expect(money).toEqual([[5, 4, "MESH_UNKNOWN_TAG", "`Task` is not a known tag in the `mesh` dialect"]]);
+    expect(money).toEqual([[5, 4, "mesh_tag_unknown", "`Task` is not a known tag in the `mesh` dialect"]]);
   });
 });
 
@@ -142,41 +142,41 @@ describe("listing lines in the model", () => {
   });
 
   test.each([
-    ["an unknown name, with the nearest", "  events\n    InvoicePad\n", [[12, 4, "MESH_UNKNOWN_EVENT", "InvoicePad is not an imported event. Did you mean InvoicePaid?", null]]],
-    ["an unknown member of a namespace import", "  events\n    notices.InvoiceOverdu\n", [[12, 12, "MESH_UNKNOWN_EVENT", "notices.InvoiceOverdu is not an imported event: ./notices/invoice-overdue.mesh.mx declares `InvoiceOverdue`. Did you mean notices.InvoiceOverdue?", "write `notices.InvoiceOverdue`"]]],
-    ["a namespace alias alone", "  events\n    notices\n", [[12, 4, "MESH_UNKNOWN_EVENT", "notices is a namespace import of ./notices/invoice-overdue.mesh.mx, not an event: name the event it declares, `notices.InvoiceOverdue`", "write `notices.InvoiceOverdue`"]]],
-    ["a qualifier that is no import", "  events\n    alerts.InvoiceOverdue\n", [[12, 4, "MESH_UNKNOWN_EVENT", "alerts.InvoiceOverdue is not an imported event: no import of this file is named alerts.", null]]],
-    ["a head of three parts", "  events\n    a.b.c\n", [[12, 4, "MESH_UNKNOWN_EVENT", "a.b.c is not an imported event: a listing is an imported identifier (`InvoicePaid`) or a member of a namespace import (`notices.InvoiceOverdue`)", null]]],
-    ["an entity", "  events\n    Task\n", [[12, 4, "MESH_UNKNOWN_EVENT", "Task is not an imported event.", null]]],
-    ["the file's own entity", "  events\n    Invoice\n", [[12, 4, "MESH_UNKNOWN_EVENT", "Invoice is not an imported event: the file declares Invoice as an entity.", null]]],
-    ["a command under events", "  events\n    PayInvoice\n", [[12, 4, "MESH_UNKNOWN_EVENT", "PayInvoice is not an imported event.", null]]],
-    ["an event under commands", "  commands\n    InvoicePaid\n", [[12, 4, "MESH_UNKNOWN_COMMAND", "InvoicePaid is not an imported command.", null]]],
-    ["a namespace alias under commands", "  commands\n    notices.InvoiceOverdue\n", [[12, 4, "MESH_UNKNOWN_COMMAND", "notices.InvoiceOverdue is not an imported command: notices is a namespace import of ./notices/invoice-overdue.mesh.mx, which is not a command file", null]]],
-    ["a head of three parts under commands", "  commands\n    a.b.c\n", [[12, 4, "MESH_UNKNOWN_COMMAND", "a.b.c is not an imported command: a listing is an imported identifier (`PayInvoice`) or a member of a namespace import (`billing.PayInvoice`)", null]]],
+    ["an unknown name, with the nearest", "  events\n    InvoicePad\n", [[12, 4, "mesh_reference_unknown_event", "InvoicePad is not an imported event. Did you mean InvoicePaid?", null]]],
+    ["an unknown member of a namespace import", "  events\n    notices.InvoiceOverdu\n", [[12, 12, "mesh_reference_unknown_event", "notices.InvoiceOverdu is not an imported event: ./notices/invoice-overdue.mesh.mx declares `InvoiceOverdue`. Did you mean notices.InvoiceOverdue?", "write `notices.InvoiceOverdue`"]]],
+    ["a namespace alias alone", "  events\n    notices\n", [[12, 4, "mesh_reference_unknown_event", "notices is a namespace import of ./notices/invoice-overdue.mesh.mx, not an event: name the event it declares, `notices.InvoiceOverdue`", "write `notices.InvoiceOverdue`"]]],
+    ["a qualifier that is no import", "  events\n    alerts.InvoiceOverdue\n", [[12, 4, "mesh_reference_unknown_event", "alerts.InvoiceOverdue is not an imported event: no import of this file is named alerts.", null]]],
+    ["a head of three parts", "  events\n    a.b.c\n", [[12, 4, "mesh_reference_unknown_event", "a.b.c is not an imported event: a listing is an imported identifier (`InvoicePaid`) or a member of a namespace import (`notices.InvoiceOverdue`)", null]]],
+    ["an entity", "  events\n    Task\n", [[12, 4, "mesh_reference_unknown_event", "Task is not an imported event.", null]]],
+    ["the file's own entity", "  events\n    Invoice\n", [[12, 4, "mesh_reference_unknown_event", "Invoice is not an imported event: the file declares Invoice as an entity.", null]]],
+    ["a command under events", "  events\n    PayInvoice\n", [[12, 4, "mesh_reference_unknown_event", "PayInvoice is not an imported event.", null]]],
+    ["an event under commands", "  commands\n    InvoicePaid\n", [[12, 4, "mesh_reference_unknown_command", "InvoicePaid is not an imported command.", null]]],
+    ["a namespace alias under commands", "  commands\n    notices.InvoiceOverdue\n", [[12, 4, "mesh_reference_unknown_command", "notices.InvoiceOverdue is not an imported command: notices is a namespace import of ./notices/invoice-overdue.mesh.mx, which is not a command file", null]]],
+    ["a head of three parts under commands", "  commands\n    a.b.c\n", [[12, 4, "mesh_reference_unknown_command", "a.b.c is not an imported command: a listing is an imported identifier (`PayInvoice`) or a member of a namespace import (`billing.PayInvoice`)", null]]],
   ])("a listing that names no event or command: %s", (_label, sections, expected) => {
     const result = build({ "billing/invoice.mesh.mx": invoice(sections) });
     expect(errors(result).map((d) => d.slice(1, 3).concat(d.slice(4)))).toEqual(expected);
   });
 
-  test("one declaration listed twice in a section, under one name or two, is MESH_DUPLICATE_MEMBER at the later line (OD4a)", () => {
+  test("one declaration listed twice in a section, under one name or two, is mesh_name_duplicate_member at the later line (OD4a)", () => {
     const twice = (sections: string) => errors(build({ "billing/invoice.mesh.mx": invoice(sections) }));
-    expect(twice("  events\n    InvoicePaid\n    InvoicePaid\n")).toEqual([["billing/invoice.mesh.mx", 13, 4, "error", "MESH_DUPLICATE_MEMBER", "InvoicePaid is listed twice in the events section of billing.Invoice", "remove one"]]);
-    expect(twice("  events\n    InvoicePaid\n    Paid\n")).toEqual([["billing/invoice.mesh.mx", 13, 4, "error", "MESH_DUPLICATE_MEMBER", "Paid is listed twice in the events section of billing.Invoice", "remove one"]]);
-    expect(twice("  commands\n    PayInvoice\n    PayInvoice\n")).toEqual([["billing/invoice.mesh.mx", 13, 4, "error", "MESH_DUPLICATE_MEMBER", "PayInvoice is listed twice in the commands section of billing.Invoice", "remove one"]]);
+    expect(twice("  events\n    InvoicePaid\n    InvoicePaid\n")).toEqual([["billing/invoice.mesh.mx", 13, 4, "error", "mesh_name_duplicate_member", "InvoicePaid is listed twice in the events section of billing.Invoice", "remove one"]]);
+    expect(twice("  events\n    InvoicePaid\n    Paid\n")).toEqual([["billing/invoice.mesh.mx", 13, 4, "error", "mesh_name_duplicate_member", "Paid is listed twice in the events section of billing.Invoice", "remove one"]]);
+    expect(twice("  commands\n    PayInvoice\n    PayInvoice\n")).toEqual([["billing/invoice.mesh.mx", 13, 4, "error", "mesh_name_duplicate_member", "PayInvoice is listed twice in the commands section of billing.Invoice", "remove one"]]);
     // A named import and a namespace member of one file are one declaration.
     const both = (sections: string) => errors(build({ "billing/invoice.mesh.mx": invoice(sections, { imports: `${IMPORTS}import * as ev from "./invoice-paid.mesh.mx"\nimport * as c from "./pay-invoice.mesh.mx"\n` }) }));
-    expect(both("  events\n    InvoicePaid\n    ev.InvoicePaid\n")).toEqual([["billing/invoice.mesh.mx", 15, 4, "error", "MESH_DUPLICATE_MEMBER", "ev.InvoicePaid is listed twice in the events section of billing.Invoice", "remove one"]]);
-    expect(both("  commands\n    c.PayInvoice\n    PayInvoice\n")).toEqual([["billing/invoice.mesh.mx", 15, 4, "error", "MESH_DUPLICATE_MEMBER", "PayInvoice is listed twice in the commands section of billing.Invoice", "remove one"]]);
+    expect(both("  events\n    InvoicePaid\n    ev.InvoicePaid\n")).toEqual([["billing/invoice.mesh.mx", 15, 4, "error", "mesh_name_duplicate_member", "ev.InvoicePaid is listed twice in the events section of billing.Invoice", "remove one"]]);
+    expect(both("  commands\n    c.PayInvoice\n    PayInvoice\n")).toEqual([["billing/invoice.mesh.mx", 15, 4, "error", "mesh_name_duplicate_member", "PayInvoice is listed twice in the commands section of billing.Invoice", "remove one"]]);
     // Two events, and an event and a command, are no repeat.
     expect(twice("  events\n    InvoicePaid\n    notices.InvoiceOverdue\n  commands\n    PayInvoice\n")).toEqual([]);
   });
 
-  test("tag parameters on a listing are MESH_SYNTAX, with the contracts' wording; a variable binding is MX's", () => {
+  test("tag parameters on a listing are mesh_syntax_invalid, with the contracts' wording; a variable binding is MX's", () => {
     expect(errors(build({ "billing/invoice.mesh.mx": invoice("  events\n    InvoicePaid|x|\n  commands\n    PayInvoice|y|\n") }))).toEqual([
-      ["billing/invoice.mesh.mx", 12, 4, "error", "MESH_SYNTAX", "`InvoicePaid`: tag parameters and variable bindings are not entity declarations", null],
-      ["billing/invoice.mesh.mx", 14, 4, "error", "MESH_SYNTAX", "`PayInvoice`: tag parameters and variable bindings are not entity declarations", null],
+      ["billing/invoice.mesh.mx", 12, 4, "error", "mesh_syntax_invalid", "`InvoicePaid`: tag parameters and variable bindings are not entity declarations", null],
+      ["billing/invoice.mesh.mx", 14, 4, "error", "mesh_syntax_invalid", "`PayInvoice`: tag parameters and variable bindings are not entity declarations", null],
     ]);
-    expect(lowered(invoice("  events\n    InvoicePaid/y\n")).map((d) => d[2])).toEqual(["MESH_SYNTAX"]);
+    expect(lowered(invoice("  events\n    InvoicePaid/y\n")).map((d) => d[2])).toEqual(["mesh_syntax_invalid"]);
   });
 
   test("a binding its file does not declare is reported once, at the import, and nothing more where it is used", () => {
@@ -200,14 +200,14 @@ entity :Invoice
 `,
     });
     expect(errors(result)).toEqual([
-      ["billing/invoice.mesh.mx", 1, 9, "error", "MESH_UNKNOWN_IMPORT", "`Nope` is not what ../work/task.mesh.mx declares; it declares `Task`", null],
-      ["billing/invoice.mesh.mx", 2, 9, "error", "MESH_UNKNOWN_IMPORT", "`Nop` is not what ./invoice-paid.mesh.mx declares; it declares `InvoicePaid`", null],
-      ["billing/invoice.mesh.mx", 3, 9, "error", "MESH_UNKNOWN_IMPORT", "`No` is not what ./pay-invoice.mesh.mx declares; it declares `PayInvoice`", null],
+      ["billing/invoice.mesh.mx", 1, 9, "error", "mesh_reference_unknown_import", "`Nope` is not what ../work/task.mesh.mx declares; it declares `Task`", null],
+      ["billing/invoice.mesh.mx", 2, 9, "error", "mesh_reference_unknown_import", "`Nop` is not what ./invoice-paid.mesh.mx declares; it declares `InvoicePaid`", null],
+      ["billing/invoice.mesh.mx", 3, 9, "error", "mesh_reference_unknown_import", "`No` is not what ./pay-invoice.mesh.mx declares; it declares `PayInvoice`", null],
     ]);
   });
 });
 
-describe("owners publish (MESH_PUBLISH, the fourth case)", () => {
+describe("owners publish (mesh_event_publish, the fourth case)", () => {
   const PUBLISH = "        publish=() => new Paid({ invoiceId: &id })\n";
   const owner = (steps = PUBLISH) => invoice("  events\n    InvoicePaid\n", { steps });
   const RULE = "an action publishes only events its owner lists, or events no owner lists";
@@ -215,7 +215,7 @@ describe("owners publish (MESH_PUBLISH, the fourth case)", () => {
   test("an action of an entity that does not list an event an owner lists is refused, at the new's callee, whatever name it uses", () => {
     for (const [steps, column, identifier] of [[PUBLISH, 26, "Paid"], ["        publish=() => new ev.InvoicePaid({ invoiceId: &id })\n", 26, "ev.InvoicePaid"]] as const) {
       const result = build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": worker("Task", steps) });
-      expect(errors(result)).toEqual([["work/task.mesh.mx", 9, column, "error", "MESH_PUBLISH",
+      expect(errors(result)).toEqual([["work/task.mesh.mx", 9, column, "error", "mesh_event_publish",
         `\`${identifier}\` is billing.InvoicePaid, which billing.Invoice lists in its \`events\` section, and work.Task is not one of its owners: ${RULE}`,
         "list it in the `events` section of work.Task, or publish it from an action of billing.Invoice"]]);
     }
@@ -235,7 +235,7 @@ describe("owners publish (MESH_PUBLISH, the fourth case)", () => {
     const task = worker("Task", PUBLISH, "  events\n    ev.InvoicePaid\n");
     expect(errors(build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": task }))).toEqual([]);
     const result = build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": task, "work/note.mesh.mx": worker("Note", PUBLISH) });
-    expect(errors(result)).toEqual([["work/note.mesh.mx", 9, 26, "error", "MESH_PUBLISH",
+    expect(errors(result)).toEqual([["work/note.mesh.mx", 9, 26, "error", "mesh_event_publish",
       `\`Paid\` is billing.InvoicePaid, which billing.Invoice, work.Task list in their \`events\` section, and work.Note is not one of its owners: ${RULE}`,
       "list it in the `events` section of work.Note, or publish it from an action of one of billing.Invoice, work.Task"]]);
   });
@@ -251,17 +251,17 @@ describe("owners publish (MESH_PUBLISH, the fourth case)", () => {
 `;
     const result = build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": worker("Task", steps).replace("  actions auto=[:read]\n", `  actions auto=[:read]\n${always}`) });
     // The always block's publish, the one under the when, and both returns of the block body.
-    expect(errors(result).map((d) => [d[1], d[2], d[4]])).toEqual([[9, 26, "MESH_PUBLISH"], [13, 28, "MESH_PUBLISH"], [14, 55, "MESH_PUBLISH"], [14, 92, "MESH_PUBLISH"]]);
+    expect(errors(result).map((d) => [d[1], d[2], d[4]])).toEqual([[9, 26, "mesh_event_publish"], [13, 28, "mesh_event_publish"], [14, 55, "mesh_event_publish"], [14, 92, "mesh_event_publish"]]);
   });
 
   test("a publish that returns a helper's result is not checked: the build cannot see its new (OD9)", () => {
     const task = worker("Task", "        publish=() => helper()\n").replace("entity :Task", 'import { helper } from "./helper"\nentity :Task');
-    expect(build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": task }).diagnostics.filter((d) => d.code === "MESH_PUBLISH")).toEqual([]);
+    expect(build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": task }).diagnostics.filter((d) => d.code === "mesh_event_publish")).toEqual([]);
   });
 
   test("not checked when a file of the project could not be parsed: it may list the entity as an owner (R16)", () => {
     const result = build({ "billing/invoice.mesh.mx": owner(), "work/task.mesh.mx": worker("Task", PUBLISH), "work/broken.mesh.mx": "entity :Broken\n  <<<\n" });
-    expect(result.diagnostics.filter((d) => d.severity === "error").map((d) => [d.position.file, d.code])).toEqual([["work/broken.mesh.mx", "MESH_TEXT_NOT_ALLOWED"]]);
+    expect(result.diagnostics.filter((d) => d.severity === "error").map((d) => [d.position.file, d.code])).toEqual([["work/broken.mesh.mx", "mesh_tag_text_not_allowed"]]);
   });
 
   test("owning a command restricts nothing: another entity's action answers it", () => {
@@ -270,7 +270,7 @@ describe("owners publish (MESH_PUBLISH, the fourth case)", () => {
       "work/task.mesh.mx": worker("Task", "        run=() => undefined\n").replace("entity :Task", 'import { PayInvoice } from "../billing/pay-invoice.mesh.mx"\nentity :Task').replace("    update :go\n", "    update on=PayInvoice\n"),
     });
     expect(errors(result)).toEqual([]);
-    expect(result.diagnostics.map((d) => d.code)).not.toContain("MESH_COMMAND_UNANSWERED");
+    expect(result.diagnostics.map((d) => d.code)).not.toContain("mesh_command_unanswered");
   });
 
   test("what a publish names is kept beside its expression, not in it, so model.json does not change; a copy keeps it", () => {

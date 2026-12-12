@@ -54,7 +54,7 @@ describe("the emitted outbox tables", () => {
     expect(schema.match(/autoIncrement/g)).toHaveLength(2);
   });
 
-  test("an entity whose table is mesh_outbox, in letter case or not, is MESH_SCHEMA_DUPLICATE_TABLE once an event is declared", async () => {
+  test("an entity whose table is mesh_outbox, in letter case or not, is mesh_schema_duplicate_table once an event is declared", async () => {
     for (const table of ["mesh_outbox", "MESH_OUTBOX_STATE"]) {
       const clash = `entity :Log table="${table}"\n  attributes\n    uuid :id primary-key\n`;
       const config = { root: dir, configFile: join(dir, "mesh.config.ts"), entityFiles: [], domainRoot: join(dir, "src/domain"), output: join(dir, ".clash"),
@@ -63,7 +63,7 @@ describe("the emitted outbox tables", () => {
       const built = buildModel({ root: dir, domainRoot: join(dir, "src/domain"), files });
       expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
       const error = await generateFiles({ config, document: built.document as ModelDocument }, build).then(() => null, (thrown: unknown) => thrown);
-      expect((error as { diagnostic?: { code: string; message: string } }).diagnostic).toMatchObject({ code: "MESH_SCHEMA_DUPLICATE_TABLE", message: expect.stringContaining("Mesh's own") });
+      expect((error as { diagnostic?: { code: string; message: string } }).diagnostic).toMatchObject({ code: "mesh_schema_duplicate_table", message: expect.stringContaining("Mesh's own") });
       // Without an event the name is free.
       const alone = buildModel({ root: dir, domainRoot: join(dir, "src/domain"), files: [files[0]!] });
       await generateFiles({ config, document: alone.document as ModelDocument }, build);

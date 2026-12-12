@@ -12,7 +12,7 @@ export const typesGenerator: Generator<TypesView> = {
     const paths = new Set<string>();
     return orderedEntities(input.document).map((entity) => {
       const path = `${outputPrefix(input.config)}/${entityPath(entity)}.types.ts`;
-      if (paths.has(path.toLowerCase())) throw emitError("MESH_EMIT_PATH", `Generated path collision: ${path}`, entity.position);
+      if (paths.has(path.toLowerCase())) throw emitError("mesh_emit_path", `Generated path collision: ${path}`, entity.position);
       paths.add(path.toLowerCase());
       return { path, view: typesView(input, entity) };
     });

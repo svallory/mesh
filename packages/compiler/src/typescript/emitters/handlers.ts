@@ -17,7 +17,7 @@ export const handlersGenerator: Generator<HandlersView> = {
     return handlerOwners(input.document).map((owner) => {
       const path = `${outputPrefix(input.config)}/${handlersPath(owner)}.ts`;
       if (paths.has(path.toLowerCase()))
-        throw emitError("MESH_EMIT_PATH", `Generated path collision: ${path} (the handlers of ${owner.fqn} and of another owner of that name)`, owner.position, "Rename the aggregate or the entity");
+        throw emitError("mesh_emit_path", `Generated path collision: ${path} (the handlers of ${owner.fqn} and of another owner of that name)`, owner.position, "Rename the aggregate or the entity");
       paths.add(path.toLowerCase());
       return { path, view: handlersView(input, owner, path) };
     });

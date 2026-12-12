@@ -90,7 +90,7 @@ describe("the concept generator", () => {
     expect(checked).toEqual({ code: 0, output: "" });
   }, 30_000);
 
-  test("a concept named like a type its module derives is MESH_EMIT_NAME naming both", async () => {
+  test("a concept named like a type its module derives is mesh_emit_name naming both", async () => {
     const document = documentOf({
       [`${D}billing/concepts/InvoiceFilter.mesh.mx`]: "concept :InvoiceFilter\n  integer :x\n",
       [`${D}billing/invoice.mesh.mx`]: FILES[`${D}billing/invoice.mesh.mx`]!,
@@ -98,7 +98,7 @@ describe("the concept generator", () => {
     const error = await generateFiles({ document, config: configOf("/project", ".mesh") }).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "the type InvoiceFilter of entity billing.Invoice and concept billing.InvoiceFilter would both be exported as InvoiceFilter from #mesh/domain/billing",
     });
   });

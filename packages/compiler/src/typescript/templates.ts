@@ -22,7 +22,7 @@ export type Templates = ReadonlyMap<string, Template>;
  * Like the writer, the lookup never follows a symlink: a symlinked
  * `.mesh-generators/` or template is refused, and so is anything at the template's
  * path that is not a regular file or cannot be read
- * (`MESH_TEMPLATE_READ`, naming the project-relative path). The chosen path is the
+ * (`mesh_emit_template_read`, naming the project-relative path). The chosen path is the
  * one render errors name: project-relative for an override, absolute for Mesh's.
  */
 export async function loadTemplates(generators: readonly Generator[], projectRoot: string): Promise<Templates> {
@@ -72,6 +72,6 @@ async function entry(absolute: string, path: string): Promise<Stats | null> {
 }
 
 function readError(path: string, message: string) {
-  return emitError("MESH_TEMPLATE_READ", message, { file: path, line: 1, column: 0, offset: 0 },
+  return emitError("mesh_emit_template_read", message, { file: path, line: 1, column: 0, offset: 0 },
     `Mesh uses ${PROJECT_TEMPLATES_DIR}/<template> when it is a regular file and its own template when nothing is there`);
 }

@@ -81,7 +81,7 @@ describe("a concept use resolves to the nearest concept, and builds a concept me
     list!.find((candidate) => candidate.fqn === fqn)!.fields.map(({ position: _, ...rest }) => rest);
 
   test("the build is clean but for the unanswered command", () => {
-    expect(said(result).filter((line) => !line.includes("MESH_COMMAND_UNANSWERED"))).toEqual([]);
+    expect(said(result).filter((line) => !line.includes("mesh_command_unanswered"))).toEqual([]);
   });
 
   test("the nearer folder wins with no message (R11, R12); the domain root's elsewhere", () => {
@@ -107,11 +107,11 @@ describe("a concept use resolves to the nearest concept, and builds a concept me
   });
 
   test.each([
-    ["tag parameters", "    Money|x| :p\n", "a.mesh.mx:4:4 MESH_SYNTAX tag parameters and variable bindings are not entity declarations"],
+    ["tag parameters", "    Money|x| :p\n", "a.mesh.mx:4:4 mesh_syntax_invalid tag parameters and variable bindings are not entity declarations"],
     // MX refuses these three itself, from the contract the hook gives (`CONCEPT_USE`), each once.
-    ["a tag variable", "    Money/v :p\n", "a.mesh.mx:4:10 MESH_SYNTAX `/var` on `Money` is not supported: it has no template, so it has no `return` to bind"],
-    ["a bound option", "    Money :p name:=x\n", "a.mesh.mx:4:19 MESH_OPTION_VALUE `Money`: option `name` must be atom, got expression; write it as `:x`"],
-    ["a name that is not an atom", "    Money name=\"p\"\n", "a.mesh.mx:4:15 MESH_OPTION_VALUE `Money`: option `name` must be atom, got string"],
+    ["a tag variable", "    Money/v :p\n", "a.mesh.mx:4:10 mesh_syntax_invalid `/var` on `Money` is not supported: it has no template, so it has no `return` to bind"],
+    ["a bound option", "    Money :p name:=x\n", "a.mesh.mx:4:19 mesh_option_value `Money`: option `name` must be atom, got expression; write it as `:x`"],
+    ["a name that is not an atom", "    Money name=\"p\"\n", "a.mesh.mx:4:15 mesh_option_value `Money`: option `name` must be atom, got string"],
   ])("a use takes no %s (R22)", (_, line, expected) => {
     const r = build({ [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}a.mesh.mx`]: ENTITY("A", line) });
     expect(said(r)).toEqual([expected]);
@@ -122,44 +122,44 @@ describe("a concept use resolves to the nearest concept, and builds a concept me
     const r = build({ [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}a.mesh.mx`]: ENTITY("A", line) });
     const [d] = r.diagnostics;
     const source = ENTITY("A", line);
-    expect(d?.code).toBe("MESH_OPTION_VALUE");
+    expect(d?.code).toBe("mesh_option_value");
     expect(d?.fixes).toEqual([{ title: "Write `:p`", edits: [{ offset: source.indexOf("name="), end: source.indexOf("name=") + 'name="p"'.length, newText: ":p" }] }]);
   });
 
   test("where a use may stand and what it takes is the contract's", () => {
     const r = (lines: string) => codes(build({ [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}a.mesh.mx`]: lines }));
-    expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  relationships\n    Money :m\n")).toEqual(["a.mesh.mx:5 MESH_TAG_NOT_ALLOWED"]);
-    expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  computed\n    Money :m\n")).toEqual(["a.mesh.mx:5 MESH_TAG_NOT_ALLOWED"]);
-    expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  actions\n    create :c\n      input\n        Money :m\n")).toEqual(["a.mesh.mx:7 MESH_TAG_NOT_ALLOWED"]);
-    expect(r("Money :m\n")).toEqual(["a.mesh.mx:1 MESH_PARENT_NOT_ALLOWED"]);
-    expect(r(ENTITY("A", "    Money :m min=1\n"))).toEqual(["a.mesh.mx:4 MESH_UNKNOWN_OPTION"]);
-    expect(r(ENTITY("A", "    Money :m optional\n"))).toEqual(["a.mesh.mx:4 MESH_UNKNOWN_OPTION"]);
-    expect(r("event :E\n  uuid :id\n  Money :m optional\n")).toEqual(["a.mesh.mx:3 MESH_UNKNOWN_OPTION"]);
+    expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  relationships\n    Money :m\n")).toEqual(["a.mesh.mx:5 mesh_tag_not_allowed"]);
+    expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  computed\n    Money :m\n")).toEqual(["a.mesh.mx:5 mesh_tag_not_allowed"]);
+    expect(r("entity :A\n  attributes\n    uuid :id primary-key\n  actions\n    create :c\n      input\n        Money :m\n")).toEqual(["a.mesh.mx:7 mesh_tag_not_allowed"]);
+    expect(r("Money :m\n")).toEqual(["a.mesh.mx:1 mesh_tag_parent_not_allowed"]);
+    expect(r(ENTITY("A", "    Money :m min=1\n"))).toEqual(["a.mesh.mx:4 mesh_option_unknown"]);
+    expect(r(ENTITY("A", "    Money :m optional\n"))).toEqual(["a.mesh.mx:4 mesh_option_unknown"]);
+    expect(r("event :E\n  uuid :id\n  Money :m optional\n")).toEqual(["a.mesh.mx:3 mesh_option_unknown"]);
     // An unknown PascalCase head is still MX's unknown tag, the concepts in scope suggested.
-    expect(r(ENTITY("A", "    Mony :m\n"))).toEqual(["a.mesh.mx:4 MESH_UNKNOWN_TAG"]);
+    expect(r(ENTITY("A", "    Mony :m\n"))).toEqual(["a.mesh.mx:4 mesh_tag_unknown"]);
   });
 });
 
 describe("a concept file's own problems", () => {
-  test("a use of a concept whose file has errors is MESH_TAG_FILE_ERROR at each use; the file's error is reported once (R17)", () => {
+  test("a use of a concept whose file has errors is mesh_project_tag_file_error at each use; the file's error is reported once (R17)", () => {
     const r = build({
       [`${D}concepts/Wrong.mesh.mx`]: "concept :Right\n  integer :x\n",
       [`${D}a.mesh.mx`]: ENTITY("A", "    Wrong :w\n    Wrong :v\n"),
       [`${D}b.mesh.mx`]: ENTITY("B", "    Wrong :w\n"),
     });
     expect(codes(r)).toEqual([
-      "a.mesh.mx:4 MESH_TAG_FILE_ERROR",
-      "a.mesh.mx:5 MESH_TAG_FILE_ERROR",
-      "b.mesh.mx:4 MESH_TAG_FILE_ERROR",
-      "concepts/Wrong.mesh.mx:1 MESH_CONCEPT_NAME",
+      "a.mesh.mx:4 mesh_project_tag_file_error",
+      "a.mesh.mx:5 mesh_project_tag_file_error",
+      "b.mesh.mx:4 mesh_project_tag_file_error",
+      "concepts/Wrong.mesh.mx:1 mesh_concept_name",
     ]);
   });
 
-  test("a concept that holds itself, directly or through another, is MESH_TAG_FILE_CYCLE (R15)", () => {
+  test("a concept that holds itself, directly or through another, is mesh_project_tag_file_cycle (R15)", () => {
     const self = build({ [`${D}concepts/Loop.mesh.mx`]: "concept :Loop\n  Loop :again\n" });
-    expect(codes(self)).toContain("concepts/Loop.mesh.mx:2 MESH_TAG_FILE_CYCLE");
+    expect(codes(self)).toContain("concepts/Loop.mesh.mx:2 mesh_project_tag_file_cycle");
     const two = build({ [`${D}concepts/Ping.mesh.mx`]: "concept :Ping\n  Pong :p\n", [`${D}concepts/Pong.mesh.mx`]: "concept :Pong\n  Ping :p\n" });
-    expect(codes(two).some((line) => line.endsWith("MESH_TAG_FILE_CYCLE"))).toBe(true);
+    expect(codes(two).some((line) => line.endsWith("mesh_project_tag_file_cycle"))).toBe(true);
     expect(two.document).toBeNull();
     // A legal neighbour: one concept holding another twice is no cycle.
     const twice = build({ [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}concepts/Price.mesh.mx`]: "concept :Price\n  Money :net\n  Money :gross\n" });
@@ -167,83 +167,83 @@ describe("a concept file's own problems", () => {
     expect(twice.document!.concepts!.find((c) => c.name === "Price")!.fields.map((f) => [f.name, f.concept])).toEqual([["net", "Money"], ["gross", "Money"]]);
   });
 
-  test("a concept file named like a Mesh tag is MESH_RESERVED_TAG once a build, and the tag keeps its meaning (R14)", () => {
+  test("a concept file named like a Mesh tag is mesh_tag_reserved once a build, and the tag keeps its meaning (R14)", () => {
     const r = build({
       [`${D}concepts/string.mesh.mx`]: "concept :string\n  integer :x\n",
       [`${D}concepts/Str.mesh.mx`]: "concept :Str\n  integer :x\n",
       [`${D}a.mesh.mx`]: ENTITY("A", "    string :title\n"),
       [`${D}b.mesh.mx`]: ENTITY("B"),
     });
-    expect(said(r).filter((line) => line.includes("MESH_RESERVED_TAG"))).toEqual([
-      "concepts/string.mesh.mx:1:0 MESH_RESERVED_TAG string is a Mesh tag, so a concept file cannot take its name: rename concepts/string.mesh.mx and its `concept :string` line",
+    expect(said(r).filter((line) => line.includes("mesh_tag_reserved"))).toEqual([
+      "concepts/string.mesh.mx:1:0 mesh_tag_reserved string is a Mesh tag, so a concept file cannot take its name: rename concepts/string.mesh.mx and its `concept :string` line",
     ]);
     // `string :title` is still the attribute type, and `Str` beside it is fine.
     expect(codes(r).filter((line) => !line.startsWith("concepts/string"))).toEqual([]);
-    expect(codes(build({ [`${D}concepts/concept.mesh.mx`]: "concept :concept\n  integer :x\n" }))).toContain("concepts/concept.mesh.mx:1 MESH_RESERVED_TAG");
+    expect(codes(build({ [`${D}concepts/concept.mesh.mx`]: "concept :concept\n  integer :x\n" }))).toContain("concepts/concept.mesh.mx:1 mesh_tag_reserved");
   });
 
   test.each([
     // The concept file's own refusals (R5, R6, OD9, R18, R19, OD5, two roots) are pinned on the hook in
     // concept-file.test.ts, and a build reporting a hook's error once is R17 above; these rows are what only the build reaches.
     ["an import", "concepts/Imp.mesh.mx", "import { A } from \"../a.mesh.mx\"\nconcept :Imp\n  integer :x\n",
-      "concepts/Imp.mesh.mx:1:0 MESH_UNKNOWN_IMPORT A concept file takes no import: its fields are attribute types and concepts"],
-    ["an option on the root (R4)", "concepts/Opt.mesh.mx", "concept :Opt table=\"t\"\n  integer :x\n", "concepts/Opt.mesh.mx:1:13 MESH_UNKNOWN_OPTION `concept`: unknown option `table`"],
-    ["`optional` on a field (R20)", "concepts/Opt.mesh.mx", "concept :Opt\n  integer :x optional\n", "concepts/Opt.mesh.mx:2:13 MESH_UNKNOWN_OPTION `optional` is only an option of a command's field"],
+      "concepts/Imp.mesh.mx:1:0 mesh_reference_unknown_import A concept file takes no import: its fields are attribute types and concepts"],
+    ["an option on the root (R4)", "concepts/Opt.mesh.mx", "concept :Opt table=\"t\"\n  integer :x\n", "concepts/Opt.mesh.mx:1:13 mesh_option_unknown `concept`: unknown option `table`"],
+    ["`optional` on a field (R20)", "concepts/Opt.mesh.mx", "concept :Opt\n  integer :x optional\n", "concepts/Opt.mesh.mx:2:13 mesh_option_unknown `optional` is only an option of a command's field"],
   ])("%s is one error", (_, path, source, expected) => {
     expect(said(build({ [`${D}${path}`]: source, [`${D}a.mesh.mx`]: ENTITY("A") }))).toEqual([expected]);
   });
 
-  test.each(["default=1", "unique", "primary-key", "value=() => 1"])("`%s` on a field is the builder's MESH_UNKNOWN_OPTION (R2)", (option) => {
+  test.each(["default=1", "unique", "primary-key", "value=() => 1"])("`%s` on a field is the builder's mesh_option_unknown (R2)", (option) => {
     const lines = said(build({ [`${D}concepts/Opt.mesh.mx`]: `concept :Opt\n  integer :x ${option}\n` }));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^concepts\/Opt\.mesh\.mx:2:\d+ MESH_UNKNOWN_OPTION `[a-z-]+` is not an option of a field of a concept: a field has no row behind it/);
+    expect(lines[0]).toMatch(/^concepts\/Opt\.mesh\.mx:2:\d+ mesh_option_unknown `[a-z-]+` is not an option of a field of a concept: a field has no row behind it/);
   });
   test("`on=` on a timestamp field is refused too, beside the date rule", () => {
     expect(codes(build({ [`${D}concepts/Opt.mesh.mx`]: "concept :Opt\n  timestamp :at on=:create\n" }))).toEqual([
-      "concepts/Opt.mesh.mx:2 MESH_CONCEPT_FIELD",
-      "concepts/Opt.mesh.mx:2 MESH_UNKNOWN_OPTION",
+      "concepts/Opt.mesh.mx:2 mesh_concept_field",
+      "concepts/Opt.mesh.mx:2 mesh_option_unknown",
     ]);
   });
 });
 
 describe("where a concept file may be (OD4, R10)", () => {
-  test("a concept file outside a `concepts` folder, or below one, is MESH_CONCEPT_PLACE (case a)", () => {
+  test("a concept file outside a `concepts` folder, or below one, is mesh_concept_place (case a)", () => {
     expect(said(build({
       [`${D}billing/Money.mesh.mx`]: "concept :Money\n  integer :x\n",
       [`${D}concepts/finance/Deep.mesh.mx`]: "concept :Deep\n  integer :x\n",
     }))).toEqual([
-      "billing/Money.mesh.mx:1:0 MESH_CONCEPT_PLACE A concept file sits directly in a folder named `concepts`, where Mesh finds it: move billing/Money.mesh.mx to billing/concepts/Money.mesh.mx",
-      "concepts/finance/Deep.mesh.mx:1:0 MESH_CONCEPT_PLACE A concept file sits directly in a folder named `concepts`, where Mesh finds it: move concepts/finance/Deep.mesh.mx to concepts/Deep.mesh.mx",
+      "billing/Money.mesh.mx:1:0 mesh_concept_place A concept file sits directly in a folder named `concepts`, where Mesh finds it: move billing/Money.mesh.mx to billing/concepts/Money.mesh.mx",
+      "concepts/finance/Deep.mesh.mx:1:0 mesh_concept_place A concept file sits directly in a folder named `concepts`, where Mesh finds it: move concepts/finance/Deep.mesh.mx to concepts/Deep.mesh.mx",
     ]);
   });
 
-  test("a file in a `concepts` folder that declares no concept is MESH_CONCEPT_PLACE (case b) and is not built", () => {
+  test("a file in a `concepts` folder that declares no concept is mesh_concept_place (case b) and is not built", () => {
     const r = build({ [`${D}billing/concepts/order.mesh.mx`]: ENTITY("Order"), [`${D}billing/order.mesh.mx`]: ENTITY("Order") });
     expect(said(r)).toEqual([
-      "billing/concepts/order.mesh.mx:1:0 MESH_CONCEPT_PLACE concepts/order.mesh.mx is in a `concepts` folder, so it declares one concept: move this entity out of the folder, or write `concept :Order`",
+      "billing/concepts/order.mesh.mx:1:0 mesh_concept_place concepts/order.mesh.mx is in a `concepts` folder, so it declares one concept: move this entity out of the folder, or write `concept :Order`",
     ]);
   });
 
-  test.each([["empty", ""], ["comment-only", "// nothing\n"]])("an %s file in a `concepts` folder is case b at the file and MESH_TAG_FILE_ERROR at each use", (_, text) => {
+  test.each([["empty", ""], ["comment-only", "// nothing\n"]])("an %s file in a `concepts` folder is case b at the file and mesh_project_tag_file_error at each use", (_, text) => {
     const r = build({ [`${D}concepts/C.mesh.mx`]: text, [`${D}a.mesh.mx`]: ENTITY("A", "    C :c\n") });
-    expect(codes(r)).toEqual(["a.mesh.mx:4 MESH_TAG_FILE_ERROR", "concepts/C.mesh.mx:1 MESH_CONCEPT_PLACE"]);
+    expect(codes(r)).toEqual(["a.mesh.mx:4 mesh_project_tag_file_error", "concepts/C.mesh.mx:1 mesh_concept_place"]);
     expect(said(r)[1]).toBe(
-      "concepts/C.mesh.mx:1:0 MESH_CONCEPT_PLACE concepts/C.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :C` and its field lines, or move the file out of the folder",
+      "concepts/C.mesh.mx:1:0 mesh_concept_place concepts/C.mesh.mx is in a `concepts` folder, so it declares one concept, and it declares nothing: write `concept :C` and its field lines, or move the file out of the folder",
     );
     // Unused, it is still refused, in the concept wording and never as an entity file.
-    expect(codes(build({ [`${D}concepts/C.mesh.mx`]: text }))).toEqual(["concepts/C.mesh.mx:1 MESH_CONCEPT_PLACE"]);
+    expect(codes(build({ [`${D}concepts/C.mesh.mx`]: text }))).toEqual(["concepts/C.mesh.mx:1 mesh_concept_place"]);
   });
 
   test("case a moves a lower-case file under the declared name, and R5 offers only the rename", () => {
     expect(said(build({ [`${D}billing/money.mesh.mx`]: "concept :Money\n  integer :x\n" }))).toEqual([
-      "billing/money.mesh.mx:1:0 MESH_CONCEPT_PLACE A concept file sits directly in a folder named `concepts`, where Mesh finds it: move billing/money.mesh.mx to billing/concepts/Money.mesh.mx",
-      "billing/money.mesh.mx:1:8 MESH_CONCEPT_NAME billing/money.mesh.mx declares `concept :Money`: a concept's name is its file name, so rename the file Money.mesh.mx",
+      "billing/money.mesh.mx:1:0 mesh_concept_place A concept file sits directly in a folder named `concepts`, where Mesh finds it: move billing/money.mesh.mx to billing/concepts/Money.mesh.mx",
+      "billing/money.mesh.mx:1:8 mesh_concept_name billing/money.mesh.mx declares `concept :Money`: a concept's name is its file name, so rename the file Money.mesh.mx",
     ]);
   });
 
   test.each([
-    ["_/concepts/Money.mesh.mx", "MESH_GROUP_NAME"],
-    ["bad.seg/concepts/Money.mesh.mx", "MESH_MODULE_NAME"],
+    ["_/concepts/Money.mesh.mx", "mesh_name_group"],
+    ["bad.seg/concepts/Money.mesh.mx", "mesh_name_module"],
   ])("a concept in %s takes its module from the folder above, so a bad folder is %s", (path, code) => {
     expect(codes(build({ [`${D}${path}`]: MONEY }))).toEqual([`${path}:1 ${code}`]);
   });
@@ -255,23 +255,23 @@ describe("where a concept file may be (OD4, R10)", () => {
     expect(ignored.document).not.toBeNull();
   });
 
-  test("a use of a concept with errors outside the domain root is MESH_TAG_FILE_ERROR, with the file's error named at 1:0", () => {
+  test("a use of a concept with errors outside the domain root is mesh_project_tag_file_error, with the file's error named at 1:0", () => {
     // MX fails the use before the build sees a tree, so case c cannot be reported; the file's own error says where it is.
     const r = build({ "src/concepts/Far.mesh.mx": "concept :Near\n  integer :x\n", [`${D}a.mesh.mx`]: ENTITY("A", "    Far :f\n") });
-    expect(codes(r)).toEqual(["a.mesh.mx:1 MESH_CONCEPT_NAME", "a.mesh.mx:4 MESH_TAG_FILE_ERROR"]);
+    expect(codes(r)).toEqual(["a.mesh.mx:1 mesh_concept_name", "a.mesh.mx:4 mesh_project_tag_file_error"]);
     expect(said(r)[0]).toContain("(in `src/concepts/Far.mesh.mx`)");
   });
 
-  test("a use of a concept the build does not read is MESH_CONCEPT_PLACE at the use (case c)", () => {
+  test("a use of a concept the build does not read is mesh_concept_place at the use (case c)", () => {
     const outside = build({ "src/concepts/Far.mesh.mx": "concept :Far\n  integer :x\n", [`${D}a.mesh.mx`]: ENTITY("A", "    Far :f\n") });
     expect(said(outside)).toEqual([
-      "a.mesh.mx:4:4 MESH_CONCEPT_PLACE Far is declared in src/concepts/Far.mesh.mx, which the build does not read (outside the domain root src/domain, or excluded by `ignore`): move it into a `concepts` folder under the domain root",
+      "a.mesh.mx:4:4 mesh_concept_place Far is declared in src/concepts/Far.mesh.mx, which the build does not read (outside the domain root src/domain, or excluded by `ignore`): move it into a `concepts` folder under the domain root",
     ]);
     const ignored = build(
       { [`${D}concepts/Money.mesh.mx`]: MONEY, [`${D}a.mesh.mx`]: ENTITY("A", "    Money :m\n") },
       { ignored: [`${D}concepts/Money.mesh.mx`] },
     );
-    expect(codes(ignored)).toEqual(["a.mesh.mx:4 MESH_CONCEPT_PLACE"]);
+    expect(codes(ignored)).toEqual(["a.mesh.mx:4 mesh_concept_place"]);
   });
 });
 
@@ -283,23 +283,23 @@ describe("names", () => {
       [`${D}b.mesh.mx`]: `import * as m from "./concepts/Money.mesh.mx"\n${ENTITY("B")}`,
     });
     expect(said(r)).toEqual([
-      "a.mesh.mx:1:0 MESH_UNKNOWN_IMPORT Money is a concept, and a concept is never imported: write `Money :price` and Mesh finds it in the nearest `concepts` folder",
-      "b.mesh.mx:1:0 MESH_UNKNOWN_IMPORT Money is a concept, and a concept is never imported: write `Money :price` and Mesh finds it in the nearest `concepts` folder",
+      "a.mesh.mx:1:0 mesh_reference_unknown_import Money is a concept, and a concept is never imported: write `Money :price` and Mesh finds it in the nearest `concepts` folder",
+      "b.mesh.mx:1:0 mesh_reference_unknown_import Money is a concept, and a concept is never imported: write `Money :price` and Mesh finds it in the nearest `concepts` folder",
     ]);
   });
 
-  test("two concepts of one FQN (R21), and a concept and an entity of one FQN, are MESH_DUPLICATE_ENTITY at the later file", () => {
+  test("two concepts of one FQN (R21), and a concept and an entity of one FQN, are mesh_name_duplicate_entity at the later file", () => {
     expect(said(build({
       [`${D}billing/concepts/Money.mesh.mx`]: MONEY,
       [`${D}billing/_payments/concepts/Money.mesh.mx`]: MONEY,
     }))).toEqual([
-      "billing/concepts/Money.mesh.mx:1:0 MESH_DUPLICATE_ENTITY Duplicate name billing.Money: concept in src/domain/billing/_payments/concepts/Money.mesh.mx and concept in src/domain/billing/concepts/Money.mesh.mx",
+      "billing/concepts/Money.mesh.mx:1:0 mesh_name_duplicate_entity Duplicate name billing.Money: concept in src/domain/billing/_payments/concepts/Money.mesh.mx and concept in src/domain/billing/concepts/Money.mesh.mx",
     ]);
     expect(said(build({ [`${D}billing/concepts/Money.mesh.mx`]: MONEY, [`${D}billing/money.mesh.mx`]: ENTITY("Money") }))).toEqual([
-      "billing/money.mesh.mx:1:0 MESH_DUPLICATE_ENTITY Duplicate name billing.Money: concept in src/domain/billing/concepts/Money.mesh.mx and entity in src/domain/billing/money.mesh.mx",
+      "billing/money.mesh.mx:1:0 mesh_name_duplicate_entity Duplicate name billing.Money: concept in src/domain/billing/concepts/Money.mesh.mx and entity in src/domain/billing/money.mesh.mx",
     ]);
     expect(codes(build({ [`${D}billing/concepts/Paid.mesh.mx`]: MONEY.replace("Money", "Paid"), [`${D}billing/paid.mesh.mx`]: "event :Paid\n  uuid :id\n" }))).toEqual([
-      "billing/paid.mesh.mx:1 MESH_DUPLICATE_ENTITY",
+      "billing/paid.mesh.mx:1 mesh_name_duplicate_entity",
     ]);
   });
 

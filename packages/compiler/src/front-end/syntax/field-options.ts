@@ -11,7 +11,7 @@ export function checkFieldOptions(unit: LoweredUnit): void {
     if (!optional || "spread" in optional || parent === "command" || call.ancestors.at(-1)?.tag === "lock") continue;
     const message = "`optional` is only an option of a command's field";
     unit.fail(message + (parent === "event" ? ": an event field may be left out only when it is `nullable`" : ""), {
-      code: "MESH_UNKNOWN_OPTION",
+      code: "mesh_option_unknown",
       ...(optional.nameSpan ? { at: optional.nameSpan } : {}),
     });
   }

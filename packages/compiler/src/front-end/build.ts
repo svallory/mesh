@@ -132,7 +132,7 @@ export interface ParsedImport {
   namespace: boolean;
 }
 interface ImportProblem {
-  code: "MESH_UNKNOWN_IMPORT" | "MESH_IMPORT_FORM";
+  code: "mesh_reference_unknown_import" | "mesh_reference_import_form";
   message: string;
   offset: number;
   fix?: string;
@@ -164,12 +164,12 @@ export const importable = (file: DeclaredFile | undefined) => file?.declares.fil
  * event, `on=` a command, a listing line of an owner's `events` section an event. A path that no file of the project
  * answers (the import itself is reported) matches every kind, so that a reference through it reports nothing more. `code`
  * is the position's: an event's unknown name in a `publish` is a failed `publish` check (`notes/spec/events-and-commands.md`,
- * "Errors"), and in a listing `MESH_UNKNOWN_EVENT`.
+ * "Errors"), and in a listing `mesh_reference_unknown_event`.
  */
 export const referenceKind = (
   kind: Exclude<DeclarationKind, "aggregate" | "concept" | "architecture" | "surface" | "service" | "mixin">,
   declared: (from: string) => DeclaredFile | undefined,
-  code = kind === "entity" ? "MESH_UNKNOWN_ENTITY" : kind === "command" ? "MESH_UNKNOWN_COMMAND" : "MESH_PUBLISH",
+  code = kind === "entity" ? "mesh_reference_unknown_entity" : kind === "command" ? "mesh_reference_unknown_command" : "mesh_event_publish",
 ): ReferenceKind => ({
   noun: kind,
   declares: (from) => hasMeshExtension(from) && (declared(from)?.declares.some((d) => d.kind === kind) ?? true),
@@ -227,14 +227,14 @@ function readImports(imports: readonly IrImport[]): {
       problems.push(from === MESHFW_MIXINS
         // From "meshfw/mixins" the one form is a named import of the mixins it gives (R10).
         ? {
-          code: "MESH_IMPORT_FORM",
+          code: "mesh_reference_import_form",
           message: `import a mixin by name: "${MESHFW_MIXINS}" gives the named exports ${SHIPPED_MIXIN_NAMES.map((name) => `\`${name}\``).join(" and ")}`,
           offset,
           fix: `write \`import { ${SHIPPED_MIXIN_NAMES[0]} } from "${MESHFW_MIXINS}"\``,
         }
         : from === MESHFW
         ? {
-          code: "MESH_IMPORT_FORM",
+          code: "mesh_reference_import_form",
           message: typeOnly
             ? "import `Mesh` as a value, not as a type: a function of the entity file calls its members"
             : "import `Mesh` by name: \"meshfw\" gives an entity file the named export `Mesh` alone",
@@ -243,7 +243,7 @@ function readImports(imports: readonly IrImport[]): {
         }
         : hasMeshExtension(from)
           ? {
-            code: "MESH_IMPORT_FORM",
+            code: "mesh_reference_import_form",
             message: typeOnly
               ? "import the entity by name or as a namespace, not as a type: `import { List } from …` or `import * as billing from …`"
               : "import the entity by name or as a namespace: `import { List } from …` or `import * as billing from …`",
@@ -251,7 +251,7 @@ function readImports(imports: readonly IrImport[]): {
             fix: `write ${written("List")}, the entity that file declares`,
           }
           : {
-            code: "MESH_IMPORT_FORM",
+            code: "mesh_reference_import_form",
             message: typeOnly
               ? "import a helper by name or as a namespace, not as a type: `import { isStaff } from …` or `import * as h from …`"
               : "import a helper by name or as a namespace: `import { isStaff } from …` or `import * as h from …`",
@@ -265,7 +265,7 @@ function readImports(imports: readonly IrImport[]): {
       const other = names.find((name) => name.imported !== "Mesh");
       if (other) {
         problems.push({
-          code: "MESH_UNKNOWN_IMPORT",
+          code: "mesh_reference_unknown_import",
           message: `"meshfw" gives an entity file \`Mesh\` alone, and \`${other.imported}\` is not it: import \`Mesh\` (\`import { Mesh } from "meshfw"\`) and call its functions as its members`,
           offset: other.span.sourceStart,
         });
@@ -276,7 +276,7 @@ function readImports(imports: readonly IrImport[]): {
       const other = names.find((name) => !SHIPPED_MIXIN_NAMES.includes(name.imported));
       if (other) {
         problems.push({
-          code: "MESH_UNKNOWN_IMPORT",
+          code: "mesh_reference_unknown_import",
           message: `"${MESHFW_MIXINS}" gives ${SHIPPED_MIXIN_NAMES.map((name) => `\`${name}\``).join(" and ")}, and \`${other.imported}\` is not one of them`,
           offset: other.span.sourceStart,
         });
@@ -354,7 +354,7 @@ export function attributeReaders(
       if (written)
         diagnostics.push({
           severity: "warning",
-          code: "MESH_JSON_NULLABLE",
+          code: "mesh_model_json_nullable",
           message: "a json attribute already accepts null, so `nullable` on it has no effect",
           position: at(attrOffset(written)),
           hint: "remove `nullable`",
@@ -365,7 +365,7 @@ export function attributeReaders(
     if (def) {
       result.default = valueOf(def);
       if (tag.name === "json" && containsAtom(def))
-        fail("MESH_DEFAULT", "A json default is a JSON literal, and an atom is not JSON: write a string", tag);
+        fail("mesh_model_default", "A json default is a JSON literal, and an atom is not JSON: write a string", tag);
     }
     const values = attr(tag, "values");
     if (values) result.values = atomList(values).map((value) => ({ value }));
@@ -376,7 +376,7 @@ export function attributeReaders(
     const match = nodeOf(attr(tag, "match"));
     if (match)
       result.match = { pattern: match.pattern!, flags: match.flags ?? "" };
-    // Text only: MX refuses any other value, and the contract a blank one (`MESH_TEXT`).
+    // Text only: MX refuses any other value, and the contract a blank one (`mesh_option_text`).
     const message = opt(tag, "message");
     if (typeof message === "string") result.ruleMessage = message;
     const code = opt(tag, "code");
@@ -410,7 +410,7 @@ export function attributeReaders(
         values.some((v) => !v.trim()))
     )
       fail(
-        "MESH_ENUM_VALUES",
+        "mesh_option_enum_values",
         "An enum requires non-empty, distinct values",
         field.position,
       );
@@ -419,7 +419,7 @@ export function attributeReaders(
       field.max !== undefined &&
       field.min > field.max
     )
-      fail("MESH_ATTRIBUTE_RULE", "min cannot exceed max", field.position);
+      fail("mesh_model_attribute_rule", "min cannot exceed max", field.position);
     if (
       field.type === "string" &&
       [field.min, field.max].some(
@@ -427,7 +427,7 @@ export function attributeReaders(
       )
     )
       fail(
-        "MESH_ATTRIBUTE_RULE",
+        "mesh_model_attribute_rule",
         "String bounds must be non-negative integers",
         field.position,
       );
@@ -436,7 +436,7 @@ export function attributeReaders(
         new RegExp(field.match.pattern, field.match.flags);
       } catch {
         fail(
-          "MESH_ATTRIBUTE_RULE",
+          "mesh_model_attribute_rule",
           "Invalid regular expression",
           field.position,
         );
@@ -457,7 +457,7 @@ export function attributeReaders(
       }
       if (!valid)
         fail(
-          "MESH_DEFAULT",
+          "mesh_model_default",
           "default must fit the declared type and rules",
           field.position,
         );
@@ -465,7 +465,7 @@ export function attributeReaders(
   };
   /**
    * `message=` and `code=` change what a line rule reports, so a line with none of `min`, `max` and `match` cannot carry
-   * them: `MESH_ATTRIBUTE_RULE` at the option's name, once per option.
+   * them: `mesh_model_attribute_rule` at the option's name, once per option.
    */
   const checkRuleText = (tag: Tag, field: Pick<Attribute, "min" | "max" | "match">) => {
     if (field.min !== undefined || field.max !== undefined || field.match) return;
@@ -473,7 +473,7 @@ export function attributeReaders(
       const option = attr(tag, key);
       if (option)
         fail(
-          "MESH_ATTRIBUTE_RULE",
+          "mesh_model_attribute_rule",
           `${key} sets what min, max and match report, and this line has none of them`,
           at("nameSpan" in option && option.nameSpan ? option.nameSpan.sourceStart : attrOffset(option)),
           `add the rule, or remove ${key}`,
@@ -496,7 +496,7 @@ export function attributeReaders(
  * The lines of a holder's `input` block, in written order. An argument line (`string :title`) is read as an attribute line
  * is, and refused the options only a stored attribute takes; a member line (`&title`) goes to `memberLine`, which gives the
  * field or `undefined` when the line is refused, since what a member line may name depends on what holds the block. Two
- * fields of one name are `MESH_DUPLICATE_INPUT`, whichever kind each is.
+ * fields of one name are `mesh_name_duplicate_input`, whichever kind each is.
  */
 export function readInputLines(
   holder: Tag,
@@ -513,13 +513,13 @@ export function readInputLines(
       field = member;
     } else {
       if (["primary-key", "unique", "on", "value"].some((key) => attr(line, key)))
-        fail("MESH_ARGUMENT_OPTIONS", "An argument cannot declare primary-key, unique, on, or a body", line);
+        fail("mesh_option_argument", "An argument cannot declare primary-key, unique, on, or a body", line);
       field = { kind: "argument", ...shape(line) } satisfies Argument;
       checkShape(field);
       checkRuleText(line, field);
     }
     const name = field.kind === "member" ? field.ref.name : field.name;
-    if (names.has(name)) fail("MESH_DUPLICATE_INPUT", `Duplicate input name ${name}`, line);
+    if (names.has(name)) fail("mesh_name_duplicate_input", `Duplicate input name ${name}`, line);
     names.add(name);
     input.push(field);
   }
@@ -625,14 +625,14 @@ const MIXIN_SCOPE: ExpressionScope = {
 /**
  * What `use mixin=` takes: a name an import binds to a mixin. A path no file of the project answers matches, as in
  * `referenceKind`: the import itself is reported, so the `use` line reports nothing more (R9). A name bound to anything else
- * is `MESH_UNKNOWN_IMPORT` (ruling D37, OD7).
+ * is `mesh_reference_unknown_import` (ruling D37, OD7).
  */
 const mixinKind = (declared: (from: string) => DeclaredFile | undefined): ReferenceKind => ({
   noun: "mixin",
   declares: (from) => from === MESHFW_MIXINS || (hasMeshExtension(from) && (declared(from)?.kind ?? "mixin") === "mixin"),
   names: (from) => from === MESHFW_MIXINS ? SHIPPED_MIXIN_NAMES : declared(from)?.declares.filter((d) => d.kind === "mixin").map((d) => d.name),
   kindOf: (from, name) => from === MESHFW_MIXINS ? (SHIPPED_MIXIN_NAMES.includes(name) ? "mixin" : undefined) : importable(declared(from))?.find((d) => d.name === name)?.kind,
-  code: "MESH_UNKNOWN_IMPORT",
+  code: "mesh_reference_unknown_import",
 });
 
 /**
@@ -640,7 +640,7 @@ const mixinKind = (declared: (from: string) => DeclaredFile | undefined): Refere
  * or `listen` handler keyed `<owner FQN>.<name>`, with the events its `on=` names, resolved as a listing line of the
  * owner's `events` section is (an imported event, or one the file declares inline), and its body, built by `body`. The
  * contract has checked the name, the shape of `on=` and that the body is a function. A section is a scope of names:
- * two lines of one name, whatever their kinds, are `MESH_DUPLICATE_MEMBER` at the second, and a handler may share a name
+ * two lines of one name, whatever their kinds, are `mesh_name_duplicate_member` at the second, and a handler may share a name
  * with any member of its owner (ruling D44, Q10). Returns the handlers in written order.
  */
 function readHandlers(
@@ -666,7 +666,7 @@ function readHandlers(
     // MX or the contract reported a missing or malformed name, `on=` or body.
     if (name === undefined || !onAttr || value?.kind !== "dynamic") continue;
     if (names.has(name)) {
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate handler :${name} in the handlers section of ${owner}: a handler's name is unique across process and listen`, line, "rename one");
+      fail("mesh_name_duplicate_member", `Duplicate handler :${name} in the handlers section of ${owner}: a handler's name is unique across process and listen`, line, "rename one");
       continue;
     }
     names.add(name);
@@ -687,7 +687,7 @@ function readHandlers(
       // One event named twice, under one name or two (an alias, a namespace member), is a mistake the build can name.
       const key = `${resolve("/", dirname(file), resolved.from)}#${resolved.declared}`;
       if (seen.has(key)) {
-        fail("MESH_OPTION_VALUE", `on lists ${referenceText(written)} twice; remove one`, position);
+        fail("mesh_option_value", `on lists ${referenceText(written)} twice; remove one`, position);
         continue;
       }
       seen.add(key);
@@ -716,9 +716,9 @@ function readHandlers(
     const option = attr(line, "renamed-from")!;
     const where = at(attrOffset(option));
     if (handlers.some((other) => other.name === former))
-      fail("MESH_OPTION_VALUE", `renamed-from=:${former} names a handler this section still declares: a running handler's progress is never taken over`, where, `remove renamed-from, or rename :${former}`);
+      fail("mesh_option_value", `renamed-from=:${former} names a handler this section still declares: a running handler's progress is never taken over`, where, `remove renamed-from, or rename :${former}`);
     else if (formerOf.has(former))
-      fail("MESH_OPTION_VALUE", `:${formerOf.get(former)} and :${handler.name} both have renamed-from=:${former}: one progress row cannot move to two names`, where, "keep renamed-from on one of them");
+      fail("mesh_option_value", `:${formerOf.get(former)} and :${handler.name} both have renamed-from=:${former}: one progress row cannot move to two names`, where, "keep renamed-from on one of them");
     else formerOf.set(former, handler.name);
   }
   return handlers;
@@ -764,7 +764,7 @@ function ownerSections(
     const className = classNameOf(declaration.name);
     const taken = classNames.get(className);
     if (taken !== undefined) {
-      fail("MESH_DUPLICATE_ENTITY", `Duplicate name ${className} in ${file}: the ${taken} ${className} and the ${noun} ${className} would be one class name ${declaration.fqn}`, line, "rename one");
+      fail("mesh_name_duplicate_entity", `Duplicate name ${className} in ${file}: the ${taken} ${className} and the ${noun} ${className} would be one class name ${declaration.fqn}`, line, "rename one");
       built.set(line, undefined);
       continue;
     }
@@ -783,7 +783,7 @@ function ownerSections(
         const className = classNameOf(declaration.name);
         const key = `${resolve("/", file)}#${className}`;
         if (seen.has(key)) {
-          fail("MESH_DUPLICATE_MEMBER", `${className} is listed twice in the ${name} section of ${owner}`, line, "remove one");
+          fail("mesh_name_duplicate_member", `${className} is listed twice in the ${name} section of ${owner}`, line, "remove one");
           continue;
         }
         seen.add(key);
@@ -795,7 +795,7 @@ function ownerSections(
       }
       // MX lowers a parameter on a wildcard line, and a wildcard entry takes no `analyze` hook: the contracts' wrapper is not reached.
       if (line.params.length || line.var) {
-        fail("MESH_SYNTAX", `\`${line.name}\`: tag parameters and variable bindings are not entity declarations`, line);
+        fail("mesh_syntax_invalid", `\`${line.name}\`: tag parameters and variable bindings are not entity declarations`, line);
         continue;
       }
       const written = lineHeadReference(line);
@@ -812,7 +812,7 @@ function ownerSections(
       // declares it: the later line says nothing.
       const key = `${resolve("/", dirname(file), resolved.from)}#${resolved.declared}`;
       if (seen.has(key)) {
-        fail("MESH_DUPLICATE_MEMBER", `${referenceText(written)} is listed twice in the ${name} section of ${owner}`, line, "remove one");
+        fail("mesh_name_duplicate_member", `${referenceText(written)} is listed twice in the ${name} section of ${owner}`, line, "remove one");
         continue;
       }
       seen.add(key);
@@ -834,7 +834,7 @@ const isPackagePath = (from: string) => !from.startsWith("./") && !from.startsWi
 /**
  * The package paths a kind of file takes, and the refusal of every other one (`notes/spec/imports-and-scope.md`, "Paths"):
  * a file imports code only from the project and Mesh, and each kind takes only the Mesh packages it has a use for. A
- * refused path is `MESH_UNKNOWN_IMPORT` at the import, whatever its form, and the names it binds bind nothing.
+ * refused path is `mesh_reference_unknown_import` at the import, whatever its form, and the names it binds bind nothing.
  */
 export interface PackageRule {
   paths: readonly string[];
@@ -880,7 +880,7 @@ const NO_PACKAGES: PackageRule = { paths: [], refusal: () => relativeOr([]) };
 
 /**
  * The imports of an entity or an aggregate file (`readImports`), as the model records them, and the names they bind. Each
- * name goes to the import that binds it. A name bound twice is `MESH_DUPLICATE_IMPORT` at the second binding, which binds
+ * name goes to the import that binds it. A name bound twice is `mesh_reference_duplicate_import` at the second binding, which binds
  * nothing: no name set holds it, and a reference through the name reports nothing more (`duplicates`). A name the file's
  * own declaration takes (`ownKind`: its entity, its inline events and commands) bound again by an import is the same error.
  * A named import of an aggregate's name binds nothing either and goes to `duplicates`: the import check reports it.
@@ -902,15 +902,15 @@ export function fileImports(
   const parsed = readImports(offPath.length ? irImports.filter((entry) => !offPath.includes(entry)) : irImports);
   for (const entry of offPath) {
     const { message, fix } = packages.refusal(entry.from ?? "");
-    fail("MESH_UNKNOWN_IMPORT", message, at(entry.span.sourceStart), fix);
+    fail("mesh_reference_unknown_import", message, at(entry.span.sourceStart), fix);
     parsed.refused.push(...(entry.names ?? []).map((name) => name.local));
   }
   for (const problem of parsed.problems) {
     // An import of the architecture file in a form readImports refuses (type-only, default, side-effect) is the R8 error
     // too: the form advice would point to a named import, which R8 refuses as well, of a file that declares nothing.
-    const from = problem.code === "MESH_IMPORT_FORM" ? irImports.find((entry) => entry.span.sourceStart === problem.offset)?.from : undefined;
+    const from = problem.code === "mesh_reference_import_form" ? irImports.find((entry) => entry.span.sourceStart === problem.offset)?.from : undefined;
     if (from !== undefined && hasMeshExtension(from) && declaredFile(from)?.kind === "architecture")
-      fail("MESH_UNKNOWN_IMPORT", `${from} is the architecture file, which declares nothing to import`, at(problem.offset), "remove the import");
+      fail("mesh_reference_unknown_import", `${from} is the architecture file, which declares nothing to import`, at(problem.offset), "remove the import");
     else fail(problem.code, problem.message, at(problem.offset), problem.fix);
   }
   const imports = parsed.imports.map(
@@ -943,14 +943,14 @@ export function fileImports(
       if (own && !itself && !(entry.mesh && own === "entity")) {
         const localOffset = importDetails.get(entry)?.bindings[index]?.localOffset;
         fail(
-          "MESH_DUPLICATE_IMPORT",
+          "mesh_reference_duplicate_import",
           `Duplicate import identifier ${name}: the file declares the ${own} ${name} too`,
           localOffset === undefined ? entry.position : at(localOffset),
         );
         continue;
       }
       // A named import of the aggregate its file declares binds nothing too: the import check reports it
-      // (`MESH_UNKNOWN_IMPORT`, R24a), and a use of the name reports nothing more, as for any name its file does not declare.
+      // (`mesh_reference_unknown_import`, R24a), and a use of the name reports nothing more, as for any name its file does not declare.
       const target = entry.namespace || entry.helper || entry.mesh ? undefined : declaredFile(entry.from);
       // A concept file binds nothing either: a concept is never imported (the import check reports it). Nor does a surface
       // file or a service file, which no file imports (the import check reports it, OD-12 for a service).
@@ -961,7 +961,7 @@ export function fileImports(
       if (importNames.has(name)) {
         const localOffset = importDetails.get(entry)?.bindings[index]?.localOffset;
         fail(
-          "MESH_DUPLICATE_IMPORT",
+          "mesh_reference_duplicate_import",
           `Duplicate import identifier ${name}`,
           localOffset === undefined ? entry.position : at(localOffset),
         );
@@ -1001,7 +1001,7 @@ const memberKindOf = (declaredFile: (from: string) => DeclaredFile | undefined):
   declares: (from) => hasMeshExtension(from) && declaredFile(from) !== undefined,
   names: (from) => importable(declaredFile(from))?.map(({ name }) => name),
   kindOf: (from, name) => importable(declaredFile(from))?.find((declaration) => declaration.name === name)?.kind,
-  code: "MESH_UNKNOWN_ENTITY",
+  code: "mesh_reference_unknown_entity",
 });
 
 function buildEntity(
@@ -1050,15 +1050,15 @@ function buildEntity(
   };
   // Casing is never an error: only a name that converts to no identifier is (`_1` is `1`, `__` is nothing).
   if (!isClassName(converted))
-    fail("MESH_ENTITY_NAME", `Entity :${written} converts to ${converted ? `\`${converted}\`` : "nothing"}, which is no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter${converted ? " before any digit" : ""}, such as :Todo`, root);
+    fail("mesh_name_entity", `Entity :${written} converts to ${converted ? `\`${converted}\`` : "nothing"}, which is no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter${converted ? " before any digit" : ""}, such as :Todo`, root);
   const { module, bareUnderscore } = moduleOfFolder(folder);
   entity.module = module;
   entity.fqn = [...module.split("/").filter(Boolean), entity.name].join(".");
   if (bareUnderscore)
-    fail("MESH_GROUP_NAME", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
+    fail("mesh_name_group", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
   for (const segment of module ? module.split("/") : []) {
     if (!/^[A-Za-z0-9_-]+$/.test(segment))
-      fail("MESH_MODULE_NAME", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
+      fail("mesh_name_module", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
   }
   // The file's own declarations, which it names without an import: its entity, and each event and command declared inline
   // in its owner sections (`notes/spec/events-and-commands.md`, "Names"), read from what the file declares so that a
@@ -1094,7 +1094,7 @@ function buildEntity(
     if (/^(\$|l\$)/.test(name)) {
       const localOffset = importDetails.get(entry)?.bindings[index]?.localOffset;
       fail(
-        "MESH_HELPER_NAME",
+        "mesh_name_helper",
         `The ${helper ? "helper" : entry.mesh ? "Mesh import" : "entity import"} name ${name} cannot start with $ or l$: generated code uses those prefixes for its own names`,
         localOffset === undefined ? entry.position : at(localOffset),
       );
@@ -1110,7 +1110,7 @@ function buildEntity(
   const commandReferences: ReferenceScope = { imports: importNames, duplicates, own: ownCommands, self };
   const commandKind = referenceKind("command", declaredFile);
   // A listing line of the `events` section names an event as a `publish` does, and an unknown one is no failed publish.
-  const listedEventKind = referenceKind("event", declaredFile, "MESH_UNKNOWN_EVENT");
+  const listedEventKind = referenceKind("event", declaredFile, "mesh_reference_unknown_event");
   // The kinds of declaration each binding stands for (`boundToOf`).
   const boundTo = boundToOf(bindings, declaredFile);
   // The entities a function in this file can name: its own and each one it imports, by the name the file gives it.
@@ -1127,7 +1127,7 @@ function buildEntity(
   // `Mesh` under the entity's own name would give one name two meanings in a function of the file.
   for (const entry of entity.imports)
     if (entry.mesh && entry.identifiers.includes(entity.name))
-      fail("MESH_DUPLICATE_IMPORT", `Duplicate import identifier ${entity.name}: the entity is named ${entity.name} too`, entry.position);
+      fail("mesh_reference_duplicate_import", `Duplicate import identifier ${entity.name}: the entity is named ${entity.name} too`, entry.position);
   // The entity's own lines. A line source is read with what its file sees: here, the file's imports and its own declarations.
   const own: LineSource = {
     sections,
@@ -1149,7 +1149,7 @@ function buildEntity(
   const sources: LineSource[] = [own];
   // `use mixin=Audited` (`notes/spec/entity.md`, "`use`: including a mixin"): each line names a mixin an import binds, whose
   // lines are read below as if they were written in this file, after the entity's own lines of each kind (R16, ruling
-  // D37 OD2). A name no import binds to a mixin is `MESH_UNKNOWN_IMPORT` (R9); a path no file answers, or a mixin file
+  // D37 OD2). A name no import binds to a mixin is `mesh_reference_unknown_import` (R9); a path no file answers, or a mixin file
   // that did not parse, reports nothing more. The same mixin twice is one error at the later line (R15).
   const mixinReferences: ReferenceScope = { imports: importNames, duplicates, own: [], self };
   const usesKind = mixinKind(declaredFile);
@@ -1165,7 +1165,7 @@ function buildEntity(
     const mixin = mixinOf(resolved.from, resolved.declared);
     if (!mixin) continue;
     if (sources.some((src) => src.use?.mixin === mixin)) {
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate use of the mixin ${mixin.name}: this entity already uses it`, tag, "remove this line");
+      fail("mesh_name_duplicate_member", `Duplicate use of the mixin ${mixin.name}: this entity already uses it`, tag, "remove this line");
       continue;
     }
     const usePosition = pos(tag);
@@ -1216,7 +1216,7 @@ function buildEntity(
     const readers = attributeReaders(src.source, file, diagnostics, src.at);
     const { at, pos, fail, opt, shape, conceptUse, checkShape, checkRuleText } = readers;
     const { entity: references, event: eventReferences, command: commandReferences } = src.scope.references;
-    // A handler body reads no member: each `&name` in it is `MESH_HANDLER_SCOPE` from the expression layer, written or read.
+    // A handler body reads no member: each `&name` in it is `mesh_event_handler_scope` from the expression layer, written or read.
     // A rollup's filter (`"rollup-filter"`) reads only the record its parameter names: an `&x` there is refused with the
     // filter's own error once the record's entity is known (`rollupFilterProblems`), not checked against this entity.
     const expr = (a: Attr | undefined, scope: "expression" | "filter" = "expression", step?: "run" | "publish" | "handler" | "rollup-filter"): Expression =>
@@ -1228,7 +1228,7 @@ function buildEntity(
         ({ ref, position }) => {
           if (step !== "handler")
             fail(
-              "MESH_MEMBER_ASSIGN",
+              "mesh_expression_member_assign",
               `\`&${ref.name}\` cannot be assigned inside an expression; use a \`set\` line`,
               position,
             );
@@ -1256,7 +1256,7 @@ function buildEntity(
       );
     const authoredMember = (line: Tag) =>
       fail(
-        "MESH_SYNTAX",
+        "mesh_syntax_invalid",
         "`<member>` is not a known tag: write a member line as `&name`",
         line,
         undefined,
@@ -1272,10 +1272,10 @@ function buildEntity(
     };
     /**
      * `publish` is no `validate` line and no part of a `check`: it raises an event after the row is written, and a check only
-     * decides (`MESH_PUBLISH`). The contract admits it there so that the build can say so; it builds nothing.
+     * decides (`mesh_event_publish`). The contract admits it there so that the build can say so; it builds nothing.
      */
     const refusePublish = (tag: Tag, where: string) =>
-      fail("MESH_PUBLISH", `a \`publish\` step is not allowed ${where}: it raises an event after the action's row is written, in the action's \`do\``, tag, "move it under `do`");
+      fail("mesh_event_publish", `a \`publish\` step is not allowed ${where}: it raises an event after the action's row is written, in the action's \`do\``, tag, "move it under `do`");
     /** Where an option is written: its name (`when` of `when=...`). */
     const optionAt = (a: Attr) => at("nameSpan" in a && a.nameSpan ? a.nameSpan.sourceStart : attrOffset(a));
     /**
@@ -1287,12 +1287,12 @@ function buildEntity(
     const declaredCheck = (tag: Tag): Check | undefined => {
       const reference = attr(tag, "member");
       if (reference) {
-        fail("MESH_MEMBER_REFERENCE", "`check`: a line declares a check (`check :name` with its options) or uses one (`check &name` alone), not both", optionAt(reference));
+        fail("mesh_option_member_reference", "`check`: a line declares a check (`check :name` with its options) or uses one (`check &name` alone), not both", optionAt(reference));
         return undefined;
       }
       const missing = ["name", "that", "code", "message"].find((key) => !attr(tag, key));
       if (missing) {
-        fail("MESH_MISSING_OPTION", `\`check\`: missing required option \`${missing}\``, tag);
+        fail("mesh_option_missing", `\`check\`: missing required option \`${missing}\``, tag);
         return undefined;
       }
       for (const inner of tags(tag.children)) if (inner.name === "publish") refusePublish(inner, "in a `check`");
@@ -1310,12 +1310,12 @@ function buildEntity(
         usedChecks.add(ref.name);
         const option = tag.attrs.find((a) => a.kind === "spread" || a.name !== "member");
         if (option) {
-          fail("MESH_UNKNOWN_OPTION", `\`check\`: a reference to a check takes no option: remove \`${option.kind === "spread" ? "..." : option.name}\`, or change the check where \`checks\` declares it`, optionAt(option));
+          fail("mesh_option_unknown", `\`check\`: a reference to a check takes no option: remove \`${option.kind === "spread" ? "..." : option.name}\`, or change the check where \`checks\` declares it`, optionAt(option));
           return [];
         }
         const child = tags(tag.children)[0];
         if (child) {
-          fail("MESH_TAG_NOT_ALLOWED", `\`check\`: a reference to a check takes no line under it: remove \`${child.name}\``, child);
+          fail("mesh_tag_not_allowed", `\`check\`: a reference to a check takes no line under it: remove \`${child.name}\``, child);
           return [];
         }
         checkRef(ref, "check");
@@ -1323,7 +1323,7 @@ function buildEntity(
         if (!declared) return [];
         const before = listed.get(ref.name);
         if (before === "reference") {
-          fail("MESH_DUPLICATE_MEMBER", `Duplicate check &${ref.name}: this \`validate\` already lists it, and a check runs once`, ref.position);
+          fail("mesh_name_duplicate_member", `Duplicate check &${ref.name}: this \`validate\` already lists it, and a check runs once`, ref.position);
           return [];
         }
         // An inline check of the block took the name: the member list reports the pair once, at the later line.
@@ -1348,7 +1348,7 @@ function buildEntity(
         if (tag.name === "check") return checkOf(tag, listed);
         // The `when` contract serves a step and a `when` in `validate` alike, so MX admits a step here; directly under
         // `validate` it admits only `check`, `when` and `publish`.
-        fail("MESH_TAG_NOT_ALLOWED", `\`when\` in \`validate\`: \`${tag.name}\` is not allowed here; allowed children: \`check\`, \`when\``, tag);
+        fail("mesh_tag_not_allowed", `\`when\` in \`validate\`: \`${tag.name}\` is not allowed here; allowed children: \`check\`, \`when\``, tag);
         return [];
       });
     /** The lines of an action's or an `always` block's `validate`. */
@@ -1371,10 +1371,10 @@ function buildEntity(
               const member = read.value;
               checkRef(member.ref, "set");
               if (assigned.has(member.ref.name))
-                fail("MESH_DUPLICATE_SET", `\`&${member.ref.name}\` is set twice in this action`, line);
+                fail("mesh_name_duplicate_set", `\`&${member.ref.name}\` is set twice in this action`, line);
               assigned.add(member.ref.name);
               if (!member.value) {
-                fail("MESH_MEMBER_LINE_OPTIONS", `\`&${member.ref.name}\` under \`set\` needs a value: \`&${member.ref.name}=…\``, line);
+                fail("mesh_option_member_line", `\`&${member.ref.name}\` under \`set\` needs a value: \`&${member.ref.name}=…\``, line);
                 return [];
               }
               let shapedLikeFunction = false;
@@ -1386,21 +1386,21 @@ function buildEntity(
                 catch { throw new Error(`\`&${member.ref.name}=\` needs a literal value here`); }
                 const field = entity.attributes.find((attribute) => attribute.name === member.ref.name);
                 if (field?.type === "json" && containsAtom(member.value))
-                  fail("MESH_SET_VALUE", `\`&${member.ref.name}=\` is json, and an atom is not JSON: write a string`, member.ref.position);
+                  fail("mesh_model_set_value", `\`&${member.ref.name}=\` is json, and an atom is not JSON: write a string`, member.ref.position);
                 // A concept literal is checked once every concept is built (`checkConceptLiterals`): its concept may be in a later file.
                 if (field && field.type !== "concept" && (!literalFits(literal, field) || (n?.type === "ObjectExpression" && field.type !== "json")))
-                  fail("MESH_SET_VALUE", `\`&${member.ref.name}=\` needs a literal that fits ${field.type}${field.type === "enum" ? ` (${field.values?.map((atom) => `:${atom.value}`).join(", ")})` : ""}`, member.ref.position);
+                  fail("mesh_model_set_value", `\`&${member.ref.name}=\` needs a literal that fits ${field.type}${field.type === "enum" ? ` (${field.values?.map((atom) => `:${atom.value}`).join(", ")})` : ""}`, member.ref.position);
                 // `isExpression` tells a set line's function from its literal by shape; a literal of that shape (a concept or
                 // json value with `source`, `params` and `position` keys) would be read as a function, so it is refused and
                 // the assignment is dropped from the model.
                 if (isExpression(literal)) {
                   shapedLikeFunction = true;
-                  fail("MESH_SET_VALUE", `\`&${member.ref.name}=\` is a literal with the keys of a function (\`source\`, \`params\`, \`position\`): write it as a function`, member.ref.position);
+                  fail("mesh_model_set_value", `\`&${member.ref.name}=\` is a literal with the keys of a function (\`source\`, \`params\`, \`position\`): write it as a function`, member.ref.position);
                 }
                 // A belongs-to stores its target's key: a literal is that key (or null on a nullable one). Its type is checked at the call, by the key column.
                 const relation = field ? undefined : entity.relationships.find((r) => r.name === member.ref.name);
                 if (relation && (literal === null ? !relation.nullable : typeof literal !== "string" && typeof literal !== "number"))
-                  fail("MESH_SET_VALUE", `\`&${member.ref.name}=\` stores the key of :${relation.entity.identifier}: write its id${relation.nullable ? ", null" : ""} or a function`, member.ref.position);
+                  fail("mesh_model_set_value", `\`&${member.ref.name}=\` stores the key of :${relation.entity.identifier}: write its id${relation.nullable ? ", null" : ""} or a function`, member.ref.position);
                 return literal;
               });
               if (value.diagnostic) { diagnostics.push(value.diagnostic); return []; }
@@ -1429,7 +1429,7 @@ function buildEntity(
           const after = atomOf(attr(tag, "after"))?.name === "write";
           return { kind: "run", fn: expr(attr(tag, "value"), "expression", "run"), ...(after ? { after: "write" as const } : {}), position };
         }
-        // A read has no `do` (its contract leaves it out), so no publish is written in one. The fourth case of `MESH_PUBLISH`,
+        // A read has no `do` (its contract leaves it out), so no publish is written in one. The fourth case of `mesh_event_publish`,
         // an event that owners list and the action's owner does not, needs every entity built (`checkPublishSteps`).
         if (tag.name === "publish")
           return { kind: "publish", fn: expr(attr(tag, "value"), "expression", "publish"), position };
@@ -1439,7 +1439,7 @@ function buildEntity(
         if (tag.name === "lock") {
           const member = checkRef(readMember(attr(tag, "member"), at), "lock");
           if (nested) {
-            fail("MESH_LOCK_STEP", "a `lock` step under `when` would guard some calls and not others: it is written directly under `do`", tag, `move \`lock &${member.name}\` out of the \`when\``);
+            fail("mesh_action_lock_step", "a `lock` step under `when` would guard some calls and not others: it is written directly under `do`", tag, `move \`lock &${member.name}\` out of the \`when\``);
             return undefined;
           }
           return { kind: "lock", member, ...(opt(tag, "optional") === true ? { optional: true as const } : {}), position };
@@ -1451,7 +1451,7 @@ function buildEntity(
         if (tag.name === "relate") {
           const relationship = checkRef(readMember(attr(tag, "member"), at), "relate");
           if (nested || always) {
-            fail("MESH_RELATE_STEP", nested
+            fail("mesh_action_relate_step", nested
               ? "a `relate` step under `when` would take the list on some calls and drop it on others: it is written directly under the action's own `do`"
               : `a \`relate\` step in an \`always\` block would add a \`${relationship.name}\` input to every action the block covers: it is written directly under the action's own \`do\``,
               tag, nested ? `move \`relate &${relationship.name}\` out of the \`when\`` : `move \`relate &${relationship.name}\` to the \`do\` of the action it belongs to`);
@@ -1464,7 +1464,7 @@ function buildEntity(
             if (value && atom) named[option] = { name: atom.name, position: at(attrOffset(value)) };
           }
           if (!named.create && !named.update && !named.destroy) {
-            fail("MESH_RELATE_STEP", `\`relate &${relationship.name}\` names no action: \`create=\`, \`update=\` and \`destroy=\` name the actions of the related entity it calls`, tag,
+            fail("mesh_action_relate_step", `\`relate &${relationship.name}\` names no action: \`create=\`, \`update=\` and \`destroy=\` name the actions of the related entity it calls`, tag,
               "add `create=:<a create action of the related entity>`");
             return undefined;
           }
@@ -1476,7 +1476,7 @@ function buildEntity(
           // A reference is still a use of its check: refused here, it is not also reported unused.
           const reference = attr(tag, "member");
           if (reference && !attr(tag, "name")) usedChecks.add(readMember(reference, at).name);
-          fail("MESH_TAG_NOT_ALLOWED", "`when` in `do`: `check` is not allowed here; allowed children: `set`, `when`, `load`, `run`, `publish`", tag);
+          fail("mesh_tag_not_allowed", "`when` in `do`: `check` is not allowed here; allowed children: `set`, `when`, `load`, `run`, `publish`", tag);
           return undefined;
         }
         throw new Error(`Unexpected step ${tag.name}`);
@@ -1517,12 +1517,12 @@ function buildEntity(
         };
         if (attr(tag, "value"))
           fail(
-            "MESH_ATTRIBUTE_RULE",
+            "mesh_model_attribute_rule",
             "A stored attribute cannot have a function body",
             tag,
           );
         if (field.primaryKey && field.nullable)
-          fail("MESH_PRIMARY_KEY", "A primary key cannot be nullable", tag);
+          fail("mesh_model_primary_key", "A primary key cannot be nullable", tag);
         checkShape(field);
         checkRuleText(tag, field);
         entity.attributes.push(field);
@@ -1590,7 +1590,7 @@ function buildEntity(
           const allowed = tag.name === "enum" ? ["name", "value", "values"] : ["name", "value"];
           if (tag.attrs.some((a) => a.kind !== "spread" && !allowed.includes(a.name)))
             fail(
-              "MESH_COMPUTED_OPTIONS",
+              "mesh_option_computed",
               tag.name === "enum"
                 ? "A computed enum takes only its name, its values and its body"
                 : "A computed function takes only its name and body",
@@ -1617,7 +1617,7 @@ function buildEntity(
       for (const tag of tags(section.children)) {
         const reference = attr(tag, "member");
         if (reference) {
-          fail("MESH_MEMBER_REFERENCE", "`checks` declares checks: a line under it is `check :name` with its options, and `check &name` is how a `validate` block uses one", optionAt(reference));
+          fail("mesh_option_member_reference", "`checks` declares checks: a line under it is `check :name` with its options, and `check &name` is how a `validate` block uses one", optionAt(reference));
           continue;
         }
         const check = declaredCheck(tag);
@@ -1636,7 +1636,7 @@ function buildEntity(
       const listed = auto ? types(auto) : [];
       if (new Set(listed).size !== listed.length)
         fail(
-          "MESH_DUPLICATE_MEMBER",
+          "mesh_name_duplicate_member",
           "auto contains a duplicate action type",
           actionSection,
         );
@@ -1651,7 +1651,7 @@ function buildEntity(
       for (const option of src.use ? ["on:load", "max-limit"] : []) {
         const written = attr(actionSection, option);
         if (written)
-          fail("MESH_UNKNOWN_OPTION", option === "on:load"
+          fail("mesh_option_unknown", option === "on:load"
             ? "`on:load` is not an option of a mixin's `actions`: the entity that uses the mixin chooses the read that loads it"
             : "`max-limit` is not an option of a mixin's `actions`: the entity that uses the mixin caps its own reads",
           optionAt(written), `move \`${option}=\` to the entity's \`actions\` line`);
@@ -1663,7 +1663,7 @@ function buildEntity(
         const max = valueOf(cap);
         const where = optionAt(cap);
         if (typeof max !== "number" || !Number.isInteger(max) || max < 1)
-          fail("MESH_OPTION_VALUE", "max-limit must be a whole number of at least 1", where);
+          fail("mesh_option_value", "max-limit must be a whole number of at least 1", where);
         else entity.maxLimit = { max, position: where };
       }
       for (const tag of tags(actionSection.children)) {
@@ -1688,7 +1688,7 @@ function buildEntity(
         // The command's class name, whatever name this file binds; none for a file the project lacks (the import is reported).
         const commandClass = answered?.ok && declaredFile(answered.from) ? answered.declared : undefined;
         const writtenName = attr(tag, "name") ? declaredName(tag) : undefined;
-        // A name and no `on=` is the one case a contract leaves nothing to say about; with neither, `MESH_NAME` has been reported.
+        // A name and no `on=` is the one case a contract leaves nothing to say about; with neither, `mesh_name_invalid` has been reported.
         const actionName = writtenName ?? (commandClass ? camelNameOf(commandClass) : written ? camelNameOf(written.name) : undefined);
         if (actionName === undefined) continue;
         const command: Action["command"] = written && onAttr
@@ -1703,7 +1703,7 @@ function buildEntity(
             if (read.diagnostic) { diagnostics.push(read.diagnostic); return undefined; }
             if (kind === "read")
               fail(
-                "MESH_READ_INPUT_MEMBER",
+                "mesh_action_read_input_member",
                 "A read input may declare arguments only",
                 line,
               );
@@ -1714,7 +1714,7 @@ function buildEntity(
         const filter =
           attr(tag, "filter") ?? (filterTag && attr(filterTag, "value"));
         if (attr(tag, "filter") && filterTag)
-          fail("MESH_DUPLICATE_MEMBER", "A read has only one filter", filterTag);
+          fail("mesh_name_duplicate_member", "A read has only one filter", filterTag);
         const sort = tags(tag.children).find((t) => t.name === "sort");
         const action: Action = {
           kind,
@@ -1785,7 +1785,7 @@ function buildEntity(
   ];
   for (const [name, check] of namedChecks)
     if (!usedChecks.has(name))
-      diagnostics.push({ severity: "warning", code: "MESH_CHECK_UNUSED", message: `check :${name} is declared and no \`validate\` uses it, so it never runs`, position: check.position, hint: `list it in the \`validate\` of each action it is a rule of: \`check &${name}\`` });
+      diagnostics.push({ severity: "warning", code: "mesh_check_unused", message: `check :${name} is declared and no \`validate\` uses it, so it never runs`, position: check.position, hint: `list it in the \`validate\` of each action it is a rule of: \`check &${name}\`` });
   const names = new Set<string>();
   // The action each name belongs to, for a name taken from a command: the message names the command (`notes/spec/events-and-commands.md`, "Answering a command").
   const holders = new Map<string, (typeof members)[number]>();
@@ -1804,20 +1804,20 @@ function buildEntity(
     const name = member.name;
     if (mine?.use && theirs?.use) {
       const [first, second] = sources.indexOf(theirs) < sources.indexOf(mine) ? [theirs, mine] : [mine, theirs];
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate member :${name}: the mixins ${first.use!.name} and ${second.use!.name} both declare it`,
+      fail("mesh_name_duplicate_member", `Duplicate member :${name}: the mixins ${first.use!.name} and ${second.use!.name} both declare it`,
         second.use!.position, "rename it in one of the mixins, or use only one of them");
       return;
     }
     const [mixinSide, ownSide] = mine?.use ? [member, holder] : [holder, member];
     const mixin = (mine?.use ? mine : theirs)!.use!;
     if ("auto" in mixinSide)
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate member :${name}: the mixin ${mixin.name} generates it with auto=, and ${entity.name} generates or declares it too`,
+      fail("mesh_name_duplicate_member", `Duplicate member :${name}: the mixin ${mixin.name} generates it with auto=, and ${entity.name} generates or declares it too`,
         mixin.position, "auto" in ownSide ? `remove :${name} from one of the two \`auto=\` lists` : `rename the entity's own :${name}, or stop using ${mixin.name}`);
     else if ("auto" in ownSide)
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate member :${name}: the mixin ${mixin.name} declares it, and ${entity.name} generates it with auto=`,
+      fail("mesh_name_duplicate_member", `Duplicate member :${name}: the mixin ${mixin.name} declares it, and ${entity.name} generates it with auto=`,
         mixin.position, `remove :${name} from the entity's \`auto=\` list, or stop using ${mixin.name}`);
     else
-      fail("MESH_DUPLICATE_MEMBER", `Duplicate member :${name}: the mixin ${mixin.name} declares it, and so does ${entity.name}`,
+      fail("mesh_name_duplicate_member", `Duplicate member :${name}: the mixin ${mixin.name} declares it, and so does ${entity.name}`,
         mixin.position, `remove or rename the entity's own :${name}, or stop using ${mixin.name}`);
   };
   for (const member of members) {
@@ -1838,7 +1838,7 @@ function buildEntity(
         : isCheck(holders.get(member.name)) ? `declare the check once under \`checks\` and use it with \`check &${member.name}\` in each \`validate\`, or give each rule its own name`
         : "rename the check";
       fail(
-        "MESH_DUPLICATE_MEMBER",
+        "mesh_name_duplicate_member",
         taken === undefined
           ? `Duplicate member :${member.name}`
           : `Duplicate member :${member.name}: the ${taken.kind} that answers ${taken.command!.identifier} takes its name from the command; write a name for it (\`${taken.kind} :name on=${taken.command!.identifier}\`) or rename the other member`,
@@ -1849,7 +1849,7 @@ function buildEntity(
     if (!holders.has(member.name)) holders.set(member.name, member);
     if (member.name === PROTOTYPE_SETTING_NAME)
       fail(
-        "MESH_ATTRIBUTE_NAME",
+        "mesh_name_attribute",
         `:${member.name} cannot be a member name: __proto__ sets an object's prototype instead of adding a property. Choose another name.`,
         member.position,
       );
@@ -1857,14 +1857,14 @@ function buildEntity(
   }
   if (entity.attributes.filter((a) => a.primaryKey).length !== 1)
     fail(
-      "MESH_PRIMARY_KEY",
+      "mesh_model_primary_key",
       "An entity must declare exactly one primary key",
       root,
     );
   for (const { ref, scope } of pending) {
     const inputAttribute = scope === "input" ? entity.attributes.find((field) => field.name === ref.name) : undefined;
     if (inputAttribute && (inputAttribute.primaryKey || inputAttribute.on))
-      fail("MESH_INPUT_MANAGED", `&${ref.name} is set by Mesh and cannot be an input`, ref.position);
+      fail("mesh_action_input_managed", `&${ref.name} is set by Mesh and cannot be an input`, ref.position);
     if (scope === "check") {
       // `check &name` uses a check of the entity's `checks` section, and nothing else: not an inline check, not another member.
       if (!namedChecks.has(ref.name) && !brokenChecks.has(ref.name)) {
@@ -1900,7 +1900,7 @@ function buildEntity(
       // `actions=[...]` on a policy or an `always` block names actions (roadmap M8, acceptance test 8).
       const member = unknownMember(entity, ref, candidates);
       const names = [...candidates].map((name) => `&${name}`).join(", ");
-      diagnostics.push({ ...member, code: "MESH_UNKNOWN_ACTION",
+      diagnostics.push({ ...member, code: "mesh_reference_unknown_action",
         message: `&${ref.name} is not an action of ${entity.fqn}: \`actions=\` names the entity's own actions${names ? ` (${names})` : ", and it has none"}.${member.message.includes("Did you mean") ? member.message.slice(member.message.indexOf(" Did you mean")) : ""}` });
     } else if (!candidates.has(ref.name))
       diagnostics.push(unknownMember(entity, ref, candidates));
@@ -1908,10 +1908,10 @@ function buildEntity(
       const used = [...entity.attributes, ...entity.computed].find((m) => m.name === ref.name);
       // A concept member is one JSON value (ADR-0092), which a query does not look inside.
       if (used?.type === "concept")
-        fail(scope === "sort" ? "MESH_SORT_TYPE" : "MESH_FILTER_TYPE",
+        fail(scope === "sort" ? "mesh_action_sort_type" : "mesh_action_filter_type",
           `&${ref.name} is the concept ${(used as Attribute).concept}, which a ${scope} cannot use: it is stored as one JSON value`, ref.position);
       else if (used && !attributeTypeInfo(used.type).queryable)
-        fail(scope === "sort" ? "MESH_SORT_TYPE" : "MESH_FILTER_TYPE",
+        fail(scope === "sort" ? "mesh_action_sort_type" : "mesh_action_filter_type",
           `&${ref.name} is :${used.type}, which a ${scope} cannot use: the database does not look inside it`, ref.position);
     }
   }
@@ -1922,7 +1922,7 @@ function buildEntity(
     !(entity.onLoad.name === "read" && entity.auto.includes("read"))
   )
     fail(
-      "MESH_ON_LOAD",
+      "mesh_action_on_load",
       "on:load must name a read action",
       entity.onLoad.position,
     );
@@ -1930,7 +1930,7 @@ function buildEntity(
   // `hasRead` lives in `typescript/views/inputs.ts`, which the front end may not import (ADR-0076).
   if (entity.maxLimit && !entity.auto.includes("read") && !entity.actions.some((action) => action.kind === "read"))
     fail(
-      "MESH_OPTION_VALUE",
+      "mesh_option_value",
       "max-limit caps the limit of this entity's reads, and it has none: add :read to auto= or write a read line, or remove max-limit",
       entity.maxLimit.position,
     );
@@ -1941,7 +1941,7 @@ function buildEntity(
       const holder = holders.get(relation.keyColumn);
       const mixin = originOf.get(relation) !== originOf.get(holder!) ? later(originOf.get(relation), originOf.get(holder!)).use : undefined;
       fail(
-        "MESH_DUPLICATE_MEMBER",
+        "mesh_name_duplicate_member",
         `Generated key column ${relation.keyColumn} conflicts with a declared member`,
         mixin ? mixin.position : isCheck(holder) ? holder!.position : relation.position,
         mixin ? undefined : isCheck(holder) ? "rename the check" : undefined,
@@ -1978,10 +1978,10 @@ function buildAggregate(
   const name = declaredName(root);
   const { module, bareUnderscore } = moduleOfFolder(folder);
   if (bareUnderscore)
-    fail("MESH_GROUP_NAME", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
+    fail("mesh_name_group", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
   for (const segment of module ? module.split("/") : []) {
     if (!/^[A-Za-z0-9_-]+$/.test(segment))
-      fail("MESH_MODULE_NAME", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
+      fail("mesh_name_module", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
   }
   const fqn = [...module.split("/").filter(Boolean), name].join(".");
   const self = `./${basename(file)}`;
@@ -1995,7 +1995,7 @@ function buildAggregate(
   const { imports, importNames, duplicates, bindings } = fileImports(irImports, file, ownKind, importDetails, declaredFile, at, fail, AGGREGATE_PACKAGES);
   const refused = imports.filter((entry) => entry.helper);
   for (const entry of refused)
-    fail("MESH_UNKNOWN_IMPORT", `An aggregate file imports only ${meshExtensionsText} files: its handlers call actions of the entities it imports, not a helper`, entry.position, "remove the import");
+    fail("mesh_reference_unknown_import", `An aggregate file imports only ${meshExtensionsText} files: its handlers call actions of the entities it imports, not a helper`, entry.position, "remove the import");
   const aggregate: Aggregate = {
     name,
     fqn,
@@ -2020,12 +2020,12 @@ function buildAggregate(
   for (const line of tags(section("entities")?.children ?? [])) {
     // MX lowers a parameter on a wildcard line, and a wildcard entry takes no `analyze` hook: the contracts' wrapper is not reached.
     if (line.params.length || line.var) {
-      fail("MESH_SYNTAX", `\`${line.name}\`: tag parameters and variable bindings are not entity declarations`, line);
+      fail("mesh_syntax_invalid", `\`${line.name}\`: tag parameters and variable bindings are not entity declarations`, line);
       continue;
     }
     const written = lineHeadReference(line);
     if (!written) {
-      fail("MESH_ENTITY_REFERENCE", `${line.name} is not an entity reference: a part is an imported entity's identifier (\`Comment\`) or a member of a namespace import (\`talk.Comment\`)`, line);
+      fail("mesh_option_entity_reference", `${line.name} is not an entity reference: a part is an imported entity's identifier (\`Comment\`) or a member of a namespace import (\`talk.Comment\`)`, line);
       continue;
     }
     const propAttr = attr(line, "prop");
@@ -2036,7 +2036,7 @@ function buildAggregate(
   }
   Object.assign(aggregate, ownerSections(section, {
     file, self, owner: fqn, ownNames: [], source, diagnostics, module,
-    events: { scope: { imports: importNames, duplicates, own: ownEvents, self }, kind: referenceKind("event", declaredFile, "MESH_UNKNOWN_EVENT") },
+    events: { scope: { imports: importNames, duplicates, own: ownEvents, self }, kind: referenceKind("event", declaredFile, "mesh_reference_unknown_event") },
     commands: { scope: { imports: importNames, duplicates, own: ownCommands, self }, kind: referenceKind("command", declaredFile) },
     inline, declaredNames,
   }));
@@ -2051,7 +2051,7 @@ function buildAggregate(
     const memberKind = memberKindOf(declaredFile);
     const read = readHandlers(handlersSection, {
       file, owner: fqn, at, pos, fail, declaredNames,
-      events: { scope: eventReferences, kind: referenceKind("event", declaredFile, "MESH_UNKNOWN_EVENT") },
+      events: { scope: eventReferences, kind: referenceKind("event", declaredFile, "mesh_reference_unknown_event") },
       body: (a) => expression(a, source, at, () => {}, () => {}, {
         helpers: new Map(),
         imported: new Set([...importNames.keys(), ...duplicates, ...ownNames]),
@@ -2081,7 +2081,7 @@ function buildAggregate(
 /**
  * A surface file (`notes/spec/other-file-kinds.md`, "Surface files"; ADR-0077, ADR-0095): `surface :name`, then one
  * `expose` line per entity the audience may reach, each with its `action` lines. The file imports Mesh files only:
- * it holds no function, so a helper, a package or `meshfw` is `MESH_UNKNOWN_IMPORT` (OD5); where an import of it may
+ * it holds no function, so a helper, a package or `meshfw` is `mesh_reference_unknown_import` (OD5); where an import of it may
  * point is the import check's (`buildModel`). `entity=` resolves as a relationship's does, with no own declaration;
  * what needs the built entities (the entity's FQN, its actions and fields) is `resolveSurfaces`' (`model/surfaces.ts`).
  */
@@ -2099,18 +2099,18 @@ function buildSurface(
   const meshImports = irImports.filter((entry) => {
     const from = entry.from ?? "";
     if ((from.startsWith("./") || from.startsWith("../")) && hasMeshExtension(from)) return true;
-    fail("MESH_UNKNOWN_IMPORT", `A surface file imports only ${meshExtensionsText} files of the domain: its lines name entities and events, and it holds no function`, at(entry.span.sourceStart), "remove the import");
+    fail("mesh_reference_unknown_import", `A surface file imports only ${meshExtensionsText} files of the domain: its lines name entities and events, and it holds no function`, at(entry.span.sourceStart), "remove the import");
     return false;
   });
   const { imports, importNames, duplicates, bindings } = fileImports(meshImports, file, new Map(), importDetails, declaredFile, at, fail);
   for (const { entry, index, name } of bindings)
     if (/^(\$|l\$)/.test(name)) {
       const localOffset = importDetails.get(entry)?.bindings[index]?.localOffset;
-      fail("MESH_HELPER_NAME", `The entity import name ${name} cannot start with $ or l$: generated code uses those prefixes for its own names`, localOffset === undefined ? entry.position : at(localOffset));
+      fail("mesh_name_helper", `The entity import name ${name} cannot start with $ or l$: generated code uses those prefixes for its own names`, localOffset === undefined ? entry.position : at(localOffset));
     }
   const prototypeName = (name: string, what: string, tag: Tag) => {
     if (name === PROTOTYPE_SETTING_NAME)
-      fail("MESH_NAME", `:${name} cannot be ${what}: __proto__ sets an object's prototype instead of adding a property. Choose another name.`, tag);
+      fail("mesh_name_invalid", `:${name} cannot be ${what}: __proto__ sets an object's prototype instead of adding a property. Choose another name.`, tag);
   };
   const surface: Surface = { name: atomOf(attr(root, "name"))?.name ?? "", file, expose: [], position: pos(root) };
   prototypeName(surface.name, "a surface name", root);
@@ -2154,12 +2154,12 @@ function buildSurface(
   const section = tags(root.children).find((line) => line.name === "publishes");
   if (section) {
     surface.publishes = [];
-    const listedEventKind = referenceKind("event", declaredFile, "MESH_UNKNOWN_EVENT");
+    const listedEventKind = referenceKind("event", declaredFile, "mesh_reference_unknown_event");
     const seen = new Set<string>();
     for (const line of tags(section.children)) {
       // MX lowers a parameter on a wildcard line, and a wildcard entry takes no `analyze` hook: the contracts' wrapper is not reached.
       if (line.params.length || line.var) {
-        fail("MESH_SYNTAX", `\`${line.name}\`: tag parameters and variable bindings are not entity declarations`, line);
+        fail("mesh_syntax_invalid", `\`${line.name}\`: tag parameters and variable bindings are not entity declarations`, line);
         continue;
       }
       const written = lineHeadReference(line);
@@ -2175,7 +2175,7 @@ function buildSurface(
       const target = resolve(dirname(absolute), resolved.from);
       const key = `${target}#${resolved.declared}`;
       if (seen.has(key)) {
-        fail("MESH_DUPLICATE_MEMBER", `${referenceText(written)} is listed twice in the publishes section of surface ${surface.name}`, line, "remove one");
+        fail("mesh_name_duplicate_member", `${referenceText(written)} is listed twice in the publishes section of surface ${surface.name}`, line, "remove one");
         continue;
       }
       seen.add(key);
@@ -2192,7 +2192,7 @@ function buildSurface(
  * (`notes/spec/events-and-commands.md`, "Events" and "Commands"). A field line is an attribute line with the options that
  * constrain a value only: `nullable`, `values`, `min`, `max` and `match`, `message` and `code` beside a rule (ADR-0092),
  * plus `optional` for commands. What concerns storage or creation, `default`,
- * `unique`, `primary-key` and `on`, is `MESH_UNKNOWN_OPTION`, since the declaration is a message that carries what its
+ * `unique`, `primary-key` and `on`, is `mesh_option_unknown`, since the declaration is a message that carries what its
  * sender put in it, with no row behind it (and `value`, a computed field's body, is no option of one either). A contract
  * is per tag and the field kinds are the attribute types, so the contract cannot tell a field from an attribute, and the
  * builder reports it. An event file takes no import: its field kinds are attribute types.
@@ -2209,13 +2209,13 @@ function buildDeclaration(
   const { at, fail } = attributeReaders(source, file, diagnostics);
   const { module, bareUnderscore } = moduleOfFolder(folder);
   if (bareUnderscore)
-    fail("MESH_GROUP_NAME", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
+    fail("mesh_name_group", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
   for (const segment of module ? module.split("/") : []) {
     if (!/^[A-Za-z0-9_-]+$/.test(segment))
-      fail("MESH_MODULE_NAME", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
+      fail("mesh_name_module", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
   }
   for (const entry of irImports)
-    fail("MESH_UNKNOWN_IMPORT", `${root.name === "event" ? "An event" : "A command"} file takes no import: its fields are attribute lines, whose kinds are attribute types`, at(entry.span.sourceStart), "remove the import");
+    fail("mesh_reference_unknown_import", `${root.name === "event" ? "An event" : "A command"} file takes no import: its fields are attribute lines, whose kinds are attribute types`, at(entry.span.sourceStart), "remove the import");
   return buildDeclarationBody(root, source, file, diagnostics, module);
 }
 
@@ -2236,7 +2236,7 @@ function buildDeclarationBody(
   // The name is PascalCase or is made so (`event :invoicePaid` is the class `InvoicePaid`): no warning about the spelling.
   // `invoice_paid` is the class `InvoicePaid` (`notes/spec/names.md`); a name that makes no identifier (`_1`) is an error.
   if (!isClassName(classNameOf(name)))
-    fail("MESH_NAME", `${root.name === "event" ? "Event" : "Command"} :${name} makes no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter, such as :${root.name === "event" ? "InvoicePaid" : "PayInvoice"}`, root);
+    fail("mesh_name_invalid", `${root.name === "event" ? "Event" : "Command"} :${name} makes no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter, such as :${root.name === "event" ? "InvoicePaid" : "PayInvoice"}`, root);
   const fields: Field[] = [];
   const names = new Set<string>();
   for (const tag of tags(root.children)) {
@@ -2251,7 +2251,7 @@ function buildDeclarationBody(
       for (const key of FIELD_OPTIONS_REFUSED) {
         const refused = attr(tag, key);
         if (refused)
-          fail("MESH_UNKNOWN_OPTION", `\`${key}\` is not an option of a field of ${root.name === "event" ? "an event" : "a command"}: a field has no row behind it, so it takes the options that constrain a value (\`nullable\`, \`values\`, \`min\`, \`max\`, \`match\`) and none that concern storage or creation`, at(attrOffset(refused)), `remove \`${key}\``);
+          fail("mesh_option_unknown", `\`${key}\` is not an option of a field of ${root.name === "event" ? "an event" : "a command"}: a field has no row behind it, so it takes the options that constrain a value (\`nullable\`, \`values\`, \`min\`, \`max\`, \`match\`) and none that concern storage or creation`, at(attrOffset(refused)), `remove \`${key}\``);
       }
       const shaped = shape(tag);
       // `default` is refused above; what it holds is not checked against the type as well.
@@ -2261,10 +2261,10 @@ function buildDeclarationBody(
       const { name: fieldName, type, nullable, values, min, max, match, ruleMessage, ruleCode, position } = shaped;
       field = { name: fieldName, type, nullable, ...(optional && !nullable ? { optional: true as const } : {}), ...(values ? { values } : {}), ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}), ...(match ? { match } : {}), ...(ruleMessage !== undefined ? { ruleMessage } : {}), ...(ruleCode !== undefined ? { ruleCode } : {}), position };
     }
-    if (names.has(field.name)) fail("MESH_DUPLICATE_MEMBER", `Duplicate member :${field.name}`, tag);
+    if (names.has(field.name)) fail("mesh_name_duplicate_member", `Duplicate member :${field.name}`, tag);
     // The generated class has a property per field: `__proto__` would set the prototype, and a class cannot have a field named `constructor`.
     if (field.name === PROTOTYPE_SETTING_NAME || field.name === "constructor")
-      fail("MESH_ATTRIBUTE_NAME", `:${field.name} cannot be a field name: ${field.name === "constructor" ? "the generated class has its constructor under that name" : "__proto__ sets an object's prototype instead of adding a property"}. Choose another name.`, tag);
+      fail("mesh_name_attribute", `:${field.name} cannot be a field name: ${field.name === "constructor" ? "the generated class has its constructor under that name" : "__proto__ sets an object's prototype instead of adding a property"}. Choose another name.`, tag);
     names.add(field.name);
     fields.push(field);
   }
@@ -2291,7 +2291,7 @@ export const inConceptsFolder = (path: string): boolean => basename(dirname(path
 /**
  * A concept file (`concept :Money` and its field lines; `notes/spec/other-file-kinds.md`, "Concept files"; ruling D36).
  * What its IR alone shows is checked by `conceptFileProblems`, the concept hook's own check, so a problem MX also reports
- * through a use is reported once. Then what only the build sees: where the file sits (`MESH_CONCEPT_PLACE`, case a), its
+ * through a use is reported once. Then what only the build sees: where the file sits (`mesh_concept_place`, case a), its
  * imports (none), its module, and the field lines, read as an event's are, with the options that concern storage or
  * creation refused. `folder` is the file's folder below the domain root; the module is the folder above `concepts`.
  */
@@ -2318,16 +2318,16 @@ function buildConcept(
     const declared = atomOf(attr(root, "name"))?.name;
     const target = declared !== undefined && PASCAL_CASE.test(declared) ? `${declared}${MESH_EXTENSIONS[0]}` : basename(file);
     const moved = above >= 0 ? [...segments.slice(0, above + 1), target].join("/") : [...segments, "concepts", target].join("/");
-    fail("MESH_CONCEPT_PLACE", `A concept file sits directly in a folder named \`concepts\`, where Mesh finds it: move ${written} to ${moved}`, root);
+    fail("mesh_concept_place", `A concept file sits directly in a folder named \`concepts\`, where Mesh finds it: move ${written} to ${moved}`, root);
   }
   for (const entry of irImports)
-    fail("MESH_UNKNOWN_IMPORT", "A concept file takes no import: its fields are attribute types and concepts", at(entry.span.sourceStart), "remove the import");
+    fail("mesh_reference_unknown_import", "A concept file takes no import: its fields are attribute types and concepts", at(entry.span.sourceStart), "remove the import");
   const { module, bareUnderscore } = moduleOfFolder(inConceptsFolder(absolute) ? normalizePath(dirname(folder)) : folder);
   if (bareUnderscore)
-    fail("MESH_GROUP_NAME", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
+    fail("mesh_name_group", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
   for (const segment of module ? module.split("/") : []) {
     if (!/^[A-Za-z0-9_-]+$/.test(segment))
-      fail("MESH_MODULE_NAME", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
+      fail("mesh_name_module", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
   }
   const name = atomOf(attr(root, "name"))?.name ?? tagNameOfFile(absolute);
   const fields: Field[] = [];
@@ -2341,7 +2341,7 @@ function buildConcept(
     for (const key of FIELD_OPTIONS_REFUSED) {
       const refused = attr(tag, key);
       if (refused)
-        fail("MESH_UNKNOWN_OPTION", `\`${key}\` is not an option of a field of a concept: a field has no row behind it, so it takes the options that constrain a value (\`nullable\`, \`values\`, \`min\`, \`max\`, \`match\`) and none that concern storage or creation`, at(attrOffset(refused)), `remove \`${key}\``);
+        fail("mesh_option_unknown", `\`${key}\` is not an option of a field of a concept: a field has no row behind it, so it takes the options that constrain a value (\`nullable\`, \`values\`, \`min\`, \`max\`, \`match\`) and none that concern storage or creation`, at(attrOffset(refused)), `remove \`${key}\``);
     }
     const field = shape(tag);
     checkShape({ ...field, default: undefined });
@@ -2361,7 +2361,7 @@ function buildConcept(
 
 /**
  * `set &total=<literal>` on a concept member, in a `do` and in an `always` block (ruling D36): the literal is an object
- * with exactly the concept's fields, each fitting its field, or `null` on a nullable member, else `MESH_SET_VALUE`. Run once
+ * with exactly the concept's fields, each fitting its field, or `null` on a nullable member, else `mesh_model_set_value`. Run once
  * every concept is built, since the entity's file may come before the concept's. A function value is not checked here.
  */
 function checkConceptLiterals(entities: readonly Entity[], concepts: readonly ConceptDeclaration[], diagnostics: Diagnostic[]): void {
@@ -2379,12 +2379,12 @@ function checkConceptLiterals(entities: readonly Entity[], concepts: readonly Co
           if (field?.type !== "concept" || isExpression(value)) continue;
           const json = jsonAtomPath(value, field, resolveConcept);
           if (json !== undefined) {
-            diagnostics.push(error("MESH_SET_VALUE", `\`&${member.name}=\` is json at \`${json}\`, and an atom is not JSON: write a string`, member.position));
+            diagnostics.push(error("mesh_model_set_value", `\`&${member.name}=\` is json at \`${json}\`, and an atom is not JSON: write a string`, member.position));
             continue;
           }
           if (literalFits(value, field, resolveConcept, isAtomLiteral)) continue;
           const concept = resolveConcept(field.concept!);
-          diagnostics.push(error("MESH_SET_VALUE",
+          diagnostics.push(error("mesh_model_set_value",
             `\`&${member.name}=\` needs an object literal with exactly the fields of ${field.concept}${concept ? ` (${concept.fields.map((each) => each.name).join(", ")})` : ""}${field.nullable ? ", null" : ""}, or a function`,
             member.position));
         }
@@ -2432,7 +2432,7 @@ interface ConceptEntry {
  * contract a tag file gives carries no `analyze` hook and `afterLower` sees no tag parameters, so the one universal check
  * of `contracts.ts` that MX does not make itself on such a call, tag parameters (`Money|x| :total`), is made here, in its
  * words (R22); MX refuses a tag variable, a bound option and a name that is no atom from the use's contract. A use of a concept file the build does not read (outside the domain
- * root, or excluded by \`ignore\`) is `MESH_CONCEPT_PLACE`. Any other use resolves to its concept's FQN, which
+ * root, or excluded by \`ignore\`) is `mesh_concept_place`. Any other use resolves to its concept's FQN, which
  * `CONCEPT_OF_USE` keeps for the builders (`conceptUse`): the member or field it declares holds that concept.
  */
 function conceptUses(
@@ -2449,11 +2449,11 @@ function conceptUses(
     if (tag.definedIn !== undefined) {
       const head = at(tag.nameSpan?.sourceStart ?? 0);
       const before = diagnostics.length;
-      if (tag.params.length || tag.var) diagnostics.push(error("MESH_SYNTAX", SYNTAX_MESSAGES.params, head));
+      if (tag.params.length || tag.var) diagnostics.push(error("mesh_syntax_invalid", SYNTAX_MESSAGES.params, head));
       if (diagnostics.length === before) {
         const entry = conceptAt(tag.definedIn);
         if (!entry)
-          diagnostics.push(error("MESH_CONCEPT_PLACE", `${tag.name} is declared in ${outside(tag.definedIn)}, which the build does not read (outside the domain root ${domainLabel}, or excluded by \`ignore\`): move it into a \`concepts\` folder under the domain root`, head));
+          diagnostics.push(error("mesh_concept_place", `${tag.name} is declared in ${outside(tag.definedIn)}, which the build does not read (outside the domain root ${domainLabel}, or excluded by \`ignore\`): move it into a \`concepts\` folder under the domain root`, head));
         else CONCEPT_OF_USE.set(tag, entry.fqn);
       }
     }
@@ -2525,7 +2525,7 @@ export function parseEntitySource(source: string, file: string, extraTags?: Read
 
 /**
  * An option given twice on one line, a second spaced name (`string :a :b`) included, is an error in Mesh (D55, operator
- * 2026-12-11). MX reports it as a warning (`MX_DUPLICATE_ATTRIBUTE`, which the dialect renames `MESH_DUPLICATE_OPTION`)
+ * 2026-12-11). MX reports it as a warning (`MX_DUPLICATE_ATTRIBUTE`, which the dialect renames `mesh_option_duplicate`)
  * and keeps the later one, and a dialect cannot change a core code's severity, so Mesh raises it here, once, for every
  * caller of `lowerSource`. The IR MX returned is kept, so the rest of the file is still checked.
  *
@@ -2535,7 +2535,7 @@ export function parseEntitySource(source: string, file: string, extraTags?: Read
  * message without them.
  */
 function duplicateOptionIsAnError<D extends { readonly severity: "error" | "warning"; readonly code?: string; readonly message: string }>(d: D): D {
-  if (d.code !== "MESH_DUPLICATE_OPTION" || d.severity === "error") return d;
+  if (d.code !== "mesh_option_duplicate" || d.severity === "error") return d;
   return { ...d, severity: "error", message: duplicateOptionMessage(d.message) };
 }
 
@@ -2583,7 +2583,7 @@ export type MxDiagnostic = ReturnType<typeof parseEntitySource>["diagnostics"][n
  * Every code passes through as MX gives it. MX has already renamed its own codes to Mesh's through the dialect's
  * `diagnosticCodes` (`diagnostic-codes.ts`), so the build shows the code the editor shows; the four codes MX keeps
  * (`MX_KEPT_CODES`, a bug in MX or in a Mesh hook) arrive as `MX_*`, and Mesh's hook codes
- * (`ctx.report(message, { code: "MESH_X" })`) as they were given. Only a diagnostic that arrives with no code is a syntax
+ * (`ctx.report(message, { code: "mesh_x_y" })`) as they were given. Only a diagnostic that arrives with no code is a syntax
  * error to Mesh; MX gives every error a code, so that is a fallback and not a path any entity source is known to reach.
  */
 /**
@@ -2598,7 +2598,7 @@ export function meshDiagnostic(
   otherFile: (path: string) => OtherFile = (path) => ({ kind: "unread", name: path }),
   source?: string,
 ): Diagnostic {
-  const code = d.code ?? "MESH_SYNTAX";
+  const code = d.code ?? "mesh_syntax_invalid";
   const base = { severity: d.severity, code, hint: staticFileFix(d) ?? relationshipValueFix(d) };
   // The end and the fixes are kept only where the diagnostic stays in a file whose text the build has (D64): MX's fixes
   // as MX gives them, then the ones Mesh writes from the code and the range (`mx-fixes.ts`).
@@ -2623,7 +2623,7 @@ export function meshDiagnostic(
 /**
  * A diagnostic of MX's scan (`ScanDiagnostic`) as one `lowerSource` reports, for `meshDiagnostic`: its file and its line
  * and column there. Its code is MX's and not yet renamed (the dialect renames only `lowerSource`'s), so it goes through
- * `MX_TO_MESH_CODES` here. A concept file named like a Mesh tag (`MX_RESERVED_TAG`, R14) is `MESH_RESERVED_TAG` in Mesh's
+ * `MX_TO_MESH_CODES` here. A concept file named like a Mesh tag (`MX_RESERVED_TAG`, R14) is `mesh_tag_reserved` in Mesh's
  * words; the reserved tag keeps its meaning.
  */
 export function scanDiagnostic(d: ReturnType<typeof scanCached>["diagnostics"][number]): MxDiagnostic {
@@ -2681,7 +2681,7 @@ export function otherFileResolver(
 // Matches MX's wording since alpha.30: "Mesh files are static, so they do not evaluate `if`".
 const STATIC_CONSTRUCT = /\bevaluate `(for|if)`$/;
 export function staticFileFix(d: Pick<MxDiagnostic, "code" | "message">): string | null {
-  if (d.code !== "MESH_STRUCTURAL_CONSTRUCT") return null;
+  if (d.code !== "mesh_tag_structural_construct") return null;
   const construct = STATIC_CONSTRUCT.exec(d.message)?.[1];
   if (construct === "for")
     return "a Mesh file has no loops; write each declaration out, or write a rule over a list as an expression such as `&lines.every((line) => ...)`";
@@ -2699,7 +2699,7 @@ export function staticFileFix(d: Pick<MxDiagnostic, "code" | "message">): string
 // Matches MX's wording since alpha.31; the corpus golden pins it (`test/mesh-corpus.test.ts`, the old-relationship fixture).
 const RELATIONSHIP_VALUE = new RegExp(`^\`(${RELATIONSHIP_KINDS.join("|")})\`: unknown option \`value\``);
 export function relationshipValueFix(d: Pick<MxDiagnostic, "code" | "message">): string | null {
-  if (d.code !== "MESH_UNKNOWN_OPTION") return null;
+  if (d.code !== "mesh_option_unknown") return null;
   const kind = RELATIONSHIP_VALUE.exec(d.message)?.[1];
   return kind === undefined
     ? null
@@ -2725,7 +2725,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
       document: null,
       diagnostics: [
         error(
-          "MESH_PROJECT_PATH",
+          "mesh_config_project_path",
           "Project root must be a host-compatible path",
           positionAt("", "mesh.config.ts", 0),
         ),
@@ -2736,7 +2736,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
   const domainRoot = resolve(rootPath, normalizePath(project.domainRoot ?? "."));
   if (!inside(rootPath, domainRoot)) return {
     document: null,
-    diagnostics: [error("MESH_PROJECT_PATH", "Domain root must stay inside the project", positionAt("", "mesh.config.ts", 0))],
+    diagnostics: [error("mesh_config_project_path", "Domain root must stay inside the project", positionAt("", "mesh.config.ts", 0))],
   };
   const ignoredByPath = new Map(
     (project.ignored ?? []).map((i) => [resolve(rootPath, i.file), i] as const),
@@ -2772,7 +2772,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
   const services: Service[] = [];
   // The concept files, by the absolute path MX's scan names them by (`DelegatedTag.definedIn`, realpathed), filled before
   // any declaration is built, so a use resolves whatever the file order. A concept whose body has errors is entered too: a
-  // use of it is MX's `MESH_TAG_FILE_ERROR`, never a "not read" `MESH_CONCEPT_PLACE`.
+  // use of it is MX's `mesh_project_tag_file_error`, never a "not read" `mesh_concept_place`.
   const conceptIndex = new Map<string, ConceptEntry>();
   // The project's mixin files that parsed, by absolute path (R1, R9), and the entities that use each, by its file (R19).
   const mixinsByPath = new Map<string, MixinSource>();
@@ -2786,14 +2786,14 @@ export function buildModel(project: ProjectDescription): BuildResult {
   };
   // A scan diagnostic (a concept file named like a Mesh tag) comes with every file the scan covers: reported once a build,
   // and only about a file the build reads (OD4: a concept file outside the domain root, or excluded by `ignore`, is not
-  // the build's, and a use of one is case c of `MESH_CONCEPT_PLACE`).
+  // the build's, and a use of one is case c of `mesh_concept_place`).
   const scanReported = new Set<string>();
   for (const [i, input] of project.files.entries()) {
     const path = resolved[i];
     if (!path) {
       diagnostics.push(
         error(
-          "MESH_ENTITY_PATH",
+          "mesh_config_entity_path",
           "Entity file path must resolve inside the project",
           positionAt("", "mesh.config.ts", 0),
         ),
@@ -2849,7 +2849,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
   const parsedSurfaces: { source: string; path: NonNullable<ReturnType<typeof resolveEntityFile>>; ir: NonNullable<ReturnType<typeof parseEntitySource>["ir"]> }[] = [];
   for (const { input, path } of surfaceInputs) {
     if (!path) {
-      diagnostics.push(error("MESH_ENTITY_PATH", "Surface file path must resolve inside the project", positionAt("", "mesh.config.ts", 0)));
+      diagnostics.push(error("mesh_config_entity_path", "Surface file path must resolve inside the project", positionAt("", "mesh.config.ts", 0)));
       continue;
     }
     declaredByPath.set(path.absolute, { kind: "surface", declares: [] });
@@ -2885,12 +2885,12 @@ export function buildModel(project: ProjectDescription): BuildResult {
       try {
         concepts.push(buildConcept(roots[0], ir.body, ir.imports, input.source, file, path.absolute, diagnostics, normalizePath(relative(domainRoot, dirname(path.absolute)))));
       } catch (cause) {
-        diagnostics.push(error("MESH_MODEL_SHAPE", cause instanceof Error ? cause.message : String(cause), positionAt(input.source, file, roots[0].nameSpan.sourceStart)));
+        diagnostics.push(error("mesh_model_shape", cause instanceof Error ? cause.message : String(cause), positionAt(input.source, file, roots[0].nameSpan.sourceStart)));
       }
       continue;
     }
     // A file directly in a `concepts` folder is a concept file to MX, whatever it declares: one that declares something
-    // else, or nothing at all, is `MESH_CONCEPT_PLACE` (case b, the hook's own message) and is not built.
+    // else, or nothing at all, is `mesh_concept_place` (case b, the hook's own message) and is not built.
     if (inConceptsFolder(path.absolute)) {
       for (const problem of conceptFileProblems(ir.body, tagNameOfFile(path.absolute), path.absolute))
         diagnostics.push(error(problem.code, problem.message, positionAt(input.source, file, problem.offset)));
@@ -2899,7 +2899,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     // A surface lives in the surfaces folder, never in the domain (R3, OD2): not built.
     if (roots.length === 1 && roots[0]!.name === "surface") {
       const name = atomOf(attr(roots[0]!, "name"))?.name ?? "name";
-      diagnostics.push(error("MESH_SURFACE_PATH", "A surface file lives in the surfaces folder, not in the domain: the domain never imports a surface",
+      diagnostics.push(error("mesh_surface_path", "A surface file lives in the surfaces folder, not in the domain: the domain never imports a surface",
         positionAt(input.source, file, roots[0]!.nameSpan.sourceStart),
         surfacesLabel === undefined
           ? `move it to a surfaces folder, \`src/surfaces/${name}/\`, and set \`surfaces: "src/surfaces"\` in mesh.config.ts`
@@ -2909,7 +2909,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     if (roots.length !== 1)
       diagnostics.push(
         error(
-          "MESH_DUPLICATE_ENTITY",
+          "mesh_name_duplicate_entity",
           `${ROOT_NOUN[roots[0]?.name ?? ""] ?? ROOT_NOUN.entity} file must contain exactly one ${roots[0]?.name ?? "entity"}`,
           positionAt(input.source, file, roots[1]?.nameSpan.sourceStart ?? 0),
         ),
@@ -2928,7 +2928,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
       if (root.name === "mixin") {
         if (root === roots[0])
           for (const entry of ir.imports)
-            diagnostics.push(error("MESH_UNKNOWN_IMPORT",
+            diagnostics.push(error("mesh_reference_unknown_import",
               "A mixin file takes no import: its lines are read in each entity that uses it, and what they name must be the entity's own members",
               positionAt(input.source, file, entry.span.sourceStart), "remove the import"));
         continue;
@@ -2968,7 +2968,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
             (from, exported) => {
               if (from === MESHFW_MIXINS) return shippedMixin(exported);
               const mixin = mixinsByPath.get(resolve(rootPath, dirname(file), from));
-              // A name the file does not declare is the import check's `MESH_UNKNOWN_IMPORT` (R11): nothing is read.
+              // A name the file does not declare is the import check's `mesh_reference_unknown_import` (R11): nothing is read.
               return mixin?.name === exported ? mixin : undefined;
             },
             includersOf,
@@ -2979,7 +2979,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
       } catch (cause) {
         diagnostics.push(
           error(
-            "MESH_MODEL_SHAPE",
+            "mesh_model_shape",
             cause instanceof Error ? cause.message : String(cause),
             positionAt(input.source, file, root.nameSpan.sourceStart),
           ),
@@ -2998,11 +2998,11 @@ export function buildModel(project: ProjectDescription): BuildResult {
     const first = roots[0];
     if (!first) continue;
     if (roots.length > 1)
-      diagnostics.push(error("MESH_DUPLICATE_ENTITY", "A surface file must contain exactly one surface", positionAt(source, file, roots[1]!.nameSpan.sourceStart)));
+      diagnostics.push(error("mesh_name_duplicate_entity", "A surface file must contain exactly one surface", positionAt(source, file, roots[1]!.nameSpan.sourceStart)));
     const position = positionAt(source, file, first.nameSpan.sourceStart);
     const name = atomOf(attr(first, "name"))?.name;
     if (first.name !== "surface") {
-      diagnostics.push(error("MESH_SURFACE_PATH", `\`${file}\` declares \`${first.name}${name === undefined ? "" : ` :${name}`}\`; the surfaces folder holds surface files only`, position, `move it under the domain folder (\`${domainLabel}\`)`));
+      diagnostics.push(error("mesh_surface_path", `\`${file}\` declares \`${first.name}${name === undefined ? "" : ` :${name}`}\`; the surfaces folder holds surface files only`, position, `move it under the domain folder (\`${domainLabel}\`)`));
       continue;
     }
     if (name === undefined) continue; // MX reports the missing name
@@ -3010,7 +3010,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     if (folder !== name) {
       const target = `${surfacesLabel === "." ? "" : `${surfacesLabel}/`}${name}/`;
       const renamed = /^[A-Za-z_][A-Za-z0-9_]*$/.test(folder) ? `, or rename the surface \`:${folder}\`` : "";
-      diagnostics.push(error("MESH_SURFACE_PATH", `Surface :${name} is declared in \`${file}\`; a surface file lives in the folder named after its surface, \`${target}\``, position, `move the file to \`${target}\`${renamed}`));
+      diagnostics.push(error("mesh_surface_path", `Surface :${name} is declared in \`${file}\`; a surface file lives in the folder named after its surface, \`${target}\``, position, `move the file to \`${target}\`${renamed}`));
       continue;
     }
     try {
@@ -3020,14 +3020,14 @@ export function buildModel(project: ProjectDescription): BuildResult {
       pendingSurfaces.push(built.pending);
       surfaceImports.push({ file, source, imports: built.imports });
     } catch (cause) {
-      diagnostics.push(error("MESH_MODEL_SHAPE", cause instanceof Error ? cause.message : String(cause), position));
+      diagnostics.push(error("mesh_model_shape", cause instanceof Error ? cause.message : String(cause), position));
     }
   }
   {
     const firstSurface = new Map<string, string>();
     for (const surface of surfaces) {
       if (firstSurface.has(surface.name))
-        diagnostics.push(error("MESH_DUPLICATE_ENTITY", `Duplicate surface ${surface.name}; first declared in ${firstSurface.get(surface.name)}`, surface.position));
+        diagnostics.push(error("mesh_name_duplicate_entity", `Duplicate surface ${surface.name}; first declared in ${firstSurface.get(surface.name)}`, surface.position));
       else firstSurface.set(surface.name, surface.file);
     }
   }
@@ -3040,9 +3040,9 @@ export function buildModel(project: ProjectDescription): BuildResult {
     const position = positionAt(candidate.source, candidate.file, candidate.root.nameSpan.sourceStart);
     if (dirname(candidate.absolute) !== domainRoot || !isArchitectureFileName(candidate.absolute)) {
       const target = domainLabel === "." ? architectureFileText : `${domainLabel}/${architectureFileText}`;
-      diagnostics.push(error("MESH_ARCHITECTURE_FILE", `The architecture file is ${architectureFileText} directly in the domain root (${domainLabel === "." ? "the project root" : domainLabel}), and this is ${candidate.file}`, position, `move it to ${target}`));
+      diagnostics.push(error("mesh_architecture_file", `The architecture file is ${architectureFileText} directly in the domain root (${domainLabel === "." ? "the project root" : domainLabel}), and this is ${candidate.file}`, position, `move it to ${target}`));
     } else if (architectureFile !== undefined)
-      diagnostics.push(error("MESH_ARCHITECTURE_FILE", `A project has one architecture file, and ${architectureFile} is it`, position, "remove this file"));
+      diagnostics.push(error("mesh_architecture_file", `A project has one architecture file, and ${architectureFile} is it`, position, "remove this file"));
     else {
       architectureFile = candidate.file;
       architectureSettings = readArchitectureFile(candidate, diagnostics);
@@ -3053,7 +3053,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     const first = new Map<string, string>();
     for (const declaration of list) {
       if (first.has(declaration.fqn))
-        diagnostics.push(error("MESH_DUPLICATE_ENTITY", `Duplicate ${kind} ${declaration.fqn}; first declared in ${first.get(declaration.fqn)}`, declaration.position));
+        diagnostics.push(error("mesh_name_duplicate_entity", `Duplicate ${kind} ${declaration.fqn}; first declared in ${first.get(declaration.fqn)}`, declaration.position));
       else first.set(declaration.fqn, declaration.file);
     }
   }
@@ -3062,17 +3062,17 @@ export function buildModel(project: ProjectDescription): BuildResult {
   const firstAggregate = new Map<string, string>();
   for (const aggregate of aggregates) {
     if (firstAggregate.has(aggregate.fqn))
-      diagnostics.push(error("MESH_DUPLICATE_ENTITY", `Duplicate aggregate ${aggregate.fqn}; first declared in ${firstAggregate.get(aggregate.fqn)}`, aggregate.position));
+      diagnostics.push(error("mesh_name_duplicate_entity", `Duplicate aggregate ${aggregate.fqn}; first declared in ${firstAggregate.get(aggregate.fqn)}`, aggregate.position));
     else firstAggregate.set(aggregate.fqn, aggregate.file);
   }
   if (events.length) document.events = events;
   // Two services of one FQN (R7): one error at the later file. A service and an entity, event or command whose class names
-  // collide in one module meet at `MESH_EMIT_NAME` when code is generated, as an entity and an event do.
+  // collide in one module meet at `mesh_emit_name` when code is generated, as an entity and an event do.
   {
     const firstService = new Map<string, string>();
     for (const service of services) {
       if (firstService.has(service.fqn))
-        diagnostics.push(error("MESH_DUPLICATE_ENTITY", `Duplicate service ${service.fqn}; first declared in ${firstService.get(service.fqn)}`, service.position));
+        diagnostics.push(error("mesh_name_duplicate_entity", `Duplicate service ${service.fqn}; first declared in ${firstService.get(service.fqn)}`, service.position));
       else firstService.set(service.fqn, service.file);
     }
   }
@@ -3092,7 +3092,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     for (const declaration of later) {
       const first = claimed.get(declaration.fqn);
       if (first && (first.kind === "concept" || declaration.kind === "concept"))
-        diagnostics.push(error("MESH_DUPLICATE_ENTITY", `Duplicate name ${declaration.fqn}: ${first.kind} in ${first.file} and ${declaration.kind} in ${declaration.file}`, declaration.position));
+        diagnostics.push(error("mesh_name_duplicate_entity", `Duplicate name ${declaration.fqn}: ${first.kind} in ${first.file} and ${declaration.kind} in ${declaration.file}`, declaration.position));
       else if (!first) claimed.set(declaration.fqn, declaration);
     }
   }
@@ -3125,7 +3125,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     if (identities.has(entity.fqn))
       diagnostics.push(
         error(
-          "MESH_DUPLICATE_ENTITY",
+          "mesh_name_duplicate_entity",
           `Duplicate entity ${entity.fqn}; first declared in ${identities.get(entity.fqn)}`,
           entity.position,
         ),
@@ -3144,13 +3144,13 @@ export function buildModel(project: ProjectDescription): BuildResult {
       const target = resolve(rootPath, dirname(entity.file), imported.from);
       // Nothing imports a surface file (R4, R5): neither the domain nor another surface.
       if (hasMeshExtension(imported.from) && (surfacePaths.has(target) || declaredByPath.get(target)?.kind === "surface")) {
-        diagnostics.push(error("MESH_UNKNOWN_ENTITY", `${imported.from} is a surface file: ${surfaceOwners.has(entity.file) ? "a surface imports only files under the domain folder" : "the domain never imports a surface"}`, imported.position, "remove the import"));
+        diagnostics.push(error("mesh_reference_unknown_entity", `${imported.from} is a surface file: ${surfaceOwners.has(entity.file) ? "a surface imports only files under the domain folder" : "the domain never imports a surface"}`, imported.position, "remove the import"));
         continue;
       }
       // No file imports a service file (OD-12): a service calls entities, and the domain calls no service; application code does.
       if (hasMeshExtension(imported.from) && declaredByPath.get(target)?.kind === "service") {
         const name = declaredByPath.get(target)!.declares[0]?.name ?? "";
-        diagnostics.push(error("MESH_UNKNOWN_IMPORT",
+        diagnostics.push(error("mesh_reference_unknown_import",
           serviceOwners.has(entity.file) ? `${imported.from} declares the service ${name}, and a service calls entities, not other services`
           : surfaceOwners.has(entity.file) ? `${imported.from} declares the service ${name}, and a surface's lines name entities`
           : `${imported.from} declares a service: ${aggregateOwners.has(entity.file) ? "an aggregate file" : "an entity file"} cannot import a service; call the service from application code`,
@@ -3163,7 +3163,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
       // A concept is never imported: its use is a line head, found in the nearest `concepts` folder (R9).
       if (hasMeshExtension(imported.from) && declaredByPath.get(target)?.kind === "concept") {
         const concept = declaredByPath.get(target)!.declares[0]?.name ?? tagNameOfFile(target);
-        diagnostics.push(error("MESH_UNKNOWN_IMPORT", `${concept} is a concept, and a concept is never imported: write \`${concept} :price\` and Mesh finds it in the nearest \`concepts\` folder`, imported.position, "remove the import"));
+        diagnostics.push(error("mesh_reference_unknown_import", `${concept} is a concept, and a concept is never imported: write \`${concept} :price\` and Mesh finds it in the nearest \`concepts\` folder`, imported.position, "remove the import"));
         continue;
       }
       // The architecture file declares nothing to import (R8): each binding of a named import, or the namespace import once.
@@ -3171,9 +3171,9 @@ export function buildModel(project: ProjectDescription): BuildResult {
         const bindings = imported.namespace ? [] : importDetails.get(imported)?.bindings ?? [];
         const source = sourceOf(entity.file);
         if (!bindings.length)
-          diagnostics.push(error("MESH_UNKNOWN_IMPORT", `${imported.from} is the architecture file, which declares nothing to import`, imported.position, "remove the import"));
+          diagnostics.push(error("mesh_reference_unknown_import", `${imported.from} is the architecture file, which declares nothing to import`, imported.position, "remove the import"));
         for (const binding of bindings)
-          diagnostics.push(error("MESH_UNKNOWN_IMPORT", `\`${binding.imported}\` is not what ${imported.from} declares: it is the architecture file, which declares nothing to import`, positionAt(source, entity.file, binding.offset), "remove the import"));
+          diagnostics.push(error("mesh_reference_unknown_import", `\`${binding.imported}\` is not what ${imported.from} declares: it is the architecture file, which declares nothing to import`, positionAt(source, entity.file, binding.offset), "remove the import"));
       }
       if (hasMeshExtension(imported.from) && declared?.declares.length) {
         // An aggregate's own name is no value and binds nothing: only what the file declares besides it is importable.
@@ -3183,7 +3183,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
         for (const binding of imported.namespace ? [] : importDetails.get(imported)?.bindings ?? []) {
           if (!importable(declared)!.some(({ name }) => name === binding.imported)) {
             const source = sourceOf(entity.file);
-            diagnostics.push(error("MESH_UNKNOWN_IMPORT", aggregate?.name === binding.imported
+            diagnostics.push(error("mesh_reference_unknown_import", aggregate?.name === binding.imported
               ? `\`${binding.imported}\` is the aggregate ${imported.from} declares, and an aggregate is no value: import the events or commands it declares${importableNames.length ? ` (${importableNames.join(", ")})` : ", and it declares none"}`
               : `\`${binding.imported}\` is not what ${imported.from} declares; it declares ${importableNames.length ? importableNames.join(", ") : `the aggregate \`${aggregate?.name}\` only, which is no value`}`,
               positionAt(source, entity.file, binding.offset)));
@@ -3207,13 +3207,13 @@ export function buildModel(project: ProjectDescription): BuildResult {
       });
       const ignoredHit = ignoredByPath.get(target);
       if (ignoredHit)
-        diagnostics.push(error("MESH_IGNORED_IMPORT", `${entity.file} imports ${imported.from}, which \`ignore\` in mesh.config.ts excludes (pattern ${JSON.stringify(ignoredHit.pattern)}); import a file that is not ignored, or remove the pattern`, imported.position));
+        diagnostics.push(error("mesh_reference_ignored_import", `${entity.file} imports ${imported.from}, which \`ignore\` in mesh.config.ts excludes (pattern ${JSON.stringify(ignoredHit.pattern)}); import a file that is not ignored, or remove the pattern`, imported.position));
       else if (found && hasMeshExtension(imported.from) && !virtualFiles.has(target))
-        diagnostics.push(error("MESH_UNKNOWN_ENTITY", `${imported.from} exists but is not under the configured entity directories`, imported.position));
+        diagnostics.push(error("mesh_reference_unknown_entity", `${imported.from} exists but is not under the configured entity directories`, imported.position));
       if (!found)
         diagnostics.push(
           error(
-            "MESH_UNKNOWN_IMPORT",
+            "mesh_reference_unknown_import",
             `Cannot resolve import ${JSON.stringify(imported.from)} inside the project`,
             imported.position,
           ),
@@ -3250,7 +3250,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
   if (invalid)
     diagnostics.push(
       error(
-        "MESH_NON_JSON",
+        "mesh_emit_non_json",
         `Model is not JSON-compatible: ${invalid}`,
         document.entities[0]?.position ?? positionAt("", "mesh.config.ts", 0),
       ),

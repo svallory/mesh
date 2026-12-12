@@ -71,7 +71,7 @@ describe("binding, module and index views", () => {
   });
 
   test("an action whose handle in `actions` spells a table handle (`noteTable`) builds: #mesh re-exports no table handle, only `tables`", async () => {
-    // Before the module indexes, `#mesh` re-exported `noteTable` from the schema and this was MESH_EMIT_NAME.
+    // Before the module indexes, `#mesh` re-exported `noteTable` from the schema and this was mesh_emit_name.
     const table = "entity :Table\n  attributes\n    uuid :id primary-key\n  actions\n    read :note\n";
     const files = await generateFiles({ document: documentOf({ "a/note.mesh.mx": note, "b/table.mesh.mx": table }), config: configOf("/project", ".mesh") });
     expect(files.find((file) => file.path === ".mesh/domain/b/index.ts")!.contents).toContain('export { Table } from "./table.actions";');
@@ -342,7 +342,7 @@ describe("entity names never break the generated files", () => {
       "  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :__proto__ entity=Odd nullable\n  actions auto=[:read]\n",
     ]) {
       const refused = buildModel({ root: "/project", files: [{ file: "odd.mesh.mx", source: `entity :Odd\n${member}` }] });
-      expect(refused.diagnostics.map((d) => [d.code, d.message])).toEqual([["MESH_ATTRIBUTE_NAME", message]]);
+      expect(refused.diagnostics.map((d) => [d.code, d.message])).toEqual([["mesh_name_attribute", message]]);
     }
   });
 

@@ -159,27 +159,27 @@ describe("a concept member's column (ADR-0092)", () => {
   });
 });
 
-describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
+describe("mesh_schema_* build errors, in Postgres's words", () => {
   const long = "t".repeat(64);
   test.each([
     ['po"sts', "double quote"],
     ["po\\u0001sts", "control character"],
-  ])("MESH_SCHEMA_IDENTIFIER: a table name the schema tools cannot quote (%s)", (written) => {
+  ])("mesh_schema_identifier: a table name the schema tools cannot quote (%s)", (written) => {
     const name = JSON.parse(`"${written.replace(/"/g, '\\"').replace("\\\\u", "\\u")}"`) as string;
     const source = `entity :Post table=${JSON.stringify(name)}\n  attributes\n    uuid :id primary-key\n`;
     const error = emitError(() => schemaView(input({ "post.mesh.mx": source })));
     expect(error.diagnostic).toEqual({
-      severity: "error", code: "MESH_SCHEMA_IDENTIFIER",
+      severity: "error", code: "mesh_schema_identifier",
       message: `"${name}" cannot be used as a Postgres table name: it contains a character that the schema tools cannot quote safely (double quote or control character)`,
       position: { file: "src/domain/post.mesh.mx", line: 1, column: 0, offset: 0 },
       hint: "Remove double quotes and ASCII control characters from the table name",
     });
   });
 
-  test("MESH_SCHEMA_IDENTIFIER: a table name longer than 63 bytes; 63 bytes is legal", () => {
+  test("mesh_schema_identifier: a table name longer than 63 bytes; 63 bytes is legal", () => {
     const error = emitError(() => schemaView(input({ "post.mesh.mx": entity("Post", long) })));
     expect(error.diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_IDENTIFIER",
+      code: "mesh_schema_identifier",
       message: `"${long}" cannot be used as a Postgres table name: Postgres keeps the first 63 bytes of a name and would store it as "${"t".repeat(63)}"`,
       hint: 'Give the table a name of at most 63 bytes with table="..."',
     });
@@ -194,13 +194,13 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(schemaView(input({ "post.mesh.mx": entity("Post", "é".repeat(31)) })).tables).toHaveLength(1);
   });
 
-  test("MESH_SCHEMA_IDENTIFIER: a column name longer than 63 bytes, at the attribute", () => {
+  test("mesh_schema_identifier: a column name longer than 63 bytes, at the attribute", () => {
     const document = input({ "user.mesh.mx": user }).document;
     const changed = structuredClone(document.entities[0]!);
     changed.attributes[1]!.name = "s".repeat(64);
     const error = emitError(() => schemaView({ document: { entities: [changed] }, config }));
     expect(error.diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_IDENTIFIER", position: { file: "src/domain/user.mesh.mx", line: 4, column: 4 },
+      code: "mesh_schema_identifier", position: { file: "src/domain/user.mesh.mx", line: 4, column: 4 },
       message: `"${"s".repeat(64)}" cannot be used as a Postgres column name: Postgres keeps the first 63 bytes of a name and would store it as "${"s".repeat(63)}"`,
       hint: "Give the attribute a name of at most 63 bytes",
     });
@@ -208,12 +208,12 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(emitError(() => schemaView({ document: { entities: [changed] }, config })).diagnostic.hint).toBe("Remove double quotes and ASCII control characters from the column name");
   });
 
-  test("MESH_SCHEMA_IDENTIFIER: a unique constraint whose derived name is over 63 bytes while each part is under it", () => {
+  test("mesh_schema_identifier: a unique constraint whose derived name is over 63 bytes while each part is under it", () => {
     const table = "t".repeat(30);
     const attribute = "s".repeat(30);
     const error = emitError(() => schemaView(input({ "post.mesh.mx": entity("Post", table, `    string :${attribute} unique\n`) })));
     expect(error.diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_IDENTIFIER",
+      code: "mesh_schema_identifier",
       message: `The unique constraint of Post.${attribute} would be named "${table}_${attribute}_unique", 68 bytes; Postgres keeps the first 63, so every push would see a difference`,
       hint: "Shorten the table or the attribute name",
       position: { line: 4, column: 4 },
@@ -223,26 +223,26 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(schemaView(input({ "post.mesh.mx": entity("Post", "t".repeat(25), `    string :${"s".repeat(30)} unique\n`) })).tables[0]!.columns[1]!.unique).toBe(true);
   });
 
-  test("MESH_SCHEMA_DUPLICATE_TABLE: two entities on one table name", () => {
+  test("mesh_schema_duplicate_table: two entities on one table name", () => {
     const error = emitError(() => schemaView(input({
       "a/post.mesh.mx": entity("Post", "posts"),
       "b/note.mesh.mx": entity("Note", "posts"),
     })));
     expect(error.diagnostic).toEqual({
-      severity: "error", code: "MESH_SCHEMA_DUPLICATE_TABLE",
+      severity: "error", code: "mesh_schema_duplicate_table",
       message: 'Entities b.Note (src/domain/b/note.mesh.mx) and a.Post (src/domain/a/post.mesh.mx) both use the Postgres table "posts"',
       position: { file: "src/domain/a/post.mesh.mx", line: 1, column: 0, offset: 0 },
       hint: 'Set table="..." on one of the two entities',
     });
   });
 
-  test("MESH_SCHEMA_DUPLICATE_TABLE: an entity on a core table of a project that declares an event", () => {
+  test("mesh_schema_duplicate_table: an entity on a core table of a project that declares an event", () => {
     const error = emitError(() => schemaView(input({
       "billing/invoice.mesh.mx": 'entity :Invoice\n  attributes\n    uuid :id primary-key\n', "billing/invoice-paid.mesh.mx": "event :InvoicePaid\n  string :note\n",
       "billing/log.mesh.mx": entity("Log", "mesh_outbox"),
     })));
     expect(error.diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_DUPLICATE_TABLE",
+      code: "mesh_schema_duplicate_table",
       message: 'Entity billing.Log (src/domain/billing/log.mesh.mx) uses the Postgres table "mesh_outbox", which is Mesh\'s own once the project declares an event: it holds the outbox',
       hint: 'Set table="..." on the entity to another name',
     });
@@ -257,13 +257,13 @@ describe("MESH_SCHEMA_* build errors, in Postgres's words", () => {
     expect(view.tables[1]!.columns.map((column) => column.key)).toEqual(["id", "title", "Title"]);
   });
 
-  test("MESH_SCHEMA_DUPLICATE_COLUMN: an attribute and a relationship key column of one exact name", () => {
+  test("mesh_schema_duplicate_column: an attribute and a relationship key column of one exact name", () => {
     const document = input({ "blog/post.mesh.mx": post, "blog/user.mesh.mx": user }).document;
     const changed = structuredClone(document.entities.find((e) => e.name === "Post")!);
     changed.attributes[1]!.name = "authorId";
     const error = emitError(() => schemaView({ document: { entities: [changed] }, config }));
     expect(error.diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_DUPLICATE_COLUMN", message: '"authorId" and "authorId" in entity blog.Post are the same Postgres column', hint: "Rename one",
+      code: "mesh_schema_duplicate_column", message: '"authorId" and "authorId" in entity blog.Post are the same Postgres column', hint: "Rename one",
     });
   });
 });
@@ -371,11 +371,11 @@ describe("the multi-process core tables", () => {
     expect(schemaView(withBus(input({ "account.mesh.mx": account }), MULTI)).tables.map((table) => table.entity)).toEqual(["Account"]);
   });
 
-  test("an entity whose table is mesh_delivery_process is MESH_SCHEMA_DUPLICATE_TABLE only in a project whose bus declares multi-process", () => {
+  test("an entity whose table is mesh_delivery_process is mesh_schema_duplicate_table only in a project whose bus declares multi-process", () => {
     const clash = "entity :Proc table=\"mesh_delivery_process\"\n  attributes\n    uuid :id primary-key\n";
     const emit = input({ "proc.mesh.mx": clash, "paid.mesh.mx": event });
     expect(emitError(() => schemaView(withBus(emit, MULTI))).diagnostic).toMatchObject({
-      code: "MESH_SCHEMA_DUPLICATE_TABLE",
+      code: "mesh_schema_duplicate_table",
       message: 'Entity Proc (src/domain/proc.mesh.mx) uses the Postgres table "mesh_delivery_process", which is Mesh\'s own once the project\'s bus declares multi-process: it holds the processes that deliver',
       hint: 'Set table="..." on the entity to another name',
     });

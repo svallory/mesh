@@ -20,14 +20,14 @@ export function capabilityDiagnostics(document: ModelDocument, adapter: DataAdap
   for (const entity of document.entities) {
     const key = entity.attributes.find((attribute) => attribute.primaryKey);
     if (key?.type === "integer" && !declared.includes("integer-key-fill")) {
-      diagnostics.push(error("MESH_CAPABILITY",
+      diagnostics.push(error("mesh_config_capability",
         `Entity ${entity.fqn} has the integer primary key :${key.name}, which the data layer fills, and the data adapter "${adapter.name}" does not declare the integer-key-fill capability`,
         key.position, `Use a data adapter that declares integer-key-fill, or make :${key.name} a uuid`));
     }
     for (const field of entity.computed) {
       const operation = rollupOperation(entity, field);
       if (field.rollup && operation && !declared.includes("aggregates")) {
-        diagnostics.push(error("MESH_CAPABILITY",
+        diagnostics.push(error("mesh_config_capability",
           `Entity ${entity.fqn} has the ${field.rollup.fn} rollup :${field.name}, which calls the data layer's ${operation}, and the data adapter "${adapter.name}" does not declare the aggregates capability`,
           field.position, "Use a data adapter that declares aggregates, or remove the rollup"));
       }
@@ -35,7 +35,7 @@ export function capabilityDiagnostics(document: ModelDocument, adapter: DataAdap
       const route = field.rollup ? rollupRoute(document, entity, field) : undefined;
       if (field.rollup && route?.joined && !declared.includes("joins")) {
         const crosses = route.relationships > 1 ? `crosses ${route.relationships} relationships` : "goes through a link entity";
-        diagnostics.push(error("MESH_CAPABILITY",
+        diagnostics.push(error("mesh_config_capability",
           `Entity ${entity.fqn} has the ${field.rollup.fn} rollup :${field.name}, whose path &${field.rollup.of} ${crosses}, which needs a join, and the data adapter "${adapter.name}" does not declare the joins capability`,
           field.position, "Use a data adapter that declares joins, or compute the value in a computed field's body from the loaded relationships"));
       }
@@ -50,7 +50,7 @@ export function capabilityDiagnostics(document: ModelDocument, adapter: DataAdap
       const lowered = place.lower();
       if (!lowered.ok) continue; // the build reported it
       if (!declared.includes("conditions")) {
-        diagnostics.push(error("MESH_CAPABILITY",
+        diagnostics.push(error("mesh_config_capability",
           `${place.subject} runs as SQL, and the data adapter "${adapter.name}" does not declare the conditions capability, so it would ignore the ${place.kind === "sort" ? "order" : "condition"}`,
           place.position, "Use a data adapter that declares conditions"));
         continue;
@@ -62,7 +62,7 @@ export function capabilityDiagnostics(document: ModelDocument, adapter: DataAdap
           const relation = crossing.path.startsWith("&") ? entity.relationships.find((r) => r.name === name && r.kind === "belongs-to") : undefined;
           const target = relation && document.entities.find((e) => resolve(e.file) === resolve(dirname(entity.file), relation.entity.from));
           const key = target?.attributes.find((a) => a.primaryKey)?.name;
-          diagnostics.push(error("MESH_CAPABILITY",
+          diagnostics.push(error("mesh_config_capability",
             `${place.subject} reads ${crossing.path} through a relationship, which runs as a subquery, and the data adapter "${adapter.name}" does not declare the joins capability`,
             crossing.position, key ? `Use a data adapter that declares joins, or compare the related record's key (\`&${name}.${key}\`), which needs no join` : "Use a data adapter that declares joins"));
         }
@@ -75,11 +75,11 @@ export function capabilityDiagnostics(document: ModelDocument, adapter: DataAdap
  * The checks of `events` that need the model or both manifests (spec, Events and commands, "Configuration and the
  * events module"): a project that declares an event sets `events.bus`, with no default (`mesh_config_events`), and each
  * capability `events.requires` lists is declared by the bus (a bus capability) or by the data adapter (a data
- * capability), else `MESH_CAPABILITY` naming the capability and the adapter; and `events.renamed` maps former FQNs that no
+ * capability), else `mesh_config_capability` naming the capability and the adapter; and `events.renamed` maps former FQNs that no
  * event declares to declared events (`renamedProblems`), each problem a `mesh_config_events` at the `renamed` key
  * (`positions.renamed`, else `at`); and a per-event `events.keep` names declared events (`keepEventsProblems`, a former FQN
  * of a valid `renamed` read as its event), each problem a `mesh_config_events` at the `keep` key; and a handler of a `handlers` section needs a bus that declares `ordered-delivery`, else
- * `MESH_CAPABILITY` at its line. `checkEvents` in `config.ts` has already refused a bus that is not one, a name that
+ * `mesh_config_capability` at its line. `checkEvents` in `config.ts` has already refused a bus that is not one, a name that
  * is no capability and a `renamed` of the wrong shape.
  */
 export function eventsDiagnostics(
@@ -110,7 +110,7 @@ export function eventsDiagnostics(
   // handler; a handler of a `handlers` section is in the model, so the build reports it first, at the line (ruling D44, Q12).
   if (bus !== undefined && !(bus.manifest.capabilities as readonly string[]).includes("ordered-delivery"))
     for (const handler of sectionHandlers(document))
-      diagnostics.push(error("MESH_CAPABILITY",
+      diagnostics.push(error("mesh_config_capability",
         `Handler ${handler.key} needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus "${bus.manifest.adapter}" does not declare it`,
         handler.position, "Use a bus that declares ordered-delivery, such as localBus()"));
   const busNames: readonly string[] = BUS_CAPABILITIES;
@@ -118,17 +118,17 @@ export function eventsDiagnostics(
   for (const name of config.events?.requires ?? []) {
     if (busNames.includes(name)) {
       if (bus === undefined) {
-        diagnostics.push(error("MESH_CAPABILITY", `events.requires lists the bus capability ${name}, and mesh.config.ts sets no events.bus to declare it`, at,
+        diagnostics.push(error("mesh_config_capability", `events.requires lists the bus capability ${name}, and mesh.config.ts sets no events.bus to declare it`, at,
           "Set events.bus to a bus that declares it, or remove it from events.requires"));
       } else if (!(bus.manifest.capabilities as readonly string[]).includes(name)) {
-        diagnostics.push(error("MESH_CAPABILITY", `events.requires lists ${name}, and the event bus "${bus.manifest.adapter}" does not declare it`, at,
+        diagnostics.push(error("mesh_config_capability", `events.requires lists ${name}, and the event bus "${bus.manifest.adapter}" does not declare it`, at,
           // The local bus declares multi-process when it is made for several processes: the fix names its option.
           name === "multi-process" && bus.manifest.adapter === "local"
             ? "Use localBus({ processes: \"many\" }), or remove it from events.requires"
             : `Use a bus that declares ${name}, or remove it from events.requires`));
       }
     } else if (!data.includes(name)) {
-      diagnostics.push(error("MESH_CAPABILITY", `events.requires lists ${name}, and the data adapter "${config.data.name}" does not declare it`, at,
+      diagnostics.push(error("mesh_config_capability", `events.requires lists ${name}, and the data adapter "${config.data.name}" does not declare it`, at,
         `Use a data adapter that declares ${name}, or remove it from events.requires`));
     }
   }

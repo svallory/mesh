@@ -21,7 +21,7 @@ async function projectRoot(): Promise<string> {
 async function readError(root: string): Promise<EmitError> {
   try { await loadTemplates(GENERATORS, root); }
   catch (cause) { if (cause instanceof EmitError) return cause; throw cause; }
-  throw new Error("expected MESH_TEMPLATE_READ");
+  throw new Error("expected mesh_emit_template_read");
 }
 const at = (file: string) => ({ file, line: 1, column: 0, offset: 0 });
 
@@ -64,12 +64,12 @@ describe("template lookup", () => {
   });
 });
 
-describe("MESH_TEMPLATE_READ", () => {
+describe("mesh_emit_template_read", () => {
   test("a directory at the template's path", async () => {
     const root = await projectRoot();
     await mkdir(join(root, ".mesh-generators/types.ts.jig"), { recursive: true });
     const error = await readError(root);
-    expect(error.diagnostic.code).toBe("MESH_TEMPLATE_READ");
+    expect(error.diagnostic.code).toBe("mesh_emit_template_read");
     expect(error.diagnostic.position).toEqual(at(".mesh-generators/types.ts.jig"));
     expect(error.diagnostic.message).toBe('The template ".mesh-generators/types.ts.jig" is not a regular file; delete or move it');
   });
