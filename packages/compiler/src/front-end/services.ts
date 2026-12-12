@@ -35,12 +35,12 @@ const NO_RECORD = (name: string) =>
  * actions it names, the one-entity warning, policies with no check) is `checkServices`' (`model/services.ts`).
  *
  * The file imports entity files, helper modules and `Mesh` from "meshfw" (OD-12): a binding of an event or a command,
- * from a file of its own or an owner's inline declaration, is `MESH_UNKNOWN_IMPORT` and binds nothing, so a reference
+ * from a file of its own or an owner's inline declaration, is `mesh_reference_unknown_import` and binds nothing, so a reference
  * through it reports nothing more. An import of another service file binds nothing already (`fileImports`) and is the
  * import check's to report (`buildModel`). Every function is plain code (`ConvertContext.service`); the body is a `run`
  * step, the policies' functions `why: "service"`. A service has no record: `self`, `before` and `&name` in any of its
- * functions are `MESH_EXPR_FREE_VARIABLE`. A name the body writes for an entity, or a member of a namespace import, that
- * no `uses` line of the operation lists is `MESH_SERVICE_USES` at the `run` line (OD-4, the build half).
+ * functions are `mesh_expression_free_variable`. A name the body writes for an entity, or a member of a namespace import, that
+ * no `uses` line of the operation lists is `mesh_service_uses` at the `run` line (OD-4, the build half).
  */
 export function buildService(
   root: Tag,
@@ -57,13 +57,13 @@ export function buildService(
   const written = declaredName(root);
   const name = classNameOf(written);
   if (!isClassName(name))
-    fail("MESH_NAME", `Service :${written} makes no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter, such as :Work`, root);
+    fail("mesh_name_invalid", `Service :${written} makes no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter, such as :Work`, root);
   const { module, bareUnderscore } = moduleOfFolder(folder);
   if (bareUnderscore)
-    fail("MESH_GROUP_NAME", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
+    fail("mesh_name_group", `Group folder "_" has no name; write "_" followed by a name, such as "_services"`, root);
   for (const segment of module ? module.split("/") : []) {
     if (!/^[A-Za-z0-9_-]+$/.test(segment))
-      fail("MESH_MODULE_NAME", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
+      fail("mesh_name_module", `Module segment ${JSON.stringify(segment)} must contain only letters, digits, - or _`, root);
   }
   const fqn = [...module.split("/").filter(Boolean), name].join(".");
   const service: Service = { name, fqn, file, module, imports: [], operations: [], policies: [], position: pos(root) };
@@ -85,7 +85,7 @@ export function buildService(
     const { entry, index, name: local } = binding;
     if (/^(\$|l\$)/.test(local)) {
       const localOffset = importDetails.get(entry)?.bindings[index]?.localOffset;
-      fail("MESH_HELPER_NAME", `The ${entry.helper ? "helper" : entry.mesh ? "Mesh import" : "entity import"} name ${local} cannot start with $ or l$: generated code uses those prefixes for its own names`, localOffset === undefined ? entry.position : at(localOffset));
+      fail("mesh_name_helper", `The ${entry.helper ? "helper" : entry.mesh ? "Mesh import" : "entity import"} name ${local} cannot start with $ or l$: generated code uses those prefixes for its own names`, localOffset === undefined ? entry.position : at(localOffset));
     }
     // An event or a command (OD-11, OD-12): a service owns none yet, so its file names none. A namespace import of an
     // entity file stays legal even when that file declares events inline: the alias names the file's entity.
@@ -102,7 +102,7 @@ export function buildService(
       : (["event", "command"] as const).find((kind) => kinds.includes(kind));
     if (refused) {
       const declared = entry.namespace ? importable(declaredFile(entry.from))?.[0]?.name ?? local : entry.imported?.[index] ?? local;
-      fail("MESH_UNKNOWN_IMPORT", `A service file imports entity files, helper modules and \`Mesh\` from "meshfw": ${entry.from} declares the ${refused} ${declared}, and a service owns no ${refused}s yet`, entry.position, "remove the import");
+      fail("mesh_reference_unknown_import", `A service file imports entity files, helper modules and \`Mesh\` from "meshfw": ${entry.from} declares the ${refused} ${declared}, and a service owns no ${refused}s yet`, entry.position, "remove the import");
       importNames.delete(local);
       duplicates.add(local);
       continue;
@@ -126,7 +126,7 @@ export function buildService(
     declares: (from) => declaredFile(from) !== undefined,
     names: (from) => importable(declaredFile(from))?.filter((declaration) => declaration.kind === "entity").map(({ name: n }) => n),
     kindOf: (from, n) => importable(declaredFile(from))?.find((declaration) => declaration.name === n)?.kind,
-    code: "MESH_UNKNOWN_ENTITY",
+    code: "mesh_reference_unknown_entity",
   };
 
   /**
@@ -144,7 +144,7 @@ export function buildService(
       a,
       source,
       at,
-      (ref) => fail("MESH_EXPR_FREE_VARIABLE", NO_RECORD(`&${ref.name}`), ref.position, "declare the value as an `input` field and read `input`"),
+      (ref) => fail("mesh_expression_free_variable", NO_RECORD(`&${ref.name}`), ref.position, "declare the value as an `input` field and read `input`"),
       () => {},
       {
         helpers,
@@ -167,17 +167,17 @@ export function buildService(
     );
     for (const root of ["self", "before"])
       if (result.params.includes(root) || result.plain?.roots.includes(root))
-        fail("MESH_EXPR_FREE_VARIABLE", NO_RECORD(root), result.position, "read `input`, `actor` and `context`");
+        fail("mesh_expression_free_variable", NO_RECORD(root), result.position, "read `input`, `actor` and `context`");
     return result;
   };
 
   const operations = tags(root.children).filter((t) => t.name === "operation");
   const named = new Map<string, SourcePosition>();
   const member = (memberName: string, tag: Tag) => {
-    if (named.has(memberName)) fail("MESH_DUPLICATE_MEMBER", `Duplicate member :${memberName}`, tag);
+    if (named.has(memberName)) fail("mesh_name_duplicate_member", `Duplicate member :${memberName}`, tag);
     else named.set(memberName, pos(tag));
     if (memberName === PROTOTYPE_SETTING_NAME)
-      fail("MESH_NAME", `:${memberName} cannot be a member name: __proto__ sets an object's prototype instead of adding a property. Choose another name.`, tag);
+      fail("mesh_name_invalid", `:${memberName} cannot be a member name: __proto__ sets an object's prototype instead of adding a property. Choose another name.`, tag);
   };
   for (const line of operations) {
     const opName = atomOf(attr(line, "name"))?.name ?? "";
@@ -194,7 +194,7 @@ export function buildService(
       for (const [forward, span] of atomForwards(attr(usesLine, "actions"))) {
         const action = { name: String((forward as { value?: unknown }).value), position: at(span.sourceStart) };
         if (actions.some(({ name: n }) => n === action.name))
-          fail("MESH_ATOM_LIST", `actions lists :${action.name} twice`, action.position, `remove the second :${action.name}`);
+          fail("mesh_option_atom_list", `actions lists :${action.name} twice`, action.position, `remove the second :${action.name}`);
         else actions.push(action);
       }
       uses.push({
@@ -207,13 +207,13 @@ export function buildService(
       readers: { at, pos, fail, ...readers },
       memberLine: (inputLine) => {
         if (!isMemberLine(inputLine)) {
-          fail("MESH_SYNTAX", "`<member>` is not a known tag: write a member line as `&name`", inputLine);
+          fail("mesh_syntax_invalid", "`<member>` is not a known tag: write a member line as `&name`", inputLine);
           return undefined;
         }
         const read = readAt(inputLine, at, () => readMemberLine(inputLine, at));
         if (read.diagnostic) diagnostics.push(read.diagnostic);
         else
-          fail("MESH_UNKNOWN_MEMBER", `&${read.value.ref.name} is not a member of ${fqn}: a service has no members; declare the field with its type (\`string :${read.value.ref.name}\`)`, read.value.ref.position, `write \`string :${read.value.ref.name}\`, or the type the field has`);
+          fail("mesh_reference_unknown_member", `&${read.value.ref.name} is not a member of ${fqn}: a service has no members; declare the field with its type (\`string :${read.value.ref.name}\`)`, read.value.ref.position, `write \`string :${read.value.ref.name}\`, or the type the field has`);
         return undefined;
       },
     }).filter((field): field is Argument => field.kind === "argument");
@@ -221,7 +221,7 @@ export function buildService(
     if (!runTag) continue; // MX reports the missing `run`
     const after = attr(runTag, "after");
     if (after)
-      fail("MESH_UNKNOWN_OPTION", "`after` is not an option of an operation's `run`: the body is the whole operation, so there is no write to run after", at("nameSpan" in after && after.nameSpan ? after.nameSpan.sourceStart : attrOffset(after)), "remove `after=:write`");
+      fail("mesh_option_unknown", "`after` is not an option of an operation's `run`: the body is the whole operation, so there is no write to run after", at("nameSpan" in after && after.nameSpan ? after.nameSpan.sourceStart : attrOffset(after)), "remove `after=:write`");
     const reached = new Map<string, string>();
     const run = fn(attr(runTag, "value"), true, reached);
     // The build half of OD-4: every entity the body names, directly or as a namespace member, is one a `uses` line lists.
@@ -243,7 +243,7 @@ export function buildService(
     }
     for (const [key, writtenMember] of reached) if (!listed.has(key)) unlisted.push(writtenMember);
     for (const entityName of [...new Set(unlisted)])
-      fail("MESH_SERVICE_USES", `operation :${opName} of ${fqn} names ${entityName}, which no \`uses\` line of the operation lists: an operation reaches only the entities its \`uses\` lines name`, pos(runTag), `add \`uses entity=${entityName} actions=[...]\` listing what it calls`);
+      fail("mesh_service_uses", `operation :${opName} of ${fqn} names ${entityName}, which no \`uses\` line of the operation lists: an operation reaches only the entities its \`uses\` lines name`, pos(runTag), `add \`uses entity=${entityName} actions=[...]\` listing what it calls`);
     const operation: Operation = { name: opName, uses, input, run, position: pos(line) };
     service.operations.push(operation);
   }
@@ -252,7 +252,7 @@ export function buildService(
   for (const tag of tags(policiesTag?.children ?? [])) {
     const types = attr(tag, "types");
     if (types)
-      fail("MESH_UNKNOWN_OPTION", "`types` is not an option of a policy of a service: an operation has no action type; scope the policy with `actions=[&operation]`", at("nameSpan" in types && types.nameSpan ? types.nameSpan.sourceStart : attrOffset(types)), "write `actions=[&operation]`, or remove `types` to cover every operation");
+      fail("mesh_option_unknown", "`types` is not an option of a policy of a service: an operation has no action type; scope the policy with `actions=[&operation]`", at("nameSpan" in types && types.nameSpan ? types.nameSpan.sourceStart : attrOffset(types)), "write `actions=[&operation]`, or remove `types` to cover every operation");
     const policy: Policy = readPolicyLine(tag, {
       expr: (a) => fn(a, false),
       scope: (t) => (attr(t, "actions") ? { actions: readMembers(attr(t, "actions"), at) } : {}),
@@ -263,7 +263,7 @@ export function buildService(
     for (const ref of policy.actions ?? [])
       if (!opNames.includes(ref.name)) {
         const near = nearestName(ref.name, opNames);
-        fail("MESH_UNKNOWN_ACTION", `&${ref.name} is not an operation of ${fqn}: \`actions=\` names the service's own operations${opNames.length ? ` (${opNames.map((n) => `&${n}`).join(", ")})` : ""}.${near ? ` Did you mean &${near}?` : ""}`, ref.position,
+        fail("mesh_reference_unknown_action", `&${ref.name} is not an operation of ${fqn}: \`actions=\` names the service's own operations${opNames.length ? ` (${opNames.map((n) => `&${n}`).join(", ")})` : ""}.${near ? ` Did you mean &${near}?` : ""}`, ref.position,
           undefined, didYouMean(ref.position, `&${ref.name}`, [near && `&${near}`]));
       }
     service.policies.push(policy);

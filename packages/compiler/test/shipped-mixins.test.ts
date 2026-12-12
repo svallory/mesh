@@ -75,23 +75,23 @@ describe("importing from \"meshfw/mixins\" (R10)", () => {
     ["a type import", 'import type { Timestamps } from "meshfw/mixins"\n'],
     ["a type-only binding", 'import { type Timestamps } from "meshfw/mixins"\n'],
     ["a side-effect import", 'import "meshfw/mixins"\n'],
-  ])("%s is MESH_IMPORT_FORM at the import", (_, imports) => {
+  ])("%s is mesh_reference_import_form at the import", (_, imports) => {
     const built = result(imports);
-    expect(found(built)).toEqual([["MESH_IMPORT_FORM", "notes/note.mesh.mx:1:0", 'import a mixin by name: "meshfw/mixins" gives the named exports `Timestamps` and `Versioned`']]);
+    expect(found(built)).toEqual([["mesh_reference_import_form", "notes/note.mesh.mx:1:0", 'import a mixin by name: "meshfw/mixins" gives the named exports `Timestamps` and `Versioned`']]);
     expect(built.diagnostics[0]!.hint).toBe('write `import { Timestamps } from "meshfw/mixins"`');
   });
-  test("a name it does not give is MESH_UNKNOWN_IMPORT at the name, and a `use` of a refused import reports nothing more", () => {
+  test("a name it does not give is mesh_reference_unknown_import at the name, and a `use` of a refused import reports nothing more", () => {
     expect(found(result('import { Timestamps, Created } from "meshfw/mixins"\n', "  use mixin=Timestamps\n  use mixin=Created\n"))).toEqual([
-      ["MESH_UNKNOWN_IMPORT", "notes/note.mesh.mx:1:21", '"meshfw/mixins" gives `Timestamps` and `Versioned`, and `Created` is not one of them'],
+      ["mesh_reference_unknown_import", "notes/note.mesh.mx:1:21", '"meshfw/mixins" gives `Timestamps` and `Versioned`, and `Created` is not one of them'],
     ]);
     // An import of the same names in the wrong form: one error at the import, none at the `use` line.
-    expect(found(result('import * as m from "meshfw/mixins"\n', "  use mixin=m.Timestamps\n")).map((d) => d[0])).toEqual(["MESH_IMPORT_FORM"]);
+    expect(found(result('import * as m from "meshfw/mixins"\n', "  use mixin=m.Timestamps\n")).map((d) => d[0])).toEqual(["mesh_reference_import_form"]);
   });
-  test("a name bound to no mixin is MESH_UNKNOWN_IMPORT at the `use` line's name, with the nearest imported mixin", () => {
+  test("a name bound to no mixin is mesh_reference_unknown_import at the `use` line's name, with the nearest imported mixin", () => {
     expect(found(result('import { Timestamps } from "meshfw/mixins"\n', "  use mixin=Timestamp\n"))).toEqual([
-      ["MESH_UNKNOWN_IMPORT", "notes/note.mesh.mx:4:12", "Timestamp is not an imported mixin. Did you mean Timestamps?"],
+      ["mesh_reference_unknown_import", "notes/note.mesh.mx:4:12", "Timestamp is not an imported mixin. Did you mean Timestamps?"],
     ]);
-    expect(found(result("", "  use mixin=Versioned\n"))).toEqual([["MESH_UNKNOWN_IMPORT", "notes/note.mesh.mx:3:12", "Versioned is not an imported mixin."]]);
+    expect(found(result("", "  use mixin=Versioned\n"))).toEqual([["mesh_reference_unknown_import", "notes/note.mesh.mx:3:12", "Versioned is not an imported mixin."]]);
   });
   test("the mixin is looked up by its exported name: `Versioned as V` brings in Versioned's lines and no other's", () => {
     const aliased = result('import { Versioned as V } from "meshfw/mixins"\n', "  use mixin=V\n");
@@ -109,7 +109,7 @@ describe("importing from \"meshfw/mixins\" (R10)", () => {
   });
   test("a shipped mixin's name read in a function is a free variable, not a helper call (R22)", () => {
     const built = build({ "notes/note.mesh.mx": note(BOTH).replace("  actions", "  computed\n    string :x() { return String(Timestamps()) }\n  actions") });
-    expect(found(built).map((d) => d[0])).toEqual(["MESH_EXPR_FREE_VARIABLE"]);
+    expect(found(built).map((d) => d[0])).toEqual(["mesh_expression_free_variable"]);
     expect(built.diagnostics[0]!.message).toStartWith("`Timestamps` is not defined here");
   });
   test("a file that includes no mixin may not import them: an aggregate file", () => {
@@ -117,7 +117,7 @@ describe("importing from \"meshfw/mixins\" (R10)", () => {
       "notes/note.mesh.mx": note(""),
       "notes/notes.mesh.mx": `${IMPORT}import { Note } from "./note.mesh.mx"\n\naggregate :Notes\n  root entity=Note\n`,
     });
-    expect(found(built)).toEqual([["MESH_UNKNOWN_IMPORT", "notes/notes.mesh.mx:1:0", "\"meshfw/mixins\" gives an entity file Mesh's mixins, which it includes with `use mixin=Name`, and this file includes none"]]);
+    expect(found(built)).toEqual([["mesh_reference_unknown_import", "notes/notes.mesh.mx:1:0", "\"meshfw/mixins\" gives an entity file Mesh's mixins, which it includes with `use mixin=Name`, and this file includes none"]]);
   });
   test("in a file that includes no mixin, the path is refused before the form or the names (I4)", () => {
     const aggregate = (imports: string) => build({
@@ -125,7 +125,7 @@ describe("importing from \"meshfw/mixins\" (R10)", () => {
       "notes/notes.mesh.mx": `${imports}import { Note } from "./note.mesh.mx"\n\naggregate :Notes\n  root entity=Note\n`,
     });
     for (const imports of ['import * as m from "meshfw/mixins"\n', 'import { Nope } from "meshfw/mixins"\n'])
-      expect(found(aggregate(imports))).toEqual([["MESH_UNKNOWN_IMPORT", "notes/notes.mesh.mx:1:0", "\"meshfw/mixins\" gives an entity file Mesh's mixins, which it includes with `use mixin=Name`, and this file includes none"]]);
+      expect(found(aggregate(imports))).toEqual([["mesh_reference_unknown_import", "notes/notes.mesh.mx:1:0", "\"meshfw/mixins\" gives an entity file Mesh's mixins, which it includes with `use mixin=Name`, and this file includes none"]]);
   });
 });
 
@@ -141,18 +141,18 @@ describe("positions (R20, ruling D37 OD5)", () => {
     expect(positions.length).toBeGreaterThan(5);
     expect(new Set(positions.map((p) => JSON.stringify({ file: p.file, line: p.line, column: p.column })))).toEqual(new Set([JSON.stringify(at(5))]));
   });
-  test("a name the entity declares too is MESH_DUPLICATE_MEMBER at the `use` line; the same mixin twice, once", () => {
+  test("a name the entity declares too is mesh_name_duplicate_member at the `use` line; the same mixin twice, once", () => {
     expect(found(build({ "notes/note.mesh.mx": note(BOTH, "", IMPORT, "    timestamp :insertedAt on=:create\n") }))).toEqual([
-      ["MESH_DUPLICATE_MEMBER", "notes/note.mesh.mx:4:2", "Duplicate member :insertedAt: the mixin Timestamps declares it, and so does Note"],
+      ["mesh_name_duplicate_member", "notes/note.mesh.mx:4:2", "Duplicate member :insertedAt: the mixin Timestamps declares it, and so does Note"],
     ]);
     expect(found(build({ "notes/note.mesh.mx": note("  use mixin=Timestamps\n  use mixin=T\n", "", `${IMPORT}import { Timestamps as T } from "meshfw/mixins"\n`) }))).toEqual([
-      ["MESH_DUPLICATE_MEMBER", "notes/note.mesh.mx:6:2", "Duplicate use of the mixin Timestamps: this entity already uses it"],
+      ["mesh_name_duplicate_member", "notes/note.mesh.mx:6:2", "Duplicate use of the mixin Timestamps: this entity already uses it"],
     ]);
   });
-  test("Versioned and the entity's own `set &version` in an update: MESH_DUPLICATE_SET at the entity's member, naming Versioned at its `use` line (R28)", () => {
+  test("Versioned and the entity's own `set &version` in an update: mesh_name_duplicate_set at the entity's member, naming Versioned at its `use` line (R28)", () => {
     const result = build({ "notes/note.mesh.mx": note(BOTH, "    update :edit\n      do\n        set\n          &version=() => &version + 1\n") });
     expect(found(result)).toEqual([
-      ["MESH_DUPLICATE_SET", "notes/note.mesh.mx:13:10", "&version is already set in update :edit of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
+      ["mesh_name_duplicate_set", "notes/note.mesh.mx:13:10", "&version is already set in update :edit of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
     ]);
     expect(result.diagnostics[0]!.hint).toBe("remove this `&version=`: the mixin Versioned sets &version in every action its `always` block covers");
   });
@@ -160,19 +160,19 @@ describe("positions (R20, ruling D37 OD5)", () => {
     // Versioned's block sorts after the entity's own, so it is the later write, and its line is the `use` line.
     const declared = build({ "notes/note.mesh.mx": note(BOTH, "    always actions=[&edit]\n      do\n        set\n          &version=() => 10\n    update :edit\n") });
     expect(found(declared)).toEqual([
-      ["MESH_DUPLICATE_SET", "notes/note.mesh.mx:13:10", "&version is already set in update :edit of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
+      ["mesh_name_duplicate_set", "notes/note.mesh.mx:13:10", "&version is already set in update :edit of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
     ]);
     expect(declared.diagnostics[0]!.hint).toBe("remove this `&version=`: the mixin Versioned sets &version in every action its `always` block covers");
     // A block covering the generated update, with its set under a step `when`.
     const auto = build({ "notes/note.mesh.mx": note(BOTH, "    always types=[:update]\n      do\n        when=() => true\n          set\n            &version=() => 5\n") });
     expect(found(auto)).toEqual([
-      ["MESH_DUPLICATE_SET", "notes/note.mesh.mx:14:12", "&version is already set in update :update of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
+      ["mesh_name_duplicate_set", "notes/note.mesh.mx:14:12", "&version is already set in update :update of notes.Note by the `always` block of the mixin Versioned (line 5), and a member is set once per action"],
     ]);
   });
-  test("Versioned and `lock &version`: MESH_LOCK_MEMBER at the `use` line, naming Versioned, once (ruling D43 OD6)", () => {
+  test("Versioned and `lock &version`: mesh_action_lock_member at the `use` line, naming Versioned, once (ruling D43 OD6)", () => {
     const result = build({ "notes/note.mesh.mx": note(BOTH, "    update :edit\n      do\n        lock &version\n    update :touch\n      do\n        lock &version optional\n") });
     expect(found(result)).toEqual([
-      ["MESH_LOCK_MEMBER", "notes/note.mesh.mx:5:2", "`set &version` of the mixin Versioned, in update :edit of notes.Note, writes the version that `lock &version` (line 12) owns: the lock adds 1 on every write"],
+      ["mesh_action_lock_member", "notes/note.mesh.mx:5:2", "`set &version` of the mixin Versioned, in update :edit of notes.Note, writes the version that `lock &version` (line 12) owns: the lock adds 1 on every write"],
     ]);
     expect(result.diagnostics[0]!.hint).toBe("stop using Versioned and declare `integer :version default=1` in the entity: the lock keeps the version itself");
   });
@@ -244,18 +244,18 @@ describe("the import paths of an entity file", () => {
     ['import { h } from "./x.helpers"', []],
     ['import * as hs from "./x.helpers"', []],
     ['import { Mesh } from "meshfw"', []],
-    ['import Mesh from "meshfw"', ["MESH_IMPORT_FORM", 'import `Mesh` by name: "meshfw" gives an entity file the named export `Mesh` alone']],
-    ['import * as M from "meshfw"', ["MESH_IMPORT_FORM", 'import `Mesh` by name: "meshfw" gives an entity file the named export `Mesh` alone']],
+    ['import Mesh from "meshfw"', ["mesh_reference_import_form", 'import `Mesh` by name: "meshfw" gives an entity file the named export `Mesh` alone']],
+    ['import * as M from "meshfw"', ["mesh_reference_import_form", 'import `Mesh` by name: "meshfw" gives an entity file the named export `Mesh` alone']],
     ['import { Timestamps, Versioned } from "meshfw/mixins"', []],
-    ['import Timestamps from "meshfw/mixins"', ["MESH_IMPORT_FORM", 'import a mixin by name: "meshfw/mixins" gives the named exports `Timestamps` and `Versioned`']],
-    ['import { MeshRecommended } from "meshfw/architecture"', ["MESH_UNKNOWN_IMPORT", ARCHITECTURE]],
-    ['import * as a from "meshfw/architecture"', ["MESH_UNKNOWN_IMPORT", ARCHITECTURE]],
-    ['import a from "meshfw/architecture"', ["MESH_UNKNOWN_IMPORT", ARCHITECTURE]],
-    ['import { x } from "meshfw/other"', ["MESH_UNKNOWN_IMPORT", OTHER]],
-    ['import { z } from "zod"', ["MESH_UNKNOWN_IMPORT", OTHER]],
+    ['import Timestamps from "meshfw/mixins"', ["mesh_reference_import_form", 'import a mixin by name: "meshfw/mixins" gives the named exports `Timestamps` and `Versioned`']],
+    ['import { MeshRecommended } from "meshfw/architecture"', ["mesh_reference_unknown_import", ARCHITECTURE]],
+    ['import * as a from "meshfw/architecture"', ["mesh_reference_unknown_import", ARCHITECTURE]],
+    ['import a from "meshfw/architecture"', ["mesh_reference_unknown_import", ARCHITECTURE]],
+    ['import { x } from "meshfw/other"', ["mesh_reference_unknown_import", OTHER]],
+    ['import { z } from "zod"', ["mesh_reference_unknown_import", OTHER]],
     // I4: a package path is refused by its path before its form.
-    ['import z from "zod"', ["MESH_UNKNOWN_IMPORT", OTHER]],
-    ['import { Mesh } from "@meshfw/runtime"', ["MESH_UNKNOWN_IMPORT", OTHER]],
+    ['import z from "zod"', ["mesh_reference_unknown_import", OTHER]],
+    ['import { Mesh } from "@meshfw/runtime"', ["mesh_reference_unknown_import", OTHER]],
   ] as [string, string[]][])("%s", (line, expected) => {
     const result = build({ "x/e.mesh.mx": `${line}\n\nentity :E\n  attributes\n    uuid :id primary-key\n`, "x/x.mesh.mx": X }, root);
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual(expected.length ? [expected] : []);

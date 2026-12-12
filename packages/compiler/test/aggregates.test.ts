@@ -58,7 +58,7 @@ const build = (extra: Record<string, string | null> = {}) => buildModel(files(ex
 const brief = (diagnostics: readonly Diagnostic[]) => diagnostics.map((d) => [d.position.file, d.position.line, d.position.column, d.code, d.message, d.hint]);
 const errors = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.severity === "error"));
 
-/** Task, Dependency and Comment publishing nothing, for the tests of a mistake: a failed line costs no `MESH_PUBLISH` elsewhere. */
+/** Task, Dependency and Comment publishing nothing, for the tests of a mistake: a failed line costs no `mesh_event_publish` elsewhere. */
 const QUIET = {
   "work/task.mesh.mx": entity("Task"),
   "work/dependency.mesh.mx": DEPENDENCY.replace(PUBLISH, "        run=() => undefined\n").replace(REOPENED, ""),
@@ -86,20 +86,20 @@ describe("the contracts", () => {
   });
 
   test.each([
-    ["no root line", "  entities\n    Dep\n", [[2, 0, "error", "MESH_MISSING_CHILD", "`aggregate`: missing required child `root`"]]],
-    ["two root lines", "  root entity=Task\n  root entity=Task\n", [[4, 2, "error", "MESH_REPEATED_CHILD", "`aggregate`: `root` may not be repeated"]]],
-    ["a string root", '  root entity="Task"\n', [[3, 7, "error", "MESH_OPTION_VALUE", "`root`: option `entity` must be an expression"]]],
-    ["a name on the root line", "  root entity=Task :x\n", [[3, 19, "error", "MESH_UNKNOWN_OPTION", "`root`: unknown option `:x` (`name`)"]]],
-    ["a function as the root", "  root entity=() => Task\n", [[3, 7, "error", "MESH_ENTITY_REFERENCE", "`root`: entity must be an imported identifier (`List`) or a member of a namespace import (`billing.Invoice`)"]]],
-    ["a wrapped root", "  root entity=(Task)\n", [[3, 14, "error", "MESH_ENTITY_REFERENCE", "`root`: entity must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`entity=List`, `entity=billing.Invoice`)"]]],
-    ["an entity section", "  root entity=Task\n  attributes\n", [[4, 2, "error", "MESH_TAG_NOT_ALLOWED", "`aggregate`: `attributes` is not allowed here; allowed children: `root`, `entities`, `events`, `commands`, `handlers`"]]],
-    ["a string prop", '  root entity=Task\n  entities\n    Dep prop="dependent"\n', [[5, 13, "error", "MESH_OPTION_VALUE", "`Dep` (inline contract): option `prop` must be atom, got string"]]],
-    ["a list prop", "  root entity=Task\n  entities\n    Dep prop=[:a]\n", [[5, 13, "error", "MESH_OPTION_VALUE", "`Dep` (inline contract): option `prop` must be atom, got array"]]],
-    ["a repeated prop", "  root entity=Task\n  entities\n    Dep prop=:a prop=:b\n", [[5, 8, "error", "MESH_DUPLICATE_OPTION", "option `prop` is given twice (again at 5:17); keep one"]]],
-    ["another option on a part", "  root entity=Task\n  entities\n    Dep link=:a\n", [[5, 8, "error", "MESH_UNKNOWN_OPTION", "`Dep` (inline contract): unknown option `link`"]]],
-    ["a child under a part", "  root entity=Task\n  entities\n    Dep\n      uuid :x\n", [[6, 6, "error", "MESH_TAG_NOT_ALLOWED", "`Dep` (inline contract): `uuid` is not allowed here; allowed children: none"]]],
-    ["a part line under the root", "  root entity=Task\n    Dep\n", [[4, 4, "error", "MESH_UNKNOWN_TAG", "`Dep` is not a known tag in the `mesh` dialect"]]],
-    ["an entities section under an entity", null, [[5, 2, "error", "MESH_TAG_NOT_ALLOWED", "`entity`: `entities` is not allowed here; allowed children: `attributes`, `relationships`, `computed`, `checks`, `actions`, `policies`, `events`, `commands`, `handlers`, `use`"]]],
+    ["no root line", "  entities\n    Dep\n", [[2, 0, "error", "mesh_tag_missing_child", "`aggregate`: missing required child `root`"]]],
+    ["two root lines", "  root entity=Task\n  root entity=Task\n", [[4, 2, "error", "mesh_tag_repeated_child", "`aggregate`: `root` may not be repeated"]]],
+    ["a string root", '  root entity="Task"\n', [[3, 7, "error", "mesh_option_value", "`root`: option `entity` must be an expression"]]],
+    ["a name on the root line", "  root entity=Task :x\n", [[3, 19, "error", "mesh_option_unknown", "`root`: unknown option `:x` (`name`)"]]],
+    ["a function as the root", "  root entity=() => Task\n", [[3, 7, "error", "mesh_option_entity_reference", "`root`: entity must be an imported identifier (`List`) or a member of a namespace import (`billing.Invoice`)"]]],
+    ["a wrapped root", "  root entity=(Task)\n", [[3, 14, "error", "mesh_option_entity_reference", "`root`: entity must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`entity=List`, `entity=billing.Invoice`)"]]],
+    ["an entity section", "  root entity=Task\n  attributes\n", [[4, 2, "error", "mesh_tag_not_allowed", "`aggregate`: `attributes` is not allowed here; allowed children: `root`, `entities`, `events`, `commands`, `handlers`"]]],
+    ["a string prop", '  root entity=Task\n  entities\n    Dep prop="dependent"\n', [[5, 13, "error", "mesh_option_value", "`Dep` (inline contract): option `prop` must be atom, got string"]]],
+    ["a list prop", "  root entity=Task\n  entities\n    Dep prop=[:a]\n", [[5, 13, "error", "mesh_option_value", "`Dep` (inline contract): option `prop` must be atom, got array"]]],
+    ["a repeated prop", "  root entity=Task\n  entities\n    Dep prop=:a prop=:b\n", [[5, 8, "error", "mesh_option_duplicate", "option `prop` is given twice (again at 5:17); keep one"]]],
+    ["another option on a part", "  root entity=Task\n  entities\n    Dep link=:a\n", [[5, 8, "error", "mesh_option_unknown", "`Dep` (inline contract): unknown option `link`"]]],
+    ["a child under a part", "  root entity=Task\n  entities\n    Dep\n      uuid :x\n", [[6, 6, "error", "mesh_tag_not_allowed", "`Dep` (inline contract): `uuid` is not allowed here; allowed children: none"]]],
+    ["a part line under the root", "  root entity=Task\n    Dep\n", [[4, 4, "error", "mesh_tag_unknown", "`Dep` is not a known tag in the `mesh` dialect"]]],
+    ["an entities section under an entity", null, [[5, 2, "error", "mesh_tag_not_allowed", "`entity`: `entities` is not allowed here; allowed children: `attributes`, `relationships`, `computed`, `checks`, `actions`, `policies`, `events`, `commands`, `handlers`, `use`"]]],
   ])("MX refuses %s", (_label, body, expected) => {
     const source = body === null ? 'import { Task } from "./task.mesh.mx"\nentity :X\n  attributes\n    uuid :id primary-key\n  entities\n' : HEAD + body;
     expect(lowered(source)).toEqual(expected);
@@ -189,29 +189,29 @@ describe("the aggregate's owner sections", () => {
       ...QUIET,
     });
     expect(errors(result)).toEqual([
-      at(13, 4, "MESH_DUPLICATE_MEMBER", "r.TaskReopened is listed twice in the events section of work.TaskAggregate", "remove one"),
-      at(16, 4, "MESH_DUPLICATE_ENTITY", "Duplicate name Closed in work/task-aggregate.mesh.mx: the event Closed and the command Closed would be one class name work.Closed", "rename one"),
+      at(13, 4, "mesh_name_duplicate_member", "r.TaskReopened is listed twice in the events section of work.TaskAggregate", "remove one"),
+      at(16, 4, "mesh_name_duplicate_entity", "Duplicate name Closed in work/task-aggregate.mesh.mx: the event Closed and the command Closed would be one class name work.Closed", "rename one"),
     ]);
   });
 });
 
 describe("what a root or a part line may name", () => {
   test.each([
-    ["the root listed as a part (OD4b)", "    Task\n", "", [at(5, 4, "MESH_AGGREGATE_PART", "work.Task is the root of work.TaskAggregate, so it is not one of its parts", "remove the line")]],
+    ["the root listed as a part (OD4b)", "    Task\n", "", [at(5, 4, "mesh_aggregate_part", "work.Task is the root of work.TaskAggregate, so it is not one of its parts", "remove the line")]],
     ["a part listed twice, under two names (OD4a)", "    Dependency prop=:dependent\n    dep.Dependency prop=:prerequisite\n", 'import { Dependency } from "./dependency.mesh.mx"\nimport * as dep from "./dependency.mesh.mx"\n',
-      [at(8, 4, "MESH_DUPLICATE_MEMBER", "work.Dependency is listed twice in the entities of work.TaskAggregate", "remove one")]],
-    ["a head of three parts", "    a.b.c\n", "", [at(5, 4, "MESH_ENTITY_REFERENCE", "a.b.c is not an entity reference: a part is an imported entity's identifier (`Comment`) or a member of a namespace import (`talk.Comment`)")]],
-    ["tag parameters on a part", "    Note|x|\n", 'import { Note } from "./note.mesh.mx"\n', [at(6, 4, "MESH_SYNTAX", "`Note`: tag parameters and variable bindings are not entity declarations")]],
-    ["a part the file does not import", "    Comment\n", "", [at(5, 4, "MESH_UNKNOWN_ENTITY", "Comment is not an imported entity.")]],
+      [at(8, 4, "mesh_name_duplicate_member", "work.Dependency is listed twice in the entities of work.TaskAggregate", "remove one")]],
+    ["a head of three parts", "    a.b.c\n", "", [at(5, 4, "mesh_option_entity_reference", "a.b.c is not an entity reference: a part is an imported entity's identifier (`Comment`) or a member of a namespace import (`talk.Comment`)")]],
+    ["tag parameters on a part", "    Note|x|\n", 'import { Note } from "./note.mesh.mx"\n', [at(6, 4, "mesh_syntax_invalid", "`Note`: tag parameters and variable bindings are not entity declarations")]],
+    ["a part the file does not import", "    Comment\n", "", [at(5, 4, "mesh_reference_unknown_entity", "Comment is not an imported entity.")]],
     ["an unknown member of a namespace import", "    talk.Coment\n", 'import * as talk from "./comment.mesh.mx"\n',
-      [at(6, 9, "MESH_UNKNOWN_ENTITY", "talk.Coment is not an imported entity: ./comment.mesh.mx declares `Comment`. Did you mean talk.Comment?", "write `talk.Comment`")]],
+      [at(6, 9, "mesh_reference_unknown_entity", "talk.Coment is not an imported entity: ./comment.mesh.mx declares `Comment`. Did you mean talk.Comment?", "write `talk.Comment`")]],
   ])("%s", (_label, parts, imports, expected) => {
     expect(errors(build({ ...QUIET, "work/task-aggregate.mesh.mx": withParts(parts, imports) }))).toEqual(expected);
   });
 
   test("a root the file does not import", () => {
     expect(errors(build({ ...QUIET, "work/task-aggregate.mesh.mx": aggregate({ imports: "", root: "Task", parts: "" }) })))
-      .toEqual([at(2, 14, "MESH_UNKNOWN_ENTITY", "Task is not an imported entity.")]);
+      .toEqual([at(2, 14, "mesh_reference_unknown_entity", "Task is not an imported entity.")]);
   });
 
   test("a root or a part that names an entity file's inline event is no entity (R8a), and admits nothing", () => {
@@ -221,21 +221,21 @@ describe("what a root or a part line may name", () => {
       "work/dependency.mesh.mx": entity("Dependency"), "work/comment.mesh.mx": entity("Comment"),
     });
     expect(errors(result)).toEqual([
-      at(3, 14, "MESH_UNKNOWN_ENTITY", "Inline is not an imported entity: ./task.mesh.mx declares Inline as an event."),
-      at(5, 4, "MESH_UNKNOWN_ENTITY", "Inline is not an imported entity: ./task.mesh.mx declares Inline as an event."),
+      at(3, 14, "mesh_reference_unknown_entity", "Inline is not an imported entity: ./task.mesh.mx declares Inline as an event."),
+      at(5, 4, "mesh_reference_unknown_entity", "Inline is not an imported entity: ./task.mesh.mx declares Inline as an event."),
     ]);
   });
 
   test("an aggregate file takes no helper and no Mesh import (OD7), and names only the import", () => {
     expect(errors(build({ ...QUIET, "work/task-aggregate.mesh.mx": aggregate({ imports: 'import { Task } from "./task.mesh.mx"\nimport { isStaff } from "./helpers"\nimport { Mesh } from "meshfw"\n', parts: "" }) }))).toEqual([
-      at(2, 0, "MESH_UNKNOWN_IMPORT", "An aggregate file imports only .mesh.mx files: its handlers call actions of the entities it imports, not a helper", "remove the import"),
-      at(3, 0, "MESH_UNKNOWN_IMPORT", "An aggregate file imports only .mesh.mx files: its handlers call actions of the entities it imports, not `Mesh`", "remove the import"),
+      at(2, 0, "mesh_reference_unknown_import", "An aggregate file imports only .mesh.mx files: its handlers call actions of the entities it imports, not a helper", "remove the import"),
+      at(3, 0, "mesh_reference_unknown_import", "An aggregate file imports only .mesh.mx files: its handlers call actions of the entities it imports, not `Mesh`", "remove the import"),
     ]);
   });
 
-  test("an import that binds an inline declaration's name is MESH_DUPLICATE_IMPORT; the aggregate's own name binds nothing, so an inline event may take it", () => {
+  test("an import that binds an inline declaration's name is mesh_reference_duplicate_import; the aggregate's own name binds nothing, so an inline event may take it", () => {
     expect(errors(build({ ...QUIET, "work/task-aggregate.mesh.mx": aggregate({ imports: 'import { Task } from "./task.mesh.mx"\nimport { Task as TaskReopened } from "./task.mesh.mx"\n', parts: "" }) })))
-      .toEqual([at(2, 17, "MESH_DUPLICATE_IMPORT", "Duplicate import identifier TaskReopened: the file declares the event TaskReopened too")]);
+      .toEqual([at(2, 17, "mesh_reference_duplicate_import", "Duplicate import identifier TaskReopened: the file declares the event TaskReopened too")]);
     const named = build({ "work/task-aggregate.mesh.mx": aggregate({ name: "TaskReopened" }) });
     expect(errors(named)).toEqual([]);
     expect(named.document!.aggregates![0]!.name).toBe("TaskReopened");
@@ -243,26 +243,26 @@ describe("what a root or a part line may name", () => {
 
   test("a file of two aggregates, and two aggregates of one FQN (R17, OD6); an aggregate and an entity of one FQN are not compared", () => {
     expect(errors(build({ "work/task-aggregate.mesh.mx": `${aggregate()}aggregate :Again\n  root entity=Task\n` })))
-      .toEqual([at(12, 0, "MESH_DUPLICATE_ENTITY", "An aggregate file must contain exactly one aggregate")]);
+      .toEqual([at(12, 0, "mesh_name_duplicate_entity", "An aggregate file must contain exactly one aggregate")]);
     expect(errors(build({ "work/_group/again.mesh.mx": 'import { Task } from "../task.mesh.mx"\naggregate :TaskAggregate\n  root entity=Task\n' })))
-      .toEqual([["work/_group/again.mesh.mx", 2, 0, "MESH_DUPLICATE_ENTITY", "Duplicate aggregate work.TaskAggregate; first declared in work/task-aggregate.mesh.mx", null]]);
+      .toEqual([["work/_group/again.mesh.mx", 2, 0, "mesh_name_duplicate_entity", "Duplicate aggregate work.TaskAggregate; first declared in work/task-aggregate.mesh.mx", null]]);
     expect(errors(build({ "work/task-aggregate.mesh.mx": aggregate({ name: "Task" }) }))).toEqual([]);
   });
 
   test("a bad group folder is reported once, at the aggregate line", () => {
     expect(errors(build({ "work/_/x.mesh.mx": 'import { Task } from "../task.mesh.mx"\naggregate :X\n  root entity=Task\n  events\n    event :XNoted\n      uuid :id\n' })))
-      .toEqual([["work/_/x.mesh.mx", 2, 0, "MESH_GROUP_NAME", 'Group folder "_" has no name; write "_" followed by a name, such as "_services"', null]]);
+      .toEqual([["work/_/x.mesh.mx", 2, 0, "mesh_name_group", 'Group folder "_" has no name; write "_" followed by a name, such as "_services"', null]]);
   });
 });
 
 describe("a part's link to the root (OD2, OD3)", () => {
   const DEP = 'import { Dependency } from "./dependency.mesh.mx"\n';
   test.each([
-    ["two links and no prop", "    Dependency\n", DEP, [at(6, 4, "MESH_AGGREGATE_PART", "work.Dependency could be tied to work.Task by any of its 2 belongs-to (:dependent, :prerequisite)", "choose one: prop=:dependent")]],
-    ["no link", "    Note\n", 'import { Note } from "./note.mesh.mx"\n', [at(6, 4, "MESH_AGGREGATE_PART", "work.Note has no belongs-to to work.Task, the root of work.TaskAggregate", "add `belongs-to :task entity=Task` to work.Note")]],
-    ["a prop that names no belongs-to, misspelt", "    Dependency prop=:dependnt\n", DEP, [at(6, 20, "MESH_AGGREGATE_PART", "prop=:dependnt names no belongs-to of work.Dependency. Did you mean prop=:dependent?")]],
-    ["a prop that names an attribute", "    Dependency prop=:id\n", DEP, [at(6, 20, "MESH_AGGREGATE_PART", "prop=:id names no belongs-to of work.Dependency. The belongs-to from work.Dependency to work.Task: :dependent, :prerequisite.")]],
-    ["a prop to another entity", "    Dependency prop=:createdBy\n", DEP, [at(6, 20, "MESH_AGGREGATE_PART", "prop=:createdBy is a belongs-to of work.Dependency that points at identity.Collaborator, not at work.Task. The belongs-to from work.Dependency to work.Task: :dependent, :prerequisite.")]],
+    ["two links and no prop", "    Dependency\n", DEP, [at(6, 4, "mesh_aggregate_part", "work.Dependency could be tied to work.Task by any of its 2 belongs-to (:dependent, :prerequisite)", "choose one: prop=:dependent")]],
+    ["no link", "    Note\n", 'import { Note } from "./note.mesh.mx"\n', [at(6, 4, "mesh_aggregate_part", "work.Note has no belongs-to to work.Task, the root of work.TaskAggregate", "add `belongs-to :task entity=Task` to work.Note")]],
+    ["a prop that names no belongs-to, misspelt", "    Dependency prop=:dependnt\n", DEP, [at(6, 20, "mesh_aggregate_part", "prop=:dependnt names no belongs-to of work.Dependency. Did you mean prop=:dependent?")]],
+    ["a prop that names an attribute", "    Dependency prop=:id\n", DEP, [at(6, 20, "mesh_aggregate_part", "prop=:id names no belongs-to of work.Dependency. The belongs-to from work.Dependency to work.Task: :dependent, :prerequisite.")]],
+    ["a prop to another entity", "    Dependency prop=:createdBy\n", DEP, [at(6, 20, "mesh_aggregate_part", "prop=:createdBy is a belongs-to of work.Dependency that points at identity.Collaborator, not at work.Task. The belongs-to from work.Dependency to work.Task: :dependent, :prerequisite.")]],
   ])("%s", (_label, parts, imports, expected) => {
     expect(errors(build({ ...QUIET, "work/task-aggregate.mesh.mx": withParts(parts, imports) }))).toEqual(expected);
   });
@@ -274,7 +274,7 @@ describe("a part's link to the root (OD2, OD3)", () => {
   test("a part whose belongs-to names an unknown entity gets that error alone", () => {
     const broken = entity("Note", { relationships: "    belongs-to :task entity=Tsk\n" });
     expect(errors(build({ ...QUIET, "work/note.mesh.mx": broken, "work/task-aggregate.mesh.mx": withParts("    Note\n", 'import { Note } from "./note.mesh.mx"\n') })))
-      .toEqual([["work/note.mesh.mx", 5, 28, "MESH_UNKNOWN_ENTITY", "Tsk is not an imported entity.", null]]);
+      .toEqual([["work/note.mesh.mx", 5, 28, "mesh_reference_unknown_entity", "Tsk is not an imported entity.", null]]);
   });
 
   test("a has-many through= link entity is a part by its own belongs-to to the root; the far entity has none (OD3)", () => {
@@ -285,32 +285,32 @@ describe("a part's link to the root (OD2, OD3)", () => {
       "work/dependency.mesh.mx": entity("Dependency"), "work/comment.mesh.mx": entity("Comment"),
       "work/task-aggregate.mesh.mx": withParts("    TaskTag\n    Tag\n", 'import { TaskTag } from "./task-tag.mesh.mx"\nimport { Tag } from "./tag.mesh.mx"\n'),
     });
-    expect(errors(result)).toEqual([at(8, 4, "MESH_AGGREGATE_PART", "work.Tag has no belongs-to to work.Task, the root of work.TaskAggregate", "add `belongs-to :task entity=Task` to work.Tag")]);
+    expect(errors(result)).toEqual([at(8, 4, "mesh_aggregate_part", "work.Tag has no belongs-to to work.Task, the root of work.TaskAggregate", "add `belongs-to :task entity=Task` to work.Tag")]);
   });
 });
 
 describe("what the aggregate's name binds (R24a, OD17)", () => {
   const importer = (imports: string, relationships = "", sections = "") => ({ "work/note.mesh.mx": entity("Note", { imports, relationships, sections }) });
-  test("a named import of it is MESH_UNKNOWN_IMPORT, which lists what the file does declare", () => {
+  test("a named import of it is mesh_reference_unknown_import, which lists what the file does declare", () => {
     expect(errors(build(importer('import { TaskAggregate, Nope } from "./task-aggregate.mesh.mx"\n')))).toEqual([
-      ["work/note.mesh.mx", 1, 9, "MESH_UNKNOWN_IMPORT", "`TaskAggregate` is the aggregate ./task-aggregate.mesh.mx declares, and an aggregate is no value: import the events or commands it declares (`TaskReopened`)", null],
-      ["work/note.mesh.mx", 1, 24, "MESH_UNKNOWN_IMPORT", "`Nope` is not what ./task-aggregate.mesh.mx declares; it declares `TaskReopened`", null],
+      ["work/note.mesh.mx", 1, 9, "mesh_reference_unknown_import", "`TaskAggregate` is the aggregate ./task-aggregate.mesh.mx declares, and an aggregate is no value: import the events or commands it declares (`TaskReopened`)", null],
+      ["work/note.mesh.mx", 1, 24, "mesh_reference_unknown_import", "`Nope` is not what ./task-aggregate.mesh.mx declares; it declares `TaskReopened`", null],
     ]);
   });
 
   test("of an aggregate that declares nothing, the message says so", () => {
     const bare = { "work/bare.mesh.mx": 'import { Task } from "./task.mesh.mx"\naggregate :Bare\n  root entity=Task\n' };
     expect(errors(build({ ...bare, ...importer('import { Bare, Nope } from "./bare.mesh.mx"\n') }))).toEqual([
-      ["work/note.mesh.mx", 1, 9, "MESH_UNKNOWN_IMPORT", "`Bare` is the aggregate ./bare.mesh.mx declares, and an aggregate is no value: import the events or commands it declares, and it declares none", null],
-      ["work/note.mesh.mx", 1, 15, "MESH_UNKNOWN_IMPORT", "`Nope` is not what ./bare.mesh.mx declares; it declares the aggregate `Bare` only, which is no value", null],
+      ["work/note.mesh.mx", 1, 9, "mesh_reference_unknown_import", "`Bare` is the aggregate ./bare.mesh.mx declares, and an aggregate is no value: import the events or commands it declares, and it declares none", null],
+      ["work/note.mesh.mx", 1, 15, "mesh_reference_unknown_import", "`Nope` is not what ./bare.mesh.mx declares; it declares the aggregate `Bare` only, which is no value", null],
     ]);
   });
 
   test("a namespace member that names it is the position's unknown code", () => {
     const result = build(importer('import * as t from "./task-aggregate.mesh.mx"\n', "    belongs-to :a entity=t.TaskAggregate\n", "  events\n    t.TaskAggregate\n"));
     expect(errors(result)).toEqual([
-      ["work/note.mesh.mx", 6, 25, "MESH_UNKNOWN_ENTITY", "t.TaskAggregate is not an imported entity: t is a namespace import of ./task-aggregate.mesh.mx, which is not an entity file", null],
-      ["work/note.mesh.mx", 12, 6, "MESH_UNKNOWN_EVENT", "t.TaskAggregate is not an imported event: ./task-aggregate.mesh.mx declares `TaskReopened`. Did you mean t.TaskReopened?", "write `t.TaskReopened`"],
+      ["work/note.mesh.mx", 6, 25, "mesh_reference_unknown_entity", "t.TaskAggregate is not an imported entity: t is a namespace import of ./task-aggregate.mesh.mx, which is not an entity file", null],
+      ["work/note.mesh.mx", 12, 6, "mesh_reference_unknown_event", "t.TaskAggregate is not an imported event: ./task-aggregate.mesh.mx declares `TaskReopened`. Did you mean t.TaskReopened?", "write `t.TaskReopened`"],
     ]);
   });
 
@@ -318,8 +318,8 @@ describe("what the aggregate's name binds (R24a, OD17)", () => {
     const steps = "        run=() => { console.log(t.TaskAggregate, t.Nope, t.TaskReopened) }\n";
     const result = build({ "work/note.mesh.mx": entity("Note", { imports: 'import * as t from "./task-aggregate.mesh.mx"\n', steps }) });
     expect(errors(result)).toEqual([
-      ["work/note.mesh.mx", 8, 34, "MESH_UNKNOWN_ENTITY", "t.TaskAggregate is not an imported entity, event or command: ./task-aggregate.mesh.mx declares `TaskReopened`. Did you mean t.TaskReopened?", "write `t.TaskReopened`"],
-      ["work/note.mesh.mx", 8, 51, "MESH_UNKNOWN_ENTITY", "t.Nope is not an imported entity, event or command: ./task-aggregate.mesh.mx declares `TaskReopened`. Did you mean t.TaskReopened?", "write `t.TaskReopened`"],
+      ["work/note.mesh.mx", 8, 34, "mesh_reference_unknown_entity", "t.TaskAggregate is not an imported entity, event or command: ./task-aggregate.mesh.mx declares `TaskReopened`. Did you mean t.TaskReopened?", "write `t.TaskReopened`"],
+      ["work/note.mesh.mx", 8, 51, "mesh_reference_unknown_entity", "t.Nope is not an imported entity, event or command: ./task-aggregate.mesh.mx declares `TaskReopened`. Did you mean t.TaskReopened?", "write `t.TaskReopened`"],
     ]);
   });
 
@@ -333,7 +333,7 @@ describe("what the aggregate's name binds (R24a, OD17)", () => {
       }),
     });
     expect(errors(result)).toEqual([
-      ["work/note.mesh.mx", 1, 9, "MESH_UNKNOWN_IMPORT", "`TaskAggregate` is the aggregate ./task-aggregate.mesh.mx declares, and an aggregate is no value: import the events or commands it declares (`TaskReopened`)", null],
+      ["work/note.mesh.mx", 1, 9, "mesh_reference_unknown_import", "`TaskAggregate` is the aggregate ./task-aggregate.mesh.mx declares, and an aggregate is no value: import the events or commands it declares (`TaskReopened`)", null],
     ]);
   });
 
@@ -347,9 +347,9 @@ describe("what the aggregate's name binds (R24a, OD17)", () => {
 });
 
 describe("aggregate owners publish (R13)", () => {
-  test("the root and every part publish the aggregate's event; a third entity is MESH_PUBLISH, naming the aggregate with its root and parts", () => {
+  test("the root and every part publish the aggregate's event; a third entity is mesh_event_publish, naming the aggregate with its root and parts", () => {
     expect(errors(build({ "work/other.mesh.mx": OTHER }))).toEqual([
-      ["work/other.mesh.mx", 8, 26, "MESH_PUBLISH", "`TaskReopened` is work.TaskReopened, which work.TaskAggregate (root work.Task, parts work.Dependency, work.Comment) lists in its `events` section, and work.Other is not one of its owners: an action publishes only events its owner lists, or events no owner lists",
+      ["work/other.mesh.mx", 8, 26, "mesh_event_publish", "`TaskReopened` is work.TaskReopened, which work.TaskAggregate (root work.Task, parts work.Dependency, work.Comment) lists in its `events` section, and work.Other is not one of its owners: an action publishes only events its owner lists, or events no owner lists",
         "list it in the `events` section of work.Other, or publish it from an action of the root or a part of work.TaskAggregate (root work.Task, parts work.Dependency, work.Comment)"],
     ]);
   });
@@ -361,12 +361,12 @@ describe("aggregate owners publish (R13)", () => {
   test("an entity listed in no aggregate that owns the event is refused, also when the entity is a part of another aggregate", () => {
     const notes = 'import { Note } from "./note.mesh.mx"\nimport { Other } from "./other.mesh.mx"\naggregate :Notes\n  root entity=Note\n  entities\n    Other prop=:note\n';
     const other = entity("Other", { imports: REOPENED + 'import { Note } from "./note.mesh.mx"\n', relationships: "    belongs-to :note entity=Note\n", steps: PUBLISH });
-    expect(errors(build({ "work/notes.mesh.mx": notes, "work/other.mesh.mx": other })).map((d) => [d[0], d[3]])).toEqual([["work/other.mesh.mx", "MESH_PUBLISH"]]);
+    expect(errors(build({ "work/notes.mesh.mx": notes, "work/other.mesh.mx": other })).map((d) => [d[0], d[3]])).toEqual([["work/other.mesh.mx", "mesh_event_publish"]]);
   });
 
   test("a part whose link failed still publishes: one diagnostic, the link's", () => {
     expect(errors(build({ "work/task-aggregate.mesh.mx": aggregate({ parts: "    Dependency\n    talk.Comment\n" }) })))
-      .toEqual([at(7, 4, "MESH_AGGREGATE_PART", "work.Dependency could be tied to work.Task by any of its 2 belongs-to (:dependent, :prerequisite)", "choose one: prop=:dependent")]);
+      .toEqual([at(7, 4, "mesh_aggregate_part", "work.Dependency could be tied to work.Task by any of its 2 belongs-to (:dependent, :prerequisite)", "choose one: prop=:dependent")]);
   });
 
   test("an entity in two aggregates, and the root of one that is a part of another, build with no diagnostic (R24)", () => {
@@ -396,19 +396,19 @@ describe("aggregate owners publish (R13)", () => {
     const members = build(project);
     expect(errors(members)).toEqual([]);
     expect(members.document!.aggregates![0]!.events).toEqual([expect.objectContaining({ fqn: "work.TaskReopened" })]);
-    expect(errors(build({ ...project, "work/other.mesh.mx": swap(OTHER) })).map((d) => [d[0], d[3]])).toEqual([["work/other.mesh.mx", "MESH_PUBLISH"]]);
+    expect(errors(build({ ...project, "work/other.mesh.mx": swap(OTHER) })).map((d) => [d[0], d[3]])).toEqual([["work/other.mesh.mx", "mesh_event_publish"]]);
   });
 
   test("a root line that names no entity admits nothing for that entity; the parts still publish", () => {
     const result = build({ "work/task-aggregate.mesh.mx": aggregate({ imports: 'import { Dependency } from "./dependency.mesh.mx"\nimport * as talk from "./comment.mesh.mx"\n' }) });
     expect(errors(result).map((d) => [d[0], d[3]])).toEqual([
-      ["work/task-aggregate.mesh.mx", "MESH_UNKNOWN_ENTITY"],
-      ["work/task.mesh.mx", "MESH_PUBLISH"],
+      ["work/task-aggregate.mesh.mx", "mesh_reference_unknown_entity"],
+      ["work/task.mesh.mx", "mesh_event_publish"],
     ]);
   });
 
   test("not checked when a file did not parse (R16, OD14)", () => {
-    expect(errors(build({ "work/other.mesh.mx": OTHER, "work/broken.mesh.mx": "entity :Broken\n  nope\n" })).map((d) => d[3])).toEqual(["MESH_UNKNOWN_TAG"]);
+    expect(errors(build({ "work/other.mesh.mx": OTHER, "work/broken.mesh.mx": "entity :Broken\n  nope\n" })).map((d) => d[3])).toEqual(["mesh_tag_unknown"]);
   });
 });
 

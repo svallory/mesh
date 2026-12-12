@@ -203,7 +203,7 @@ describe("roadmap M8 acceptance tests on Hyper", () => {
   test("(8) a policy whose actions= names a missing action fails the build", () => {
     // Claim's file alone, with the typo: one small compile, so the test's time does not grow with the domain or with the
     // machine's load. The clean tree is `mesh build --check`'s to hold (the package's `test` and `validate` scripts).
-    // Built alone, the file's eight imports do not resolve (MESH_UNKNOWN_ENTITY each); the verifier of `actions=` runs
+    // Built alone, the file's eight imports do not resolve (mesh_reference_unknown_entity each); the verifier of `actions=` runs
     // all the same, and its diagnostics are the ones asserted.
     const root = resolve(import.meta.dir, "..");
     const file = "src/domain/work/claim.mesh.mx";
@@ -213,8 +213,8 @@ describe("roadmap M8 acceptance tests on Hyper", () => {
     expect(source.includes(policy), `${file} has the line "${policy}"`).toBe(true);
     const typo = source.replace(policy, "policy :claimHolder actions=[&renw, &release]");
     const { diagnostics } = buildModel({ root, files: [{ file, source: typo }], domainRoot: "src/domain" });
-    const unknownActions = diagnostics.filter((diagnostic) => diagnostic.code === "MESH_UNKNOWN_ACTION");
-    expect(unknownActions).toMatchObject([{ code: "MESH_UNKNOWN_ACTION", severity: "error", position: { file } }]);
+    const unknownActions = diagnostics.filter((diagnostic) => diagnostic.code === "mesh_reference_unknown_action");
+    expect(unknownActions).toMatchObject([{ code: "mesh_reference_unknown_action", severity: "error", position: { file } }]);
     expect(unknownActions[0]!.message).toContain("&renw is not an action of work.Claim");
   });
 });

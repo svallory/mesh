@@ -595,7 +595,7 @@ entity :Item table="items"
     policy :badged types=[:read] when=({ context }) => context.badge === true
       authorize-if=() => true
 `;
-    // Vault has policies, none covering a read (MESH_LOAD_NO_POLICY): a caller's load of it gives nothing, whoever calls.
+    // Vault has policies, none covering a read (mesh_policy_load_uncovered): a caller's load of it gives nothing, whoever calls.
     const vault = `entity :Vault table="vaults"
   attributes
     uuid :id primary-key

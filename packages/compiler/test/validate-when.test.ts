@@ -233,29 +233,29 @@ describe("a `when` line in `validate`: what is refused", () => {
   test.each(["set\n            &version=1", "load=[&version]", "run=() => null"])("a step under a group: %s", (line) => {
     const source = sendWith(`        when=() => &version > 0\n          ${line}\n`);
     const name = line.split(/[\s=[]/)[0]!;
-    expect(said(source)).toEqual([`9:10 MESH_TAG_NOT_ALLOWED \`when\` in \`validate\`: \`${name}\` is not allowed here; allowed children: \`check\`, \`when\``]);
+    expect(said(source)).toEqual([`9:10 mesh_tag_not_allowed \`when\` in \`validate\`: \`${name}\` is not allowed here; allowed children: \`check\`, \`when\``]);
   });
 
   test("a `check` under a step `when`, one and two levels deep", () => {
     const source = sendWith(`        ${ok("a")}\n`, `        when=() => &version > 0\n          ${ok("bad")}\n          when=() => true\n            ${ok("deeper")}\n`);
     const message = "`when` in `do`: `check` is not allowed here; allowed children: `set`, `when`, `load`, `run`, `publish`";
-    expect(said(source)).toEqual([`11:10 MESH_TAG_NOT_ALLOWED ${message}`, `13:12 MESH_TAG_NOT_ALLOWED ${message}`]);
+    expect(said(source)).toEqual([`11:10 mesh_tag_not_allowed ${message}`, `13:12 mesh_tag_not_allowed ${message}`]);
   });
 
   test("a `publish` under a group, a nested group, and a check in a group", () => {
     const source = sendWith(`        when=() => &version > 0\n          publish=() => null\n          when=() => true\n            publish=() => null\n          ${ok("a")}\n            publish=() => null\n`);
     expect(said(source)).toEqual([
-      "9:10 MESH_PUBLISH a `publish` step is not allowed in `validate`: it raises an event after the action's row is written, in the action's `do`",
-      "11:12 MESH_PUBLISH a `publish` step is not allowed in `validate`: it raises an event after the action's row is written, in the action's `do`",
-      "13:12 MESH_PUBLISH a `publish` step is not allowed in a `check`: it raises an event after the action's row is written, in the action's `do`",
+      "9:10 mesh_event_publish a `publish` step is not allowed in `validate`: it raises an event after the action's row is written, in the action's `do`",
+      "11:12 mesh_event_publish a `publish` step is not allowed in `validate`: it raises an event after the action's row is written, in the action's `do`",
+      "13:12 mesh_event_publish a `publish` step is not allowed in a `check`: it raises an event after the action's row is written, in the action's `do`",
     ]);
   });
 
   test.each([
-    ["no condition", "when", "8:8 MESH_MISSING_OPTION"],
-    ["an identifier", "when=foo", "8:12 MESH_EXPRESSION"],
-    ["a call", "when=foo()", "8:12 MESH_EXPRESSION"],
-    ["a literal", "when=true", "8:12 MESH_OPTION_VALUE"],
+    ["no condition", "when", "8:8 mesh_option_missing"],
+    ["an identifier", "when=foo", "8:12 mesh_option_expression"],
+    ["a call", "when=foo()", "8:12 mesh_option_expression"],
+    ["a literal", "when=true", "8:12 mesh_option_value"],
   ])("a group with %s", (_name, line, expected) => {
     expect(codes(sendWith(`        ${line}\n          ${ok("a")}\n`))).toEqual([expected]);
   });
@@ -276,24 +276,24 @@ describe("a `when` line in `validate`: what is refused", () => {
             ${ok("deeper")}
 `);
     expect(codes(source)).toEqual([
-      "9:10 MESH_TAG_NOT_ALLOWED",
-      "11:10 MESH_TAG_NOT_ALLOWED",
-      "13:10 MESH_PUBLISH",
-      "15:12 MESH_PUBLISH",
-      "16:8 MESH_DUPLICATE_MEMBER",
-      "19:10 MESH_TAG_NOT_ALLOWED",
-      "21:12 MESH_TAG_NOT_ALLOWED",
+      "9:10 mesh_tag_not_allowed",
+      "11:10 mesh_tag_not_allowed",
+      "13:10 mesh_event_publish",
+      "15:12 mesh_event_publish",
+      "16:8 mesh_name_duplicate_member",
+      "19:10 mesh_tag_not_allowed",
+      "21:12 mesh_tag_not_allowed",
     ]);
   });
 
   test("regression: `check` under `do` and `set` under `validate` stay MX's errors", () => {
     const source = sendWith(`        set\n          &version=1\n`, `        ${ok("a")}\n`);
-    expect(codes(source)).toEqual(["8:8 MESH_TAG_NOT_ALLOWED", "11:8 MESH_TAG_NOT_ALLOWED"]);
+    expect(codes(source)).toEqual(["8:8 mesh_tag_not_allowed", "11:8 mesh_tag_not_allowed"]);
   });
 
   test("one name under two groups, or under a group and at the top, is a duplicate member at the later line", () => {
     const source = sendWith(`        when=() => &version > 0\n          ${ok("a")}\n        when=() => &version > 1\n          ${ok("a")}\n        ${ok("a")}\n`);
-    expect(codes(source).filter((line) => line.endsWith("MESH_DUPLICATE_MEMBER"))).toEqual(["11:10 MESH_DUPLICATE_MEMBER", "12:8 MESH_DUPLICATE_MEMBER"]);
+    expect(codes(source).filter((line) => line.endsWith("mesh_name_duplicate_member"))).toEqual(["11:10 mesh_name_duplicate_member", "12:8 mesh_name_duplicate_member"]);
   });
 });
 
@@ -335,14 +335,14 @@ describe("a `when` line's condition in the model pass", () => {
     ["destructured in a plain block body", "({ before }) => { return before.version > 0 }"],
     ["reached through a rest parameter", "({ input, ...rest }) => { return rest.before.version > 0 }"],
     ["destructured and unused", "({ before }) => true"],
-  ])("`before` %s is MESH_VALIDATE_BEFORE, once", (_name, condition) => {
-    const found = project(update(condition)).diagnostics.filter((d) => d.code === "MESH_VALIDATE_BEFORE");
+  ])("`before` %s is mesh_check_before, once", (_name, condition) => {
+    const found = project(update(condition)).diagnostics.filter((d) => d.code === "mesh_check_before");
     expect(found).toHaveLength(1);
     expect(found[0]!.severity).toBe("error");
   });
 
   test("the plain-code `before` scan names the construct", () => {
-    const [found] = project(update("({ before }) => { return before.version > 0 }")).diagnostics.filter((d) => d.code === "MESH_VALIDATE_BEFORE");
+    const [found] = project(update("({ before }) => { return before.version > 0 }")).diagnostics.filter((d) => d.code === "mesh_check_before");
     expect(found!.message).toStartWith("when in validate reads `before`");
   });
 
@@ -350,7 +350,7 @@ describe("a `when` line's condition in the model pass", () => {
     const result = project(update("() => { const b: typeof before = null; return b === null }"));
     expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const failure = await generateFiles({ document: result.document!, config: configOf("/p") }).then(() => undefined, (error: unknown) => error);
-    expect(failure).toMatchObject({ name: "EmitError", diagnostic: { code: "MESH_VALIDATE_BEFORE", message: expect.stringContaining("when in validate reads `before` in a type") } });
+    expect(failure).toMatchObject({ name: "EmitError", diagnostic: { code: "mesh_check_before", message: expect.stringContaining("when in validate reads `before` in a type") } });
   });
 
   test("a `before` in a step `when` is still fine", () => {
@@ -377,12 +377,12 @@ describe("a `when` line's condition in the model pass", () => {
 `);
   const warnings = (source: string, code: string) => project(source).diagnostics.filter((d) => d.code === code);
 
-  test("on a create, a condition reading a member input is MESH_VALIDATE_NOT_APPLIED once", () => {
-    expect(warnings(create("() => &amount > 0"), "MESH_VALIDATE_NOT_APPLIED")).toHaveLength(1);
+  test("on a create, a condition reading a member input is mesh_check_not_applied once", () => {
+    expect(warnings(create("() => &amount > 0"), "mesh_check_not_applied")).toHaveLength(1);
   });
 
-  test("on a create, an unfilled required member is MESH_VALIDATE_UNFILLED once, saying the checks under it are skipped", () => {
-    const found = warnings(create("() => &total > 0"), "MESH_VALIDATE_UNFILLED");
+  test("on a create, an unfilled required member is mesh_check_unfilled once, saying the checks under it are skipped", () => {
+    const found = warnings(create("() => &total > 0"), "mesh_check_unfilled");
     expect(found).toHaveLength(1);
     expect(found[0]!.message).toEndWith("the checks under this `when` are skipped");
   });
@@ -392,10 +392,10 @@ describe("a `when` line's condition in the model pass", () => {
       validate
         when=() => &note !== "x"
           ${ok("a")}
-`), "MESH_EXPR_NEGATED_UNKNOWN");
+`), "mesh_expression_negated_unknown");
     expect(group).toHaveLength(1);
     expect(group[0]!.message).toContain("the checks under this `when` are skipped");
-    const own = warnings(create("() => true").replace('check :a that=() => true code="a"', "check :a that=() => true when=() => &total > 0 code=\"a\""), "MESH_VALIDATE_UNFILLED");
+    const own = warnings(create("() => true").replace('check :a that=() => true code="a"', "check :a that=() => true when=() => &total > 0 code=\"a\""), "mesh_check_unfilled");
     expect(own[0]!.message).toEndWith("the check is skipped");
   });
 
@@ -455,7 +455,7 @@ entity :Invoice
     update :send
 `)).diagnostics.map((d) => `${d.position.line} ${d.code}`);
     // Line 15 is the `when` line, line 16 the check under it.
-    expect(found).toEqual(["15 MESH_VALIDATE_UNFILLED", "16 MESH_EXPR_NEGATED_UNKNOWN"]);
+    expect(found).toEqual(["15 mesh_check_unfilled", "16 mesh_expression_negated_unknown"]);
   });
 });
 
@@ -646,14 +646,14 @@ describe("`check &name` under a `when` line", () => {
         when=() => &version < 0
           check &positive
 `, CHECKS);
-    expect(errorsOf(twice).map((d) => `${d.position.line} ${d.code}`)).toEqual(["20 MESH_DUPLICATE_MEMBER"]);
+    expect(errorsOf(twice).map((d) => `${d.position.line} ${d.code}`)).toEqual(["20 mesh_name_duplicate_member"]);
     const topAndGroup = owned(`    update :send
       validate
         check &positive
         when=() => &version < 0
           check &positive
 `, CHECKS);
-    expect(errorsOf(topAndGroup).map((d) => `${d.position.line} ${d.code}`)).toEqual(["19 MESH_DUPLICATE_MEMBER"]);
+    expect(errorsOf(topAndGroup).map((d) => `${d.position.line} ${d.code}`)).toEqual(["19 mesh_name_duplicate_member"]);
   });
 
   test("a reference under a group in an `always` block and again in the action it covers is a duplicate", () => {
@@ -665,7 +665,7 @@ describe("`check &name` under a `when` line", () => {
       validate
         check &positive
 `, CHECKS);
-    expect(errorsOf(source).map((d) => d.code)).toEqual(["MESH_DUPLICATE_MEMBER"]);
+    expect(errorsOf(source).map((d) => d.code)).toEqual(["mesh_name_duplicate_member"]);
   });
 
   test("a reference at the top of an `always` block and again under a group in the action it covers is a duplicate at the action's line", () => {
@@ -677,7 +677,7 @@ describe("`check &name` under a `when` line", () => {
         when=() => &version > 0
           check &positive
 `, CHECKS);
-    expect(errorsOf(source).map((d) => `${d.position.line} ${d.code}`)).toEqual(["21 MESH_DUPLICATE_MEMBER"]);
+    expect(errorsOf(source).map((d) => `${d.position.line} ${d.code}`)).toEqual(["21 mesh_name_duplicate_member"]);
   });
 
   test("a reference under a group in an `always` block is typed for each action the block covers", () => {
@@ -689,7 +689,7 @@ describe("`check &name` under a `when` line", () => {
 `, `  checks
     check :needsX that=({ input }) => input.x > 0 code="x" message="x"
 `);
-    expect(errorsOf(source).map((d) => [d.code, d.message.split(",")[0]])).toEqual([["MESH_CHECK_INPUT", "`input.x` is read by a check that update :other uses through the `always` block at line 15"]]);
+    expect(errorsOf(source).map((d) => [d.code, d.message.split(",")[0]])).toEqual([["mesh_check_input", "`input.x` is read by a check that update :other uses through the `always` block at line 15"]]);
   });
 
   test("a reference under a step `when` is refused, and its check is not also reported unused", () => {
@@ -700,7 +700,7 @@ describe("`check &name` under a `when` line", () => {
         when=() => &version > 0
           check &positive
 `, CHECKS);
-    expect(project(source).diagnostics.map((d) => `${d.position.line} ${d.code}`)).toEqual(["20 MESH_TAG_NOT_ALLOWED"]);
+    expect(project(source).diagnostics.map((d) => `${d.position.line} ${d.code}`)).toEqual(["20 mesh_tag_not_allowed"]);
   });
 
   test("a reference with an option is still refused under a group", () => {
@@ -709,6 +709,6 @@ describe("`check &name` under a `when` line", () => {
         when=() => &version > 0
           check &positive when=() => true
 `, CHECKS);
-    expect(errorsOf(source).map((d) => d.code)).toEqual(["MESH_UNKNOWN_OPTION"]);
+    expect(errorsOf(source).map((d) => d.code)).toEqual(["mesh_option_unknown"]);
   });
 });

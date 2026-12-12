@@ -1,7 +1,7 @@
 // M6 PR 5: `on=` answers a command (`notes/spec/events-and-commands.md`, "Answering a command"). The build resolves it
 // through the file's imports, names an unnamed action after the command, records the command's FQN on the action, and
-// checks the command against the action: `MESH_NAME`, `MESH_UNKNOWN_COMMAND`, `MESH_DUPLICATE_MEMBER`,
-// `MESH_COMMAND_INPUT`, `MESH_COMMAND_ANSWERED_TWICE` and `MESH_COMMAND_UNANSWERED`. What `dispatch` does at run time, and
+// checks the command against the action: `mesh_name_invalid`, `mesh_reference_unknown_command`, `mesh_name_duplicate_member`,
+// `mesh_command_input`, `mesh_command_answered_twice` and `mesh_command_unanswered`. What `dispatch` does at run time, and
 // `mesh explain`, are `packages/cli/test/events.test.ts`.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { closeTypeServer } from "./type-server.ts";
@@ -91,18 +91,18 @@ describe("naming an action after its command", () => {
   });
 });
 
-describe("MESH_DUPLICATE_MEMBER", () => {
+describe("mesh_name_duplicate_member", () => {
   test("a name taken from the command beside an explicit one names the command, at the later member", () => {
     const result = build(`    update :payInvoice\n    ${PAY_ACTION.trimStart()}`);
-    expect(brief(result.diagnostics.filter((d) => d.code === "MESH_DUPLICATE_MEMBER"))).toEqual([
-      ["billing/invoice.mesh.mx", 9, 4, "error", "MESH_DUPLICATE_MEMBER",
+    expect(brief(result.diagnostics.filter((d) => d.code === "mesh_name_duplicate_member"))).toEqual([
+      ["billing/invoice.mesh.mx", 9, 4, "error", "mesh_name_duplicate_member",
         "Duplicate member :payInvoice: the update that answers PayInvoice takes its name from the command; write a name for it (`update :name on=PayInvoice`) or rename the other member", null],
     ]);
   });
 
   test("the explicit one after the computed one reports the same clash, at the explicit one", () => {
     const result = build(`${PAY_ACTION}    update :payInvoice\n`);
-    expect(brief(result.diagnostics.filter((d) => d.code === "MESH_DUPLICATE_MEMBER")).map((d) => [d[1], d[5]])).toEqual([
+    expect(brief(result.diagnostics.filter((d) => d.code === "mesh_name_duplicate_member")).map((d) => [d[1], d[5]])).toEqual([
       [11, "Duplicate member :payInvoice: the update that answers PayInvoice takes its name from the command; write a name for it (`update :name on=PayInvoice`) or rename the other member"],
     ]);
   });
@@ -113,8 +113,8 @@ describe("MESH_DUPLICATE_MEMBER", () => {
       `${IMPORT}import * as sales from "../sales/pay-invoice.mesh.mx"\n`,
       { "sales/pay-invoice.mesh.mx": PAY },
     );
-    expect(brief(result.diagnostics.filter((d) => d.code === "MESH_DUPLICATE_MEMBER"))).toEqual([
-      ["billing/invoice.mesh.mx", 12, 4, "error", "MESH_DUPLICATE_MEMBER",
+    expect(brief(result.diagnostics.filter((d) => d.code === "mesh_name_duplicate_member"))).toEqual([
+      ["billing/invoice.mesh.mx", 12, 4, "error", "mesh_name_duplicate_member",
         "Duplicate member :payInvoice: the update that answers sales.PayInvoice takes its name from the command; write a name for it (`update :name on=sales.PayInvoice`) or rename the other member", null],
     ]);
   });
@@ -125,16 +125,16 @@ describe("MESH_DUPLICATE_MEMBER", () => {
       { "billing/paid.mesh.mx": "command :Paid\n  uuid :id\n" },
     ));
     expect(brief(result.diagnostics)).toEqual([
-      ["billing/invoice.mesh.mx", 7, 4, "error", "MESH_DUPLICATE_MEMBER", "Duplicate member :paid: the update that answers Paid takes its name from the command; write a name for it (`update :name on=Paid`) or rename the other member", null],
+      ["billing/invoice.mesh.mx", 7, 4, "error", "mesh_name_duplicate_member", "Duplicate member :paid: the update that answers Paid takes its name from the command; write a name for it (`update :name on=Paid`) or rename the other member", null],
     ]);
   });
 });
 
-describe("MESH_NAME", () => {
+describe("mesh_name_invalid", () => {
   test.each(["create", "update", "destroy"])("a bare %s names neither itself nor a command, at the action line, and the message names on=", (kind) => {
     const result = build(`    ${kind}\n`);
-    expect(brief(result.diagnostics.filter((d) => d.code === "MESH_NAME"))).toEqual([
-      ["billing/invoice.mesh.mx", 8, 4, "error", "MESH_NAME", `\`${kind}\`: an action needs a name or \`on=\`: write \`${kind} :name\`, or \`${kind} on=PayInvoice\` to take the name from the command`, null],
+    expect(brief(result.diagnostics.filter((d) => d.code === "mesh_name_invalid"))).toEqual([
+      ["billing/invoice.mesh.mx", 8, 4, "error", "mesh_name_invalid", `\`${kind}\`: an action needs a name or \`on=\`: write \`${kind} :name\`, or \`${kind} on=PayInvoice\` to take the name from the command`, null],
     ]);
   });
 
@@ -147,22 +147,22 @@ describe("MESH_NAME", () => {
     ["with children", "    read\n      input\n        boolean :settled\n      filter=({ self, input }) => self.paid === input.settled\n"],
   ])("a bare read %s needs a name, at the read line, and the message names the auto read instead of on=", (_, actions) => {
     expect(errors(actions)).toEqual([
-      ["billing/invoice.mesh.mx", 8, 4, "error", "MESH_NAME", "`read`: an action needs a name: write `read :name`; `actions auto=[:read]` generates the plain read", null],
+      ["billing/invoice.mesh.mx", 8, 4, "error", "mesh_name_invalid", "`read`: an action needs a name: write `read :name`; `actions auto=[:read]` generates the plain read", null],
     ]);
   });
 
   test("the error sits at the bare read, not at a named read before it", () => {
-    expect(errors("    read :settled filter=({ self }) => self.paid\n    read\n").map((d) => [d[1], d[2], d[4]])).toEqual([[9, 4, "MESH_NAME"]]);
+    expect(errors("    read :settled filter=({ self }) => self.paid\n    read\n").map((d) => [d[1], d[2], d[4]])).toEqual([[9, 4, "mesh_name_invalid"]]);
   });
 
-  test("a read whose name is written as name= is still one MESH_NAME, about the atom, with no second error about a missing name", () => {
+  test("a read whose name is written as name= is still one mesh_name_invalid, about the atom, with no second error about a missing name", () => {
     expect(errors('    read name="settled"\n')).toEqual([
-      ["billing/invoice.mesh.mx", 8, 9, "error", "MESH_NAME", "`read`: a declaration needs one atom name", null],
+      ["billing/invoice.mesh.mx", 8, 9, "error", "mesh_name_invalid", "`read`: a declaration needs one atom name", null],
     ]);
   });
 
-  test("a read still takes no on=: with a name it is MESH_UNKNOWN_OPTION alone", () => {
-    expect(errors("    read :settled on=PayInvoice\n").map((d) => d[4])).toEqual(["MESH_UNKNOWN_OPTION"]);
+  test("a read still takes no on=: with a name it is mesh_option_unknown alone", () => {
+    expect(errors("    read :settled on=PayInvoice\n").map((d) => d[4])).toEqual(["mesh_option_unknown"]);
   });
 
   test("the legal neighbours stay legal: a named read, and the auto read with no read line at all", () => {
@@ -171,12 +171,12 @@ describe("MESH_NAME", () => {
   });
 });
 
-describe("MESH_UNKNOWN_COMMAND", () => {
-  const unknown = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.code === "MESH_UNKNOWN_COMMAND"));
+describe("mesh_reference_unknown_command", () => {
+  const unknown = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.code === "mesh_reference_unknown_command"));
 
   test("an event is no command", () => {
     const result = build("    update on=InvoicePaid\n", `${IMPORT}import { InvoicePaid } from "./invoice-paid.mesh.mx"\n`, { "billing/invoice-paid.mesh.mx": PAID });
-    expect(unknown(result)).toEqual([["billing/invoice.mesh.mx", 9, 14, "error", "MESH_UNKNOWN_COMMAND", "InvoicePaid is not an imported command.", null]]);
+    expect(unknown(result)).toEqual([["billing/invoice.mesh.mx", 9, 14, "error", "mesh_reference_unknown_command", "InvoicePaid is not an imported command.", null]]);
   });
 
   test("an entity is no command, the file's own included", () => {
@@ -225,32 +225,32 @@ describe("MESH_UNKNOWN_COMMAND", () => {
     ["a member path", "&pay.PayInvoice"],
   ])("a value that is no reference (%s) is refused by the contract, at the option", (_label, value) => {
     const result = build(`    update on=${value}\n`, `${IMPORT}import * as pay from "./pay-invoice.mesh.mx"\n`);
-    expect(unknown(result)).toEqual([["billing/invoice.mesh.mx", 9, 11, "error", "MESH_UNKNOWN_COMMAND", "`update`: on must be an imported command (`on=PayInvoice`) or a member of a namespace import (`on=billing.PayInvoice`)", null]]);
+    expect(unknown(result)).toEqual([["billing/invoice.mesh.mx", 9, 11, "error", "mesh_reference_unknown_command", "`update`: on must be an imported command (`on=PayInvoice`) or a member of a namespace import (`on=billing.PayInvoice`)", null]]);
   });
 
   test.each(["(PayInvoice)", "PayInvoice!", "PayInvoice as PayInvoice", "<PayInvoice>PayInvoice"])("a wrapped reference (%s) is refused at the value as written", (value) => {
     const result = build(`    update on=${value}\n`);
-    expect(unknown(result)).toEqual([["billing/invoice.mesh.mx", 8, 14, "error", "MESH_UNKNOWN_COMMAND", "`update`: on must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`on=PayInvoice`, `on=billing.PayInvoice`)", null]]);
+    expect(unknown(result)).toEqual([["billing/invoice.mesh.mx", 8, 14, "error", "mesh_reference_unknown_command", "`update`: on must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`on=PayInvoice`, `on=billing.PayInvoice`)", null]]);
   });
 
   test("a string is no expression: MX refuses it before the build looks at it, as it does for entity=", () => {
     const result = build('    update on="PayInvoice"\n');
-    expect(brief(result.diagnostics)).toEqual([["billing/invoice.mesh.mx", 8, 11, "error", "MESH_OPTION_VALUE", "`update`: option `on` must be an expression", null]]);
+    expect(brief(result.diagnostics)).toEqual([["billing/invoice.mesh.mx", 8, 11, "error", "mesh_option_value", "`update`: option `on` must be an expression", null]]);
   });
 
   test("on= on a read is refused by the read's closed contract", () => {
     const result = build("    read :custom on=PayInvoice\n");
-    expect(brief(result.diagnostics.filter((d) => d.code === "MESH_UNKNOWN_OPTION"))).toEqual([
-      ["billing/invoice.mesh.mx", 8, 17, "error", "MESH_UNKNOWN_OPTION", "`read`: unknown option `on`", null],
+    expect(brief(result.diagnostics.filter((d) => d.code === "mesh_option_unknown"))).toEqual([
+      ["billing/invoice.mesh.mx", 8, 17, "error", "mesh_option_unknown", "`read`: unknown option `on`", null],
     ]);
   });
 });
 
-describe("MESH_COMMAND_ANSWERED_TWICE and MESH_COMMAND_UNANSWERED", () => {
+describe("mesh_command_answered_twice and mesh_command_unanswered", () => {
   test("two actions of one entity answer one command: reported at the second on=, naming the first", () => {
     const result = build(`${PAY_ACTION}    update :again on=PayInvoice\n      input\n        &paidAt\n`);
     expect(brief(result.diagnostics)).toEqual([
-      ["billing/invoice.mesh.mx", 11, 21, "error", "MESH_COMMAND_ANSWERED_TWICE",
+      ["billing/invoice.mesh.mx", 11, 21, "error", "mesh_command_answered_twice",
         "Command billing.PayInvoice is answered by two actions: billing.Invoice#payInvoice (billing/invoice.mesh.mx:8) and billing.Invoice#again",
         "a command is answered by one action: give the second action a command of its own"],
     ]);
@@ -260,7 +260,7 @@ describe("MESH_COMMAND_ANSWERED_TWICE and MESH_COMMAND_UNANSWERED", () => {
     const other = `${IMPORT}entity :Receipt\n  attributes\n    uuid :id primary-key\n    datetime :paidAt nullable\n  actions\n    update on=PayInvoice\n      input\n        &paidAt\n`;
     const result = build(PAY_ACTION, IMPORT, { "billing/receipt.mesh.mx": other });
     expect(brief(result.diagnostics).map((d) => [d[0], d[1], d[2], d[4], d[5]])).toEqual([
-      ["billing/receipt.mesh.mx", 7, 14, "MESH_COMMAND_ANSWERED_TWICE", "Command billing.PayInvoice is answered by two actions: billing.Invoice#payInvoice (billing/invoice.mesh.mx:8) and billing.Receipt#payInvoice"],
+      ["billing/receipt.mesh.mx", 7, 14, "mesh_command_answered_twice", "Command billing.PayInvoice is answered by two actions: billing.Invoice#payInvoice (billing/invoice.mesh.mx:8) and billing.Receipt#payInvoice"],
     ]);
   });
 
@@ -276,7 +276,7 @@ describe("MESH_COMMAND_ANSWERED_TWICE and MESH_COMMAND_UNANSWERED", () => {
   test("a command no action answers is a warning at the command's root line, with the fix; it does not fail the build", () => {
     const result = build("    update :rename\n", "");
     expect(brief(result.diagnostics)).toEqual([
-      ["billing/pay-invoice.mesh.mx", 1, 0, "warning", "MESH_COMMAND_UNANSWERED",
+      ["billing/pay-invoice.mesh.mx", 1, 0, "warning", "mesh_command_unanswered",
         "Command billing.PayInvoice is answered by no action: nothing runs when it is dispatched", "answer it with an action's `on=`, as in `update on=PayInvoice`"],
     ]);
     expect(result.document).not.toBeNull();
@@ -285,7 +285,7 @@ describe("MESH_COMMAND_ANSWERED_TWICE and MESH_COMMAND_UNANSWERED", () => {
   test("with a file that did not parse, \"unanswered\" is not known: the action may be in it", () => {
     const result = build("    update :rename\n", "", { "billing/broken.mesh.mx": "entity :Broken\n  attributes\n    uuid :id primary-key\n  actions\n    update :x on=\n" });
     expect(result.diagnostics.some((d) => d.severity === "error")).toBe(true);
-    expect(result.diagnostics.some((d) => d.code === "MESH_COMMAND_UNANSWERED")).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "mesh_command_unanswered")).toBe(false);
   });
 
   test("a command answered through an alias is answered", () => {
@@ -293,8 +293,8 @@ describe("MESH_COMMAND_ANSWERED_TWICE and MESH_COMMAND_UNANSWERED", () => {
   });
 });
 
-describe("MESH_COMMAND_INPUT", () => {
-  const inputs = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.code === "MESH_COMMAND_INPUT")).map((d) => [d[1], d[2], d[5], d[6]]);
+describe("mesh_command_input", () => {
+  const inputs = (result: ReturnType<typeof buildModel>) => brief(result.diagnostics.filter((d) => d.code === "mesh_command_input")).map((d) => [d[1], d[2], d[5], d[6]]);
 
   test("a command field that is no input of the action", () => {
     const result = build("    update on=PayInvoice\n");
@@ -315,7 +315,7 @@ describe("MESH_COMMAND_INPUT", () => {
       `import { VoidInvoice } from "./void-invoice.mesh.mx"\nimport { Touch } from "./touch.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n  actions\n    destroy on=VoidInvoice\n    update on=Touch\n`,
       { "billing/void-invoice.mesh.mx": "command :VoidInvoice\n  uuid :id\n", "billing/touch.mesh.mx": "command :Touch\n  uuid :id\n" },
     ));
-    expect(result.diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED")).toEqual([]);
+    expect(result.diagnostics.filter((d) => d.code !== "mesh_command_unanswered")).toEqual([]);
     const without = buildModel(bare(
       `import { VoidInvoice } from "./void-invoice.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n  actions\n    destroy on=VoidInvoice\n`,
       { "billing/void-invoice.mesh.mx": "command :VoidInvoice\n  string :why nullable\n" },
@@ -361,13 +361,13 @@ entity :Invoice
 
   test("the member inputs of an update are all optional: the command carries only the ones it changes, and each must still be an input", () => {
     const entity = `import { Rename } from "./rename.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n    string :title\n    string :note\n  actions\n    update on=Rename\n      input\n        &title\n        &note\n`;
-    expect(buildModel(bare(entity, { "billing/rename.mesh.mx": "command :Rename\n  uuid :id\n  string :title\n" })).diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED")).toEqual([]);
+    expect(buildModel(bare(entity, { "billing/rename.mesh.mx": "command :Rename\n  uuid :id\n  string :title\n" })).diagnostics.filter((d) => d.code !== "mesh_command_unanswered")).toEqual([]);
     const extra = buildModel(bare(entity, { "billing/rename.mesh.mx": "command :Rename\n  uuid :id\n  string :title\n  string :colour\n" }));
     expect(inputs(extra).map((d) => d[2])).toEqual(["Command billing.Rename has the field `colour`, which is no input of billing.Invoice#rename: every field of the command is an input of the action it answers"]);
   });
 });
 
-describe("MESH_COMMAND_INPUT type agreement", () => {
+describe("mesh_command_input type agreement", () => {
   const typed = (field: string, input: string, kind = "update", argument = false) => buildModel(bare(
     `import { Change } from "./change.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n    ${argument ? "string :value nullable" : input}\n  actions\n    ${kind} on=Change\n      input\n        ${argument ? input : "&value"}\n`,
     { "billing/change.mesh.mx": `command :Change\n${kind === "update" ? "  uuid :id\n" : ""}  ${field}\n` },
@@ -375,7 +375,7 @@ describe("MESH_COMMAND_INPUT type agreement", () => {
   const mismatch = (result: ReturnType<typeof buildModel>) => {
     expect(result.document).toBeNull();
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_COMMAND_INPUT", severity: "error", position: { file: "billing/invoice.mesh.mx", line: 7, column: 14 } });
+    expect(result.diagnostics[0]).toMatchObject({ code: "mesh_command_input", severity: "error", position: { file: "billing/invoice.mesh.mx", line: 7, column: 14 } });
     return result.diagnostics[0]!;
   };
 
@@ -409,12 +409,12 @@ describe("MESH_COMMAND_INPUT type agreement", () => {
   test.each([false, true])("optional cannot fill a required create input (wrong kind: %p)", (wrongKind) => {
     const result = typed(`${wrongKind ? "integer" : "string"} :value optional`, "string :value", "create");
     expect(result.document).toBeNull();
-    expect(codes(result.diagnostics)).toEqual(wrongKind ? ["MESH_COMMAND_INPUT", "MESH_COMMAND_INPUT"] : ["MESH_COMMAND_INPUT"]);
+    expect(codes(result.diagnostics)).toEqual(wrongKind ? ["mesh_command_input", "mesh_command_input"] : ["mesh_command_input"]);
     expect(result.diagnostics[0]).toMatchObject({ position: { line: 7, column: 14 }, message: expect.stringContaining("requires the input") });
   });
   test("an optional command field cannot supply the required row selector", () => {
     const result = build("    update on=PayInvoice\n", IMPORT, {}, "command :PayInvoice\n  uuid :id optional\n");
-    expect(codes(result.diagnostics)).toEqual(["MESH_COMMAND_INPUT"]);
+    expect(codes(result.diagnostics)).toEqual(["mesh_command_input"]);
   });
   test("a nullable field cannot fill a non-nullable update member, even though the input is optional", () => {
     expect(mismatch(typed("string :value nullable", "string :value")).message).toContain("nullable");
@@ -422,15 +422,15 @@ describe("MESH_COMMAND_INPUT type agreement", () => {
   test("a required create input cannot be supplied by an optional command field", () => {
     const result = typed("string :value nullable", "string :value", "create");
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_COMMAND_INPUT", message: expect.stringContaining("requires the input") });
+    expect(result.diagnostics[0]).toMatchObject({ code: "mesh_command_input", message: expect.stringContaining("requires the input") });
   });
   test("an optional command field with the wrong kind reports both problems in one build", () => {
     const result = typed("integer :value nullable", "string :value", "create");
     expect(result.document).toBeNull();
     expect(result.diagnostics).toHaveLength(2);
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ code: "MESH_COMMAND_INPUT", position: expect.objectContaining({ line: 7, column: 14 }), message: expect.stringContaining("requires the input") }),
-      expect.objectContaining({ code: "MESH_COMMAND_INPUT", position: expect.objectContaining({ line: 7, column: 14 }), message: expect.stringContaining("of type `integer nullable`") }),
+      expect.objectContaining({ code: "mesh_command_input", position: expect.objectContaining({ line: 7, column: 14 }), message: expect.stringContaining("requires the input") }),
+      expect.objectContaining({ code: "mesh_command_input", position: expect.objectContaining({ line: 7, column: 14 }), message: expect.stringContaining("of type `integer nullable`") }),
     ]);
   });
   test.each([
@@ -454,12 +454,12 @@ describe("MESH_COMMAND_INPUT type agreement", () => {
     expect(buildModel(bare(entity, { ...files, "billing/change.mesh.mx": "command :Change\n  uuid :id\n  integer :customer\n" })).diagnostics).toEqual([]);
     const result = buildModel(bare(entity, { ...files, "billing/change.mesh.mx": "command :Change\n  uuid :id\n  uuid :customer\n" }));
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_COMMAND_INPUT", position: { line: 9, column: 14 }, message: expect.stringContaining("customer") });
+    expect(result.diagnostics[0]).toMatchObject({ code: "mesh_command_input", position: { line: 9, column: 14 }, message: expect.stringContaining("customer") });
   });
-  test.each(["MESH_PRIMARY_KEY", "MESH_UNKNOWN_IMPORT"])("an unresolved relationship key reports only its root error: %s", (code) => {
+  test.each(["mesh_model_primary_key", "mesh_reference_unknown_import"])("an unresolved relationship key reports only its root error: %s", (code) => {
     const entity = `import { Change } from "./change.mesh.mx"\nimport { Customer } from "./customer.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :customer entity=Customer\n  actions\n    update on=Change\n      input\n        &customer\n`;
     const extra: Record<string, string> = { "billing/change.mesh.mx": "command :Change\n  uuid :id\n  uuid :customer\n" };
-    if (code === "MESH_PRIMARY_KEY") extra["billing/customer.mesh.mx"] = "entity :Customer\n  attributes\n    string :name\n  actions auto=[:read]\n";
+    if (code === "mesh_model_primary_key") extra["billing/customer.mesh.mx"] = "entity :Customer\n  attributes\n    string :name\n  actions auto=[:read]\n";
     const result = buildModel(bare(entity, extra));
     expect(result.document).toBeNull();
     expect(codes(result.diagnostics)).toEqual([code]);
@@ -468,7 +468,7 @@ describe("MESH_COMMAND_INPUT type agreement", () => {
     for (const kind of ["update", "destroy"]) {
       const result = build(`    ${kind} on=PayInvoice\n`, IMPORT, {}, "command :PayInvoice\n  string :id\n");
       expect(result.diagnostics).toHaveLength(1);
-      expect(result.diagnostics[0]).toMatchObject({ code: "MESH_COMMAND_INPUT", position: { line: 8, column: kind === "update" ? 14 : 15 }, message: expect.stringContaining("id") });
+      expect(result.diagnostics[0]).toMatchObject({ code: "mesh_command_input", position: { line: 8, column: kind === "update" ? 14 : 15 }, message: expect.stringContaining("id") });
     }
   });
 });

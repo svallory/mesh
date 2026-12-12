@@ -1,6 +1,6 @@
 // M6 PR 1: `event :Name` and `command :Name` as files of their own, and the `publish` step, at build time. The build reads
-// them into the model (`document.events`, `document.commands`, `Step` `publish`), checks them (`MESH_PUBLISH`,
-// `MESH_PUBLISH_BEFORE_WRITE`, `MESH_EVENT_NOT_PUBLISHED`) and generates a class per declaration, a barrel export, `DomainEvent`
+// them into the model (`document.events`, `document.commands`, `Step` `publish`), checks them (`mesh_event_publish`,
+// `mesh_event_publish_before_write`, `mesh_event_not_published`) and generates a class per declaration, a barrel export, `DomainEvent`
 // and the table of event classes in `#mesh`; a `publish` is a plain function with the reason `publish-step` in the
 // entity's `.expressions.ts`. What `mesh build` does end to end, with the classes run, is `packages/cli/test/events.test.ts`.
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
@@ -18,12 +18,12 @@ import { checkTypes, configOf } from "./generated.ts";
 afterAll(closeTypeServer);
 
 /**
- * These tests declare `PayInvoice` to name it in a `publish`, and nothing answers it: `MESH_COMMAND_UNANSWERED` (a warning,
+ * These tests declare `PayInvoice` to name it in a `publish`, and nothing answers it: `mesh_command_unanswered` (a warning,
  * `commands.test.ts`) is not what they are about, so it is left out of what they compare.
  */
 const buildModel = (project: Parameters<typeof buildWithWarnings>[0]): ReturnType<typeof buildWithWarnings> => {
   const result = buildWithWarnings(project);
-  return { ...result, diagnostics: result.diagnostics.filter((d) => !(d.code === "MESH_COMMAND_UNANSWERED" && d.message.startsWith("Command billing.PayInvoice "))) };
+  return { ...result, diagnostics: result.diagnostics.filter((d) => !(d.code === "mesh_command_unanswered" && d.message.startsWith("Command billing.PayInvoice "))) };
 };
 const PAID = `event :InvoicePaid
   uuid :invoiceId
@@ -96,10 +96,10 @@ describe("an event and a command file", () => {
   test("a field takes the options that constrain a value, and not default, unique, primary-key or on", () => {
     const refused = (field: string) => buildModel({ root: "/project", files: [{ file: "billing/bad.mesh.mx", source: `event :Bad\n  ${field}\n` }] }).diagnostics;
     const message = (name: string, kind = "an event") => `\`${name}\` is not an option of a field of ${kind}: a field has no row behind it, so it takes the options that constrain a value (\`nullable\`, \`values\`, \`min\`, \`max\`, \`match\`) and none that concern storage or creation`;
-    expect(brief(refused("uuid :id default=1"))).toEqual([["billing/bad.mesh.mx", 2, 19, "error", "MESH_UNKNOWN_OPTION", message("default"), "remove `default`"]]);
-    expect(brief(refused("string :s unique"))).toEqual([["billing/bad.mesh.mx", 2, 12, "error", "MESH_UNKNOWN_OPTION", message("unique"), "remove `unique`"]]);
-    expect(brief(refused("uuid :k primary-key"))).toEqual([["billing/bad.mesh.mx", 2, 10, "error", "MESH_UNKNOWN_OPTION", message("primary-key"), "remove `primary-key`"]]);
-    expect(refused("datetime :at on=:create").map((d) => [d.code, d.severity])).toEqual([["MESH_UNKNOWN_OPTION", "error"]]);
+    expect(brief(refused("uuid :id default=1"))).toEqual([["billing/bad.mesh.mx", 2, 19, "error", "mesh_option_unknown", message("default"), "remove `default`"]]);
+    expect(brief(refused("string :s unique"))).toEqual([["billing/bad.mesh.mx", 2, 12, "error", "mesh_option_unknown", message("unique"), "remove `unique`"]]);
+    expect(brief(refused("uuid :k primary-key"))).toEqual([["billing/bad.mesh.mx", 2, 10, "error", "mesh_option_unknown", message("primary-key"), "remove `primary-key`"]]);
+    expect(refused("datetime :at on=:create").map((d) => [d.code, d.severity])).toEqual([["mesh_option_unknown", "error"]]);
     const command = buildModel({ root: "/project", files: [{ file: "billing/bad.mesh.mx", source: "command :Bad\n  uuid :k primary-key\n" }] }).diagnostics.filter((d) => d.severity === "error");
     expect(brief(command)[0]![5]).toBe(message("primary-key", "a command"));
   });
@@ -113,7 +113,7 @@ describe("an event and a command file", () => {
     const result = buildModel({ root: "/project", files: [{ file: "billing/bad.mesh.mx", source }] });
     expect(result.document).toBeNull();
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_UNKNOWN_OPTION", severity: "error" });
+    expect(result.diagnostics[0]).toMatchObject({ code: "mesh_option_unknown", severity: "error" });
     expect(result.diagnostics[0]!.message).toBe("`optional` is only an option of a command's field" + (source.startsWith("event ") ? ": an event field may be left out only when it is `nullable`" : ""));
   });
 
@@ -122,38 +122,38 @@ describe("an event and a command file", () => {
     // `_` is dropped and the next letter capitalised (`notes/spec/names.md`): no error, and the FQN carries the class's name.
     const snake = buildModel({ root: "/project", files: [{ file: "billing/x.mesh.mx", source: "event :invoice_paid\n  uuid :id\n" }, { file: "billing/y.mesh.mx", source: "command :_pay__it_now\n  uuid :id\n" }] });
     // the one command is answered by no action: the warning is the only finding
-    expect(snake.diagnostics.map((d) => [d.code, d.severity, d.message])).toEqual([["MESH_COMMAND_UNANSWERED", "warning", "Command billing.PayItNow is answered by no action: nothing runs when it is dispatched"]]);
+    expect(snake.diagnostics.map((d) => [d.code, d.severity, d.message])).toEqual([["mesh_command_unanswered", "warning", "Command billing.PayItNow is answered by no action: nothing runs when it is dispatched"]]);
     expect(snake.document!.events!.map((event) => event.fqn)).toEqual(["billing.InvoicePaid"]);
     expect(snake.document!.commands!.map((command) => command.fqn)).toEqual(["billing.PayItNow"]);
-    expect(brief(one("event :_1\n  uuid :id\n"))).toEqual([["billing/bad.mesh.mx", 1, 0, "error", "MESH_NAME",
+    expect(brief(one("event :_1\n  uuid :id\n"))).toEqual([["billing/bad.mesh.mx", 1, 0, "error", "mesh_name_invalid",
       "Event :_1 makes no class name: Mesh drops each `_` and capitalises the letter after it, so the name needs a letter, such as :InvoicePaid", null]]);
     expect(brief(one("command :__\n  uuid :id\n"))[0]![5]).toBe("Command :__ makes no class name: Mesh drops each `_` and capitalises the letter after it, so the name needs a letter, such as :PayInvoice");
-    expect(brief(one("event :E\n  string :x\n  string :x\n"))).toEqual([["billing/bad.mesh.mx", 3, 2, "error", "MESH_DUPLICATE_MEMBER", "Duplicate member :x", null]]);
-    expect(brief(one("event :E\n  string :constructor\n"))).toEqual([["billing/bad.mesh.mx", 2, 2, "error", "MESH_ATTRIBUTE_NAME",
+    expect(brief(one("event :E\n  string :x\n  string :x\n"))).toEqual([["billing/bad.mesh.mx", 3, 2, "error", "mesh_name_duplicate_member", "Duplicate member :x", null]]);
+    expect(brief(one("event :E\n  string :constructor\n"))).toEqual([["billing/bad.mesh.mx", 2, 2, "error", "mesh_name_attribute",
       ":constructor cannot be a field name: the generated class has its constructor under that name. Choose another name.", null]]);
-    expect(brief(one("event :E\n  string :__proto__\n"))[0]![4]).toBe("MESH_ATTRIBUTE_NAME");
-    expect(brief(one("event :E\n  enum :e\n"))[0]![4]).toBe("MESH_ENUM_VALUES");
-    expect(brief(one("event :E\n  integer :n min=5 max=1\n"))[0]![4]).toBe("MESH_ATTRIBUTE_RULE");
-    expect(brief(one("event :A\n  uuid :id\nevent :B\n  uuid :id\n"))).toEqual([["billing/bad.mesh.mx", 3, 0, "error", "MESH_DUPLICATE_ENTITY", "An event file must contain exactly one event", null]]);
+    expect(brief(one("event :E\n  string :__proto__\n"))[0]![4]).toBe("mesh_name_attribute");
+    expect(brief(one("event :E\n  enum :e\n"))[0]![4]).toBe("mesh_option_enum_values");
+    expect(brief(one("event :E\n  integer :n min=5 max=1\n"))[0]![4]).toBe("mesh_model_attribute_rule");
+    expect(brief(one("event :A\n  uuid :id\nevent :B\n  uuid :id\n"))).toEqual([["billing/bad.mesh.mx", 3, 0, "error", "mesh_name_duplicate_entity", "An event file must contain exactly one event", null]]);
     expect(brief(one("command :A\n  uuid :id\ncommand :B\n  uuid :id\n"))[0]![5]).toBe("A command file must contain exactly one command");
-    expect(brief(one("import { X } from \"./invoice-paid.mesh.mx\"\nevent :Bad\n  uuid :id\n"))).toEqual([["billing/bad.mesh.mx", 1, 0, "error", "MESH_UNKNOWN_IMPORT",
+    expect(brief(one("import { X } from \"./invoice-paid.mesh.mx\"\nevent :Bad\n  uuid :id\n"))).toEqual([["billing/bad.mesh.mx", 1, 0, "error", "mesh_reference_unknown_import",
       "An event file takes no import: its fields are attribute lines, whose kinds are attribute types", "remove the import"]]);
     // a field line is an attribute line: a relationship, an action or anything else is not allowed under an event. An
     // event is a field parent with no `children` list (it admits a concept use, ruling D36 OD3), so the line's own
     // `parents` refuse it.
-    expect(one("event :R\n  belongs-to :x entity=R\n").map((d) => [d.code, d.message])).toEqual([["MESH_PARENT_NOT_ALLOWED", "`belongs-to` must be inside `relationships`; found inside `event`"]]);
-    expect(one("event :R\n  actions\n    read :all\n").map((d) => [d.code, d.message])).toEqual([["MESH_PARENT_NOT_ALLOWED", "`actions` must be inside `entity`, `mixin`; found inside `event`"]]);
+    expect(one("event :R\n  belongs-to :x entity=R\n").map((d) => [d.code, d.message])).toEqual([["mesh_tag_parent_not_allowed", "`belongs-to` must be inside `relationships`; found inside `event`"]]);
+    expect(one("event :R\n  actions\n    read :all\n").map((d) => [d.code, d.message])).toEqual([["mesh_tag_parent_not_allowed", "`actions` must be inside `entity`, `mixin`; found inside `event`"]]);
   });
 
   test("two declarations with one FQN are one error naming both files; the same name in two modules is fine", () => {
     const result = buildModel(files({ "billing/dup.mesh.mx": "event :InvoicePaid\n  uuid :id\n" }));
-    expect(brief(result.diagnostics)).toEqual([["billing/dup.mesh.mx", 1, 0, "error", "MESH_DUPLICATE_ENTITY", "Duplicate event billing.InvoicePaid; first declared in billing/invoice-paid.mesh.mx", null]]);
+    expect(brief(result.diagnostics)).toEqual([["billing/dup.mesh.mx", 1, 0, "error", "mesh_name_duplicate_entity", "Duplicate event billing.InvoicePaid; first declared in billing/invoice-paid.mesh.mx", null]]);
     expect(buildModel(files({ "other/invoice-paid.mesh.mx": PAID })).diagnostics).toEqual([]);
   });
 
   test("an import of an event file names what it declares, by its class name", () => {
-    expect(brief(build(invoice(`    update :pay\n      do\n        ${PUBLISH_PAID}\n`, `import { Nope } from "./invoice-paid.mesh.mx"\n`)).diagnostics.filter((d) => d.code === "MESH_UNKNOWN_IMPORT")))
-      .toEqual([["billing/invoice.mesh.mx", 1, 9, "error", "MESH_UNKNOWN_IMPORT", "`Nope` is not what ./invoice-paid.mesh.mx declares; it declares `InvoicePaid`", null]]);
+    expect(brief(build(invoice(`    update :pay\n      do\n        ${PUBLISH_PAID}\n`, `import { Nope } from "./invoice-paid.mesh.mx"\n`)).diagnostics.filter((d) => d.code === "mesh_reference_unknown_import")))
+      .toEqual([["billing/invoice.mesh.mx", 1, 9, "error", "mesh_reference_unknown_import", "`Nope` is not what ./invoice-paid.mesh.mx declares; it declares `InvoicePaid`", null]]);
     // `event :refundIssued` is imported as `RefundIssued`
     const ok = build(invoice("    update :pay\n      do\n        publish=() => new RefundIssued({ invoiceId: &id, cents: 1 })\n", `import { RefundIssued } from "../sales/refunds/refund-issued.mesh.mx"\n`), { "sales/refunds/refund-issued.mesh.mx": REFUND });
     expect(ok.diagnostics).toEqual([]);
@@ -206,88 +206,88 @@ describe("a publish step", () => {
     const namespaced = publish(`import * as billing from "./invoice-paid.mesh.mx"\n`, "billing.InvoicePaid");
     expect(namespaced.diagnostics).toEqual([]);
     expect((stepsOf(entityOf(namespaced), "pay")[0] as Extract<Step, { kind: "publish" }>).fn.plain!.events).toEqual(["billing"]);
-    expect(brief(publish(`import * as ev from "./invoice-paid.mesh.mx"\n`, "ev.InvoicePad").diagnostics)).toEqual([["billing/invoice.mesh.mx", 9, 29, "error", "MESH_PUBLISH",
+    expect(brief(publish(`import * as ev from "./invoice-paid.mesh.mx"\n`, "ev.InvoicePad").diagnostics)).toEqual([["billing/invoice.mesh.mx", 9, 29, "error", "mesh_event_publish",
       "ev.InvoicePad is not an imported event: ./invoice-paid.mesh.mx declares `InvoicePaid`. Did you mean ev.InvoicePaid?", "write `ev.InvoicePaid`"]]);
   });
 });
 
-describe("MESH_PUBLISH", () => {
+describe("mesh_event_publish", () => {
   const publish = (value: string, imports = IMPORTS) => build(invoice(`    update :pay\n      do\n        publish=${value}\n`, imports)).diagnostics;
   const NOT_AN_EVENT = "a `publish` function returns `new` of an event the file imports";
 
   test("a value that is not a function", () => {
-    expect(brief(publish('"InvoicePaid"'))).toEqual([["billing/invoice.mesh.mx", 10, 15, "error", "MESH_PUBLISH",
+    expect(brief(publish('"InvoicePaid"'))).toEqual([["billing/invoice.mesh.mx", 10, 15, "error", "mesh_event_publish",
       "`publish`: this value is no function: a `publish` raises the event its function returns, as in `publish=() => new InvoicePaid({ ... })`", null]]);
   });
 
   test("a new that names no declared or imported event, with the nearest name", () => {
-    expect(brief(publish("() => new InvoicePad({ invoiceId: &id })"))).toEqual([["billing/invoice.mesh.mx", 10, 26, "error", "MESH_PUBLISH", "InvoicePad is not an imported event. Did you mean InvoicePaid?", null]]);
-    expect(brief(publish("() => new Zzz({})"))).toEqual([["billing/invoice.mesh.mx", 10, 26, "error", "MESH_PUBLISH", "Zzz is not an imported event.", null]]);
+    expect(brief(publish("() => new InvoicePad({ invoiceId: &id })"))).toEqual([["billing/invoice.mesh.mx", 10, 26, "error", "mesh_event_publish", "InvoicePad is not an imported event. Did you mean InvoicePaid?", null]]);
+    expect(brief(publish("() => new Zzz({})"))).toEqual([["billing/invoice.mesh.mx", 10, 26, "error", "mesh_event_publish", "Zzz is not an imported event.", null]]);
   });
 
   test("a new of an entity, of its own entity or of a global is not an event either", () => {
-    expect(brief(publish("() => new Invoice({})"))[0]!.slice(1)).toEqual([10, 26, "error", "MESH_PUBLISH", "Invoice is not an imported event: the file declares Invoice as an entity.", null]);
-    expect(brief(publish("() => new Date()"))[0]!.slice(3, 6)).toEqual(["error", "MESH_PUBLISH", "Date is not an imported event."]);
+    expect(brief(publish("() => new Invoice({})"))[0]!.slice(1)).toEqual([10, 26, "error", "mesh_event_publish", "Invoice is not an imported event: the file declares Invoice as an entity.", null]);
+    expect(brief(publish("() => new Date()"))[0]!.slice(3, 6)).toEqual(["error", "mesh_event_publish", "Date is not an imported event."]);
   });
 
   test("a command is named as one: it asks for a write, and an event records a fact", () => {
-    expect(brief(publish("() => new PayInvoice({ id: &id })"))).toEqual([["billing/invoice.mesh.mx", 10, 26, "error", "MESH_PUBLISH",
+    expect(brief(publish("() => new PayInvoice({ id: &id })"))).toEqual([["billing/invoice.mesh.mx", 10, 26, "error", "mesh_event_publish",
       `\`PayInvoice\` is a command, not an event: ${NOT_AN_EVENT}, and a command asks for a write instead of recording a fact`, "publish an event that records what the action did"]]);
   });
 
   test("is checked at an expression body, each return of a block body and each branch of a conditional; a helper's result is not checked", () => {
-    const command = (line: number, column: number) => ["billing/invoice.mesh.mx", line, column, "error", "MESH_PUBLISH", expect.stringContaining("`PayInvoice` is a command, not an event"), "publish an event that records what the action did"];
+    const command = (line: number, column: number) => ["billing/invoice.mesh.mx", line, column, "error", "mesh_event_publish", expect.stringContaining("`PayInvoice` is a command, not an event"), "publish an event that records what the action did"];
     expect(brief(publish("() => { if (&paid) return new PayInvoice({ id: &id }); return new InvoicePaid({ invoiceId: &id, amount: 1, method: \"card\", paidAt: %.now }) }"))).toEqual([command(10, 46)]);
     expect(brief(publish("() => &paid ? new InvoicePaid({ invoiceId: &id, amount: 1, method: \"card\", paidAt: %.now }) : new PayInvoice({ id: &id })"))).toEqual([command(10, 114)]);
     expect(brief(publish("() => ((&paid ? (new PayInvoice({ id: &id })) : new PayInvoice({ id: &id })) as any)")).map((d) => d.slice(1, 3))).toEqual([[10, 37], [10, 68]]);
     // not seen: a helper's result, a variable, a function nested in the body
-    const publishCodes = (value: string, imports = IMPORTS) => publish(value, imports).filter((d) => d.code === "MESH_PUBLISH");
+    const publishCodes = (value: string, imports = IMPORTS) => publish(value, imports).filter((d) => d.code === "mesh_event_publish");
     expect(publishCodes("() => makeEvent(&id)", `${IMPORTS}import { makeEvent } from "./make"\n`)).toEqual([]);
     expect(publishCodes("() => { const e = new PayInvoice({ id: &id }); return e }")).toEqual([]);
     expect(publishCodes("() => { const f = () => new PayInvoice({ id: &id }); return new InvoicePaid({ invoiceId: &id, amount: 1, method: \"card\", paidAt: %.now }) }")).toEqual([]);
   });
 
   test("a new of a variable of the function, and a new with no name to read", () => {
-    expect(brief(publish("({ input }) => { const InvoicePaid = input.kind; return new InvoicePaid({}) }"))[0]!.slice(3, 6)).toEqual(["error", "MESH_PUBLISH",
+    expect(brief(publish("({ input }) => { const InvoicePaid = input.kind; return new InvoicePaid({}) }"))[0]!.slice(3, 6)).toEqual(["error", "mesh_event_publish",
       `\`InvoicePaid\` is a variable of this function, not an imported event: ${NOT_AN_EVENT}`]);
-    expect(brief(publish("() => new (function () {})()"))[0]!.slice(3, 6)).toEqual(["error", "MESH_PUBLISH",
+    expect(brief(publish("() => new (function () {})()"))[0]!.slice(3, 6)).toEqual(["error", "mesh_event_publish",
       `${NOT_AN_EVENT}, as in \`new InvoicePaid({ ... })\`: this \`new\` names no event`]);
   });
 
   test("a publish in validate or in a check; in a read there is no do to hold one", () => {
     const where = (actions: string) => brief(build(invoice(actions)).diagnostics);
     const rule = (what: string) => `a \`publish\` step is not allowed in ${what}: it raises an event after the action's row is written, in the action's \`do\``;
-    expect(where(`    update :pay\n      validate\n        ${PUBLISH_PAID}\n`)).toEqual([["billing/invoice.mesh.mx", 10, 8, "error", "MESH_PUBLISH", rule("`validate`"), "move it under `do`"]]);
+    expect(where(`    update :pay\n      validate\n        ${PUBLISH_PAID}\n`)).toEqual([["billing/invoice.mesh.mx", 10, 8, "error", "mesh_event_publish", rule("`validate`"), "move it under `do`"]]);
     expect(where(`    update :pay\n      validate\n        check :ok that=() => true code="x" message="m"\n          ${PUBLISH_PAID}\n`))
-      .toEqual([["billing/invoice.mesh.mx", 11, 10, "error", "MESH_PUBLISH", rule("a `check`"), "move it under `do`"]]);
+      .toEqual([["billing/invoice.mesh.mx", 11, 10, "error", "mesh_event_publish", rule("a `check`"), "move it under `do`"]]);
     // A read's contract has no `do`, so the `do` line is refused and the publish under it is never built.
-    expect(where(`    read :list\n      do\n        ${PUBLISH_PAID}\n`)).toEqual([["billing/invoice.mesh.mx", 9, 6, "error", "MESH_TAG_NOT_ALLOWED", "`read`: `do` is not allowed here; allowed children: `input`, `filter`, `sort`", null]]);
+    expect(where(`    read :list\n      do\n        ${PUBLISH_PAID}\n`)).toEqual([["billing/invoice.mesh.mx", 9, 6, "error", "mesh_tag_not_allowed", "`read`: `do` is not allowed here; allowed children: `input`, `filter`, `sort`", null]]);
   });
 
   test("an event is no entity: it is not a relationship's target, and not a member (&name)", () => {
     const related = buildModel(files({}, `import { InvoicePaid } from "./invoice-paid.mesh.mx"\nentity :Other\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :paid entity=InvoicePaid\n`));
-    expect(brief(related.diagnostics)).toEqual([["billing/invoice.mesh.mx", 6, 28, "error", "MESH_UNKNOWN_ENTITY", "InvoicePaid is not an imported entity.", null]]);
-    expect(brief(build(invoice(`    update :pay\n      do\n        set\n          &InvoicePaid=true\n`)).diagnostics).map((d) => d[4])).toEqual(["MESH_UNKNOWN_MEMBER"]);
+    expect(brief(related.diagnostics)).toEqual([["billing/invoice.mesh.mx", 6, 28, "error", "mesh_reference_unknown_entity", "InvoicePaid is not an imported entity.", null]]);
+    expect(brief(build(invoice(`    update :pay\n      do\n        set\n          &InvoicePaid=true\n`)).diagnostics).map((d) => d[4])).toEqual(["mesh_reference_unknown_member"]);
   });
 });
 
-describe("MESH_PUBLISH_BEFORE_WRITE", () => {
+describe("mesh_event_publish_before_write", () => {
   const warn = (steps: string) => brief(build(invoice(`    update :pay\n      do\n${steps}`)).diagnostics);
   const message = "A `publish` of billing.Invoice#pay is written among the steps before the write, and it runs after the write, in written order among the `run [after=:write]` steps: it reads `self` as the stored record";
   const fix = "write it after the steps that run before the write, so the order on the page is the order it runs in";
 
   test("a publish written ahead of a step that runs before the write", () => {
-    expect(warn(`        ${PUBLISH_PAID}\n        set\n          &paid=true\n`)).toEqual([["billing/invoice.mesh.mx", 10, 8, "warning", "MESH_PUBLISH_BEFORE_WRITE", message, fix]]);
+    expect(warn(`        ${PUBLISH_PAID}\n        set\n          &paid=true\n`)).toEqual([["billing/invoice.mesh.mx", 10, 8, "warning", "mesh_event_publish_before_write", message, fix]]);
     // a `load`, a plain `run` and a `when` (whose condition is read before the write) are such steps
-    expect(warn(`        ${PUBLISH_PAID}\n        run (ctx) { return 1 }\n`).map((d) => d[4])).toEqual(["MESH_PUBLISH_BEFORE_WRITE"]);
-    expect(warn(`        ${PUBLISH_PAID}\n        when=() => &paid\n          set\n            &paid=false\n`).map((d) => d[4])).toEqual(["MESH_PUBLISH_BEFORE_WRITE"]);
+    expect(warn(`        ${PUBLISH_PAID}\n        run (ctx) { return 1 }\n`).map((d) => d[4])).toEqual(["mesh_event_publish_before_write"]);
+    expect(warn(`        ${PUBLISH_PAID}\n        when=() => &paid\n          set\n            &paid=false\n`).map((d) => d[4])).toEqual(["mesh_event_publish_before_write"]);
     const loading = invoice(`    update :pay\n      do\n        ${PUBLISH_PAID}\n        load=[&n]\n`).replace("  actions auto", "  computed\n    integer :n() { return 1 }\n  actions auto");
-    expect(brief(build(loading).diagnostics).map((d) => [d[1], d[4]])).toEqual([[12, "MESH_PUBLISH_BEFORE_WRITE"]]);
+    expect(brief(build(loading).diagnostics).map((d) => [d[1], d[4]])).toEqual([[12, "mesh_event_publish_before_write"]]);
   });
 
   test("one warning per such publish, inside a when too", () => {
     const warned = warn(`        when=() => &paid\n          ${PUBLISH_PAID}\n          set\n            &paid=false\n        ${PUBLISH_PAID}\n        set\n          &paid=true\n`);
-    expect(warned.map((d) => [d[1], d[4]])).toEqual([[11, "MESH_PUBLISH_BEFORE_WRITE"], [14, "MESH_PUBLISH_BEFORE_WRITE"]]);
+    expect(warned.map((d) => [d[1], d[4]])).toEqual([[11, "mesh_event_publish_before_write"], [14, "mesh_event_publish_before_write"]]);
   });
 
   test("none for a publish written after the steps that run before the write, or among the after-write steps", () => {
@@ -302,35 +302,35 @@ describe("MESH_PUBLISH_BEFORE_WRITE", () => {
     expect(warn(outcomes)).toEqual([]);
     // a when that also holds a step that runs before the write is still such a step
     expect(warn(`        set\n          &paid=true\n        ${PUBLISH_PAID}\n        when=() => &paid\n          ${PUBLISH_PAID}\n          set\n            &paid=false\n`).map((d) => [d[1], d[4]]))
-      .toEqual([[12, "MESH_PUBLISH_BEFORE_WRITE"], [14, "MESH_PUBLISH_BEFORE_WRITE"]]);
+      .toEqual([[12, "mesh_event_publish_before_write"], [14, "mesh_event_publish_before_write"]]);
   });
 
   test("an always block's do is checked on its own", () => {
     const result = build(invoice(`    update :pay\n    always types=[:update]\n      do\n        ${PUBLISH_PAID}\n        set\n          &paid=true\n`));
-    expect(brief(result.diagnostics)).toEqual([["billing/invoice.mesh.mx", 11, 8, "warning", "MESH_PUBLISH_BEFORE_WRITE",
+    expect(brief(result.diagnostics)).toEqual([["billing/invoice.mesh.mx", 11, 8, "warning", "mesh_event_publish_before_write",
       message.replace("billing.Invoice#pay", "an always block of billing.Invoice (block 1)"), fix]]);
   });
 });
 
-describe("MESH_EVENT_NOT_PUBLISHED", () => {
+describe("mesh_event_not_published", () => {
   const NEW = 'new InvoicePaid({ invoiceId: "x", amount: 1, method: "card", paidAt: %.now })';
   const warned = (steps: string, imports = IMPORTS) => brief(build(invoice(`    update :pay\n      do\n${steps}`, imports)).diagnostics);
   const message = "`new InvoicePaid(...)` constructs an event here, and constructing one raises nothing: only a `publish` step raises an event";
   const fix = "raise it with a `publish` step in the action's `do`: `publish=() => new InvoicePaid({ ... })`";
 
   test("an event constructed in a run step, a set value, a check or a when", () => {
-    expect(warned(`        run (ctx) { return ${NEW} }\n`)).toEqual([["billing/invoice.mesh.mx", 10, 27, "warning", "MESH_EVENT_NOT_PUBLISHED", message, fix]]);
-    expect(warned(`        set\n          &paid=() => (${NEW}, true)\n`).map((d) => d[4])).toEqual(["MESH_EVENT_NOT_PUBLISHED"]);
-    expect(warned(`        when=() => (${NEW}, true)\n          set\n            &paid=true\n`).map((d) => d[4])).toEqual(["MESH_EVENT_NOT_PUBLISHED"]);
+    expect(warned(`        run (ctx) { return ${NEW} }\n`)).toEqual([["billing/invoice.mesh.mx", 10, 27, "warning", "mesh_event_not_published", message, fix]]);
+    expect(warned(`        set\n          &paid=() => (${NEW}, true)\n`).map((d) => d[4])).toEqual(["mesh_event_not_published"]);
+    expect(warned(`        when=() => (${NEW}, true)\n          set\n            &paid=true\n`).map((d) => d[4])).toEqual(["mesh_event_not_published"]);
     const check = build(invoice(`    update :pay\n      validate\n        check :ok that=() => (${NEW}, true) code="x" message="m"\n`)).diagnostics;
-    expect(check.map((d) => [d.severity, d.code])).toEqual([["warning", "MESH_EVENT_NOT_PUBLISHED"]]);
+    expect(check.map((d) => [d.severity, d.code])).toEqual([["warning", "mesh_event_not_published"]]);
   });
 
   test("through an alias and a namespace import, and never an error", () => {
     expect(warned(`        run (ctx) { return new Paid({}) }\n`, `import { InvoicePaid as Paid } from "./invoice-paid.mesh.mx"\n`)[0]!.slice(3, 6))
-      .toEqual(["warning", "MESH_EVENT_NOT_PUBLISHED", message.replace("InvoicePaid", "Paid")]);
+      .toEqual(["warning", "mesh_event_not_published", message.replace("InvoicePaid", "Paid")]);
     expect(warned(`        run (ctx) { return new ev.InvoicePaid({}) }\n`, `import * as ev from "./invoice-paid.mesh.mx"\n`)[0]!.slice(3, 6))
-      .toEqual(["warning", "MESH_EVENT_NOT_PUBLISHED", message.replace("InvoicePaid", "ev.InvoicePaid")]);
+      .toEqual(["warning", "mesh_event_not_published", message.replace("InvoicePaid", "ev.InvoicePaid")]);
     expect(build(invoice(`    update :pay\n      do\n        run (ctx) { return ${NEW} }\n`)).document).not.toBeNull();
   });
 
@@ -342,7 +342,7 @@ describe("MESH_EVENT_NOT_PUBLISHED", () => {
   });
 });
 
-describe("the bus at build time (mesh_config_events, MESH_CAPABILITY)", () => {
+describe("the bus at build time (mesh_config_events, mesh_config_capability)", () => {
   const at = { file: "/project/mesh.config.ts", line: 1, column: 1, offset: 0 };
   const bus = (capabilities: readonly string[]) => ({ manifest: { adapter: "fake", capabilities }, create: () => { throw new Error("never started"); } }) as never;
   const data = (capabilities: readonly string[]) => ({ ...configOf("/project").data, capabilities: { adapter: "sqlite", capabilities } }) as never;
@@ -359,14 +359,14 @@ describe("the bus at build time (mesh_config_events, MESH_CAPABILITY)", () => {
     expect(eventsDiagnostics(none(), { data: data([]) }, at)).toEqual([]);
   });
 
-  test("requires: each capability the bus or the data adapter does not declare is MESH_CAPABILITY", () => {
+  test("requires: each capability the bus or the data adapter does not declare is mesh_config_capability", () => {
     const config = { data: data(["gapless-positions"]), events: { bus: bus(["ordered-delivery", "replay"]), requires: ["replay", "gapless-positions", "subscribe", "upserts"] as never } };
     expect(eventsDiagnostics(declared(), config, at).map(({ code, message, hint }) => ({ code, message, fix: hint }))).toEqual([
-      { code: "MESH_CAPABILITY", message: "events.requires lists subscribe, and the event bus \"fake\" does not declare it", fix: "Use a bus that declares subscribe, or remove it from events.requires" },
-      { code: "MESH_CAPABILITY", message: "events.requires lists upserts, and the data adapter \"sqlite\" does not declare it", fix: "Use a data adapter that declares upserts, or remove it from events.requires" },
+      { code: "mesh_config_capability", message: "events.requires lists subscribe, and the event bus \"fake\" does not declare it", fix: "Use a bus that declares subscribe, or remove it from events.requires" },
+      { code: "mesh_config_capability", message: "events.requires lists upserts, and the data adapter \"sqlite\" does not declare it", fix: "Use a data adapter that declares upserts, or remove it from events.requires" },
     ]);
     expect(eventsDiagnostics(none(), { data: data([]), events: { requires: ["replay"] as never } }, at).map(({ code, message }) => ({ code, message }))).toEqual([
-      { code: "MESH_CAPABILITY", message: "events.requires lists the bus capability replay, and mesh.config.ts sets no events.bus to declare it" },
+      { code: "mesh_config_capability", message: "events.requires lists the bus capability replay, and mesh.config.ts sets no events.bus to declare it" },
     ]);
   });
 
@@ -374,10 +374,10 @@ describe("the bus at build time (mesh_config_events, MESH_CAPABILITY)", () => {
     const local = (capabilities: readonly string[]) => ({ manifest: { adapter: "local", capabilities }, create: () => { throw new Error("never started"); } }) as never;
     const fixes = (events: object) => eventsDiagnostics(declared(), { data: data([]), events: events as never }, at).map(({ code, message, hint }) => ({ code, message, fix: hint }));
     expect(fixes({ bus: local(["ordered-delivery", "replay", "subscribe"]), requires: ["multi-process"] })).toEqual([
-      { code: "MESH_CAPABILITY", message: "events.requires lists multi-process, and the event bus \"local\" does not declare it", fix: "Use localBus({ processes: \"many\" }), or remove it from events.requires" },
+      { code: "mesh_config_capability", message: "events.requires lists multi-process, and the event bus \"local\" does not declare it", fix: "Use localBus({ processes: \"many\" }), or remove it from events.requires" },
     ]);
     expect(fixes({ bus: bus(["ordered-delivery"]), requires: ["multi-process"] })).toEqual([
-      { code: "MESH_CAPABILITY", message: "events.requires lists multi-process, and the event bus \"fake\" does not declare it", fix: "Use a bus that declares multi-process, or remove it from events.requires" },
+      { code: "mesh_config_capability", message: "events.requires lists multi-process, and the event bus \"fake\" does not declare it", fix: "Use a bus that declares multi-process, or remove it from events.requires" },
     ]);
     // the local bus's other capabilities keep the generic fix
     expect(fixes({ bus: local(["ordered-delivery"]), requires: ["replay"] })[0]!.fix).toBe("Use a bus that declares replay, or remove it from events.requires");

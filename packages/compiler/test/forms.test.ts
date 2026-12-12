@@ -57,7 +57,7 @@ test("comments under structural rejection are ignored, not stripped", () => {
   expect(parse(source).diagnostics).toEqual([]);
   expect(build(source).diagnostics).toEqual([]);
   expect(build("// only comment\n").diagnostics[0]!.code).toBe(
-    "MESH_DUPLICATE_ENTITY",
+    "mesh_name_duplicate_entity",
   );
 });
 test("self.x stays legal and unmodified", () => {
@@ -68,13 +68,13 @@ test("self.x stays legal and unmodified", () => {
     "({ self }) => self.id !== null",
   );
 });
-test("a duplicate option is the error MESH_DUPLICATE_OPTION (D55)", () => {
+test("a duplicate option is the error mesh_option_duplicate (D55)", () => {
   const source = keyed.replace(
     "entity :Todo",
     'entity :Todo table="first" table="last"',
   );
   const result = build(source);
   expect(result.diagnostics.map((d) => [d.severity, d.code, d.position.offset])).toEqual([
-    ["error", "MESH_DUPLICATE_OPTION", source.indexOf("table=")],
+    ["error", "mesh_option_duplicate", source.indexOf("table=")],
   ]);
 });

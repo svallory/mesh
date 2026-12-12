@@ -39,7 +39,7 @@ export interface DiagnosticFix {
  */
 export interface Diagnostic {
   severity: DiagnosticSeverity;
-  /** Stable identifier, for example `MESH_DUPLICATE_ENTITY`. Never reworded once shipped. */
+  /** Stable identifier, for example `mesh_name_duplicate_entity`. Never reworded once shipped. */
   code: string;
   message: string;
   /** Where the range starts. `position.file` is the file every offset of `end` and `fixes` is measured in. */

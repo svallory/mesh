@@ -86,13 +86,13 @@ function shapeProblem(value: unknown): string | null {
 /**
  * Load the build half of the configured data adapter: resolve `config.data.build`
  * from the project root (`Bun.resolveSync`) and import it. Not resolvable, or not
- * exporting an `AdapterBuild` by default, is `MESH_ADAPTER_BUILD` at `mesh.config.ts`.
+ * exporting an `AdapterBuild` by default, is `mesh_config_adapter_build` at `mesh.config.ts`.
  * The one place the compiler loads adapter code.
  */
 export async function loadAdapterBuild(config: ResolvedConfig): Promise<AdapterBuildResult> {
   const specifier = config.data.build;
   const fail = (message: string, fix: string | null): AdapterBuildResult =>
-    ({ build: null, diagnostics: [{ severity: "error", code: "MESH_ADAPTER_BUILD", message, position: { ...CONFIG_POSITION }, hint: fix }] });
+    ({ build: null, diagnostics: [{ severity: "error", code: "mesh_config_adapter_build", message, position: { ...CONFIG_POSITION }, hint: fix }] });
   let resolved: string;
   try { resolved = Bun.resolveSync(specifier, config.root); }
   catch {

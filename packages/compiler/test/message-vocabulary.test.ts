@@ -52,7 +52,7 @@ describe("MX's messages read in Mesh's words", () => {
     expect(messages("entity :T\n  <!doctype html>\n", MESH_DIALECT)).toEqual([
       "`!doctype` means nothing in a Mesh file; Mesh files describe tags and data, not a page",
     ]);
-    expect(codes("entity :T\n  <!doctype html>\n", MESH_DIALECT)).toEqual(["MESH_NOT_IN_ENTITY_FILE"]);
+    expect(codes("entity :T\n  <!doctype html>\n", MESH_DIALECT)).toEqual(["mesh_tag_not_in_entity_file"]);
   });
 
   test("the static-file message is worded by MX with the Mesh file, and reads no `tree`", () => {
@@ -90,34 +90,34 @@ describe("Mesh's own contracts, each with an `analyze` hook, read in Mesh's word
   const diagnostics = (source: string) => lowerSource(source, FILE, { dialect: MESH_DIALECT }).diagnostics.map((d) => [d.code, d.message]);
 
   test.each([
-    ["an unknown option", "entity :T module=1\n", "MESH_UNKNOWN_OPTION", "`entity`: unknown option `module`"],
-    ["a mistyped option", "entity :T\n  attributes\n    string :t min=\"a\"\n", "MESH_OPTION_VALUE", "`string`: option `min` must be number, got string"],
-    ["a missing required option", k + "  relationships\n    belongs-to :l\n", "MESH_MISSING_OPTION", "`belongs-to`: missing required option `entity`"],
+    ["an unknown option", "entity :T module=1\n", "mesh_option_unknown", "`entity`: unknown option `module`"],
+    ["a mistyped option", "entity :T\n  attributes\n    string :t min=\"a\"\n", "mesh_option_value", "`string`: option `min` must be number, got string"],
+    ["a missing required option", k + "  relationships\n    belongs-to :l\n", "mesh_option_missing", "`belongs-to`: missing required option `entity`"],
     [
       "a child the section does not allow",
       "entity :T\n  relationships\n    string :x\n",
-      "MESH_TAG_NOT_ALLOWED",
+      "mesh_tag_not_allowed",
       "`relationships`: `string` is not allowed here; allowed children: `belongs-to`, `has-many`, `has-one`",
     ],
     [
       // `attributes` is a field parent with no `children` list (ruling D36, OD3): the misplaced line's own `parents` refuse it.
       "a line under a field parent that is not a field kind",
       "entity :T\n  attributes\n    belongs-to :x entity=T\n",
-      "MESH_PARENT_NOT_ALLOWED",
+      "mesh_tag_parent_not_allowed",
       "`belongs-to` must be inside `relationships`; found inside `attributes`",
     ],
-    ["a tag outside its parents", "attributes\n", "MESH_PARENT_NOT_ALLOWED", "`attributes` must be inside `entity`, `mixin`; found at the top level"],
-    ["a repeated section", "entity :T\n  attributes\n  attributes\n", "MESH_REPEATED_CHILD", "`entity`: `attributes` may not be repeated"],
+    ["a tag outside its parents", "attributes\n", "mesh_tag_parent_not_allowed", "`attributes` must be inside `entity`, `mixin`; found at the top level"],
+    ["a repeated section", "entity :T\n  attributes\n  attributes\n", "mesh_tag_repeated_child", "`entity`: `attributes` may not be repeated"],
     [
       "a CDATA section (\"or in an option value\")",
       "entity :T\n  <![CDATA[x]]>\n",
-      "MESH_UNSUPPORTED_CONSTRUCT",
+      "mesh_tag_unsupported_construct",
       "`<![CDATA[…]]>` is not supported: write the text inline, as `${\"…\"}` when it must stay raw, or in an option value",
     ],
     [
       "a string where an option name goes",
       "entity :T\n  computed\n    string :t \"hello\"\n",
-      "MESH_INVALID_OPTION",
+      "mesh_option_invalid",
       "Invalid option name `\"hello\"` — an option name may use letters, digits and `._:-`",
     ],
   ])("%s", (_label, source, code, message) => {
@@ -126,26 +126,26 @@ describe("Mesh's own contracts, each with an `analyze` hook, read in Mesh's word
 
   test("a bound option (`key:=value`) on a Mesh contract says \"option\", not \"attribute\": code, position and text", () => {
     const source = "entity :T\n  attributes\n    string :name\n  policies\n    policy :p actions:=x\n";
-    const found = lowerSource(source, FILE, { dialect: MESH_DIALECT }).diagnostics.filter((d) => d.code === "MESH_SYNTAX");
+    const found = lowerSource(source, FILE, { dialect: MESH_DIALECT }).diagnostics.filter((d) => d.code === "mesh_syntax_invalid");
     expect(found.map((d) => d.message)).toEqual(["`policy`: bound options are not entity declarations"]);
     expect([found[0]?.line, found[0]?.column]).toEqual([5, 14]);
   });
 
   test("a Mesh hook's ctx.fail from `analyze` names its owner bare, as the line is written", () => {
     expect(diagnostics(k + "  policies\n    policy :p actions=[1]\n")).toEqual([
-      ["MESH_MEMBER_REFERENCE", "`policy`: `actions` requires a list of member references"],
+      ["mesh_option_member_reference", "`policy`: `actions` requires a list of member references"],
     ]);
     expect(diagnostics(k + "  actions\n    create :c\n      input\n        string|x| :y\n")).toEqual([
-      ["MESH_SYNTAX", "`string`: tag parameters and variable bindings are not entity declarations"],
+      ["mesh_syntax_invalid", "`string`: tag parameters and variable bindings are not entity declarations"],
     ]);
   });
 
   test("a spaced `#id` or `.class` gets no shorthand hint: Mesh's dialect has no shorthands (tagShorthands: false)", () => {
     expect(diagnostics("entity :T\n  attributes\n    string :name #a\n")).toEqual([
-      ["MESH_INVALID_OPTION", "Invalid option name `#a` — this file's dialect has no `#id` shorthand; write `id=` as an option"],
+      ["mesh_option_invalid", "Invalid option name `#a` — this file's dialect has no `#id` shorthand; write `id=` as an option"],
     ]);
     expect(diagnostics("entity :T\n  attributes\n    string :name .a\n")).toEqual([
-      ["MESH_INVALID_OPTION", "Invalid option name `.a` — this file's dialect has no `.class` shorthand; write `class=` as an option"],
+      ["mesh_option_invalid", "Invalid option name `.a` — this file's dialect has no `.class` shorthand; write `class=` as an option"],
     ]);
   });
 });
@@ -154,42 +154,42 @@ describe("MX's built-in tags are spelled as written, with no MX-syntax example (
   const diagnostics = (source: string) => lowerSource(source, FILE, { dialect: MESH_DIALECT }).diagnostics.map((d) => [d.code, d.message]);
 
   test.each([
-    ["a bare `const`", "const x = 1\n", "MESH_INVALID_CONST", "`const` without a variable name"],
-    ["a `const` under `entity`", "entity :T\n  const x = 1\n", "MESH_INVALID_CONST", "`const` without a variable name"],
-    ["`if` with arguments", "entity :T\n  if(true)\n    attributes\n", "MESH_STRUCTURAL_CONSTRUCT", "Mesh files are static, so they do not evaluate `if`"],
-    ["`define`", "entity :T\n  define :x\n", "MESH_NOT_IN_ENTITY_FILE", "`define` is a render-time macro: Mesh files are static, so they cannot expand it; inline the content at each use"],
+    ["a bare `const`", "const x = 1\n", "mesh_template_invalid_const", "`const` without a variable name"],
+    ["a `const` under `entity`", "entity :T\n  const x = 1\n", "mesh_template_invalid_const", "`const` without a variable name"],
+    ["`if` with arguments", "entity :T\n  if(true)\n    attributes\n", "mesh_tag_structural_construct", "Mesh files are static, so they do not evaluate `if`"],
+    ["`define`", "entity :T\n  define :x\n", "mesh_tag_not_in_entity_file", "`define` is a render-time macro: Mesh files are static, so they cannot expand it; inline the content at each use"],
     // Since MX alpha.38 a `try` or `return` under a contract tag is the static-file refusal, not a child the parent refuses.
-    ["`try` under `entity`", "entity :T\n  try\n", "MESH_NOT_IN_ENTITY_FILE", "`try` cannot be used in a Mesh file: Mesh files are static, so they have no render errors to catch; write its content directly"],
-    ["`return` under `entity`", "entity :T\n  return=1\n", "MESH_NOT_IN_ENTITY_FILE", "`return` needs the evaluated mode: Mesh files are static, so they have no value to return"],
-    ["a `$ statement`", "entity :T\n  $ const x = 1\n", "MESH_UNSUPPORTED_CONSTRUCT", "scriptlets (`$ statement`) are not supported in Mesh; declare a value with `const`"],
+    ["`try` under `entity`", "entity :T\n  try\n", "mesh_tag_not_in_entity_file", "`try` cannot be used in a Mesh file: Mesh files are static, so they have no render errors to catch; write its content directly"],
+    ["`return` under `entity`", "entity :T\n  return=1\n", "mesh_tag_not_in_entity_file", "`return` needs the evaluated mode: Mesh files are static, so they have no value to return"],
+    ["a `$ statement`", "entity :T\n  $ const x = 1\n", "mesh_tag_unsupported_construct", "scriptlets (`$ statement`) are not supported in Mesh; declare a value with `const`"],
   ])("%s", (_label, source, code, message) => {
     expect(diagnostics(source)).toEqual([[code, message]]);
   });
 
   test("`else` names the tag bare", () => {
     const [d] = diagnostics("entity :T\n  else\n");
-    expect(d![0]).toBe("MESH_STRUCTURAL_CONSTRUCT");
+    expect(d![0]).toBe("mesh_tag_structural_construct");
     expect(d![1]).toBe("`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`");
   });
 
   // MX alpha.32: an orphan `else` or `else-if`, and a `try`, read in the dialect's words. Since alpha.36 (MX #655,
-  // #671) an orphan `else`/`else-if` is MESH_STRUCTURAL_CONSTRUCT under `structural: "reject"`, naming the tag written.
+  // #671) an orphan `else`/`else-if` is mesh_tag_structural_construct under `structural: "reject"`, naming the tag written.
   test.each([
-    ["an orphan `else`", "entity :T\n  else\n", "MESH_STRUCTURAL_CONSTRUCT", "`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
-    ["an orphan `else(x)`", "entity :T\n  else(x)\n", "MESH_STRUCTURAL_CONSTRUCT", "`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
-    ["an orphan `else-if`", "entity :T\n  else-if=1\n", "MESH_STRUCTURAL_CONSTRUCT", "`else-if` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
-    ["a top-level orphan `else`", "else\n", "MESH_STRUCTURAL_CONSTRUCT", "`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
-    ["a top-level `try`", "try\n", "MESH_NOT_IN_ENTITY_FILE", "`try` cannot be used in a Mesh file: Mesh files are static, so they have no render errors to catch; write its content directly"],
-    ["an orphan `else-if(x)`", "entity :T\n  else-if(x)\n", "MESH_STRUCTURAL_CONSTRUCT", "`else-if` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
+    ["an orphan `else`", "entity :T\n  else\n", "mesh_tag_structural_construct", "`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
+    ["an orphan `else(x)`", "entity :T\n  else(x)\n", "mesh_tag_structural_construct", "`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
+    ["an orphan `else-if`", "entity :T\n  else-if=1\n", "mesh_tag_structural_construct", "`else-if` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
+    ["a top-level orphan `else`", "else\n", "mesh_tag_structural_construct", "`else` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
+    ["a top-level `try`", "try\n", "mesh_tag_not_in_entity_file", "`try` cannot be used in a Mesh file: Mesh files are static, so they have no render errors to catch; write its content directly"],
+    ["an orphan `else-if(x)`", "entity :T\n  else-if(x)\n", "mesh_tag_structural_construct", "`else-if` is part of `if`, and Mesh files are static, so they do not evaluate `if`"],
   ])("%s (MX alpha.32)", (_label, source, code, message) => {
     expect(diagnostics(source)).toEqual([[code, message]]);
   });
 
-  // MX alpha.32: every authored form of `for` and `if` is one MESH_STRUCTURAL_CONSTRUCT at the construct.
+  // MX alpha.32: every authored form of `for` and `if` is one mesh_tag_structural_construct at the construct.
   test.each([
     ["if(x)", "if"], ["if|x|=a", "if"], ["if", "if"], ["for(x)", "for"], ["for|x|(y)", "for"], ["for", "for"], ["for|x| of=[1]", "for"],
-  ])("`%s` is one MESH_STRUCTURAL_CONSTRUCT, bare and under entity (MX alpha.32)", (head, construct) => {
-    const expected = [["MESH_STRUCTURAL_CONSTRUCT", `Mesh files are static, so they do not evaluate \`${construct}\``]];
+  ])("`%s` is one mesh_tag_structural_construct, bare and under entity (MX alpha.32)", (head, construct) => {
+    const expected = [["mesh_tag_structural_construct", `Mesh files are static, so they do not evaluate \`${construct}\``]];
     expect(diagnostics(`${head}\n`)).toEqual(expected);
     expect(diagnostics(`entity :T\n  ${head}\n`)).toEqual(expected);
   });

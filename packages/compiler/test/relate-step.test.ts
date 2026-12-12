@@ -90,43 +90,43 @@ describe("the relate line's syntax (MX and the builder)", () => {
     expect(codes("relate &tracks destroy=:remove")).toEqual([]);
   });
   test.each([
-    ["a string option", 'relate &tracks create="add"', "MESH_OPTION_VALUE"],
-    ["a value after the member", "relate &tracks=1 create=:add", "MESH_SYNTAX"],
-    ["an atom for the member", "relate :tracks create=:add", "MESH_UNKNOWN_OPTION"],
-    ["an unknown option", "relate &tracks create=:add append=:add", "MESH_UNKNOWN_OPTION"],
-    ["no member", "relate create=:add", "MESH_MISSING_OPTION"],
-    ["an unknown member", "relate &nope create=:add", "MESH_UNKNOWN_MEMBER"],
+    ["a string option", 'relate &tracks create="add"', "mesh_option_value"],
+    ["a value after the member", "relate &tracks=1 create=:add", "mesh_syntax_invalid"],
+    ["an atom for the member", "relate :tracks create=:add", "mesh_option_unknown"],
+    ["an unknown option", "relate &tracks create=:add append=:add", "mesh_option_unknown"],
+    ["no member", "relate create=:add", "mesh_option_missing"],
+    ["an unknown member", "relate &nope create=:add", "mesh_reference_unknown_member"],
   ])("%s is %s", (_, step, code) => {
     expect(codes(step)).toEqual([code]);
   });
-  test("under `validate` it is MESH_TAG_NOT_ALLOWED", () => {
-    expect(built("    update :edit\n      validate\n        relate &tracks create=:add\n").diagnostics.map((d) => d.code)).toEqual(["MESH_TAG_NOT_ALLOWED"]);
+  test("under `validate` it is mesh_tag_not_allowed", () => {
+    expect(built("    update :edit\n      validate\n        relate &tracks create=:add\n").diagnostics.map((d) => d.code)).toEqual(["mesh_tag_not_allowed"]);
   });
 });
 
-describe("MESH_RELATE_STEP", () => {
+describe("mesh_action_relate_step", () => {
   test("a line that names no action", () => {
     expect(found(built(edit("relate &tracks")).diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 19, 8, "`relate &tracks` names no action: `create=`, `update=` and `destroy=` name the actions of the related entity it calls"],
+      ["mesh_action_relate_step", "album.mesh.mx", 19, 8, "`relate &tracks` names no action: `create=`, `update=` and `destroy=` name the actions of the related entity it calls"],
     ]);
   });
   test("under a step `when`, and in an `always` block (also under its `when`)", () => {
     expect(found(built("    update :edit\n      do\n        when=() => true\n          relate &tracks create=:add\n").diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 18, 10, "a `relate` step under `when` would take the list on some calls and drop it on others: it is written directly under the action's own `do`"],
+      ["mesh_action_relate_step", "album.mesh.mx", 18, 10, "a `relate` step under `when` would take the list on some calls and drop it on others: it is written directly under the action's own `do`"],
     ]);
     expect(found(built("    always types=[:update]\n      do\n        relate &tracks create=:add\n    update :edit\n").diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 17, 8, "a `relate` step in an `always` block would add a `tracks` input to every action the block covers: it is written directly under the action's own `do`"],
+      ["mesh_action_relate_step", "album.mesh.mx", 17, 8, "a `relate` step in an `always` block would add a `tracks` input to every action the block covers: it is written directly under the action's own `do`"],
     ]);
-    expect(built("    always types=[:update]\n      do\n        when=() => true\n          relate &tracks create=:add\n    update :edit\n").diagnostics.map((d) => d.code)).toEqual(["MESH_RELATE_STEP"]);
+    expect(built("    always types=[:update]\n      do\n        when=() => true\n          relate &tracks create=:add\n    update :edit\n").diagnostics.map((d) => d.code)).toEqual(["mesh_action_relate_step"]);
   });
   test("in a destroy", () => {
     expect(found(built("    destroy :drop\n      do\n        relate &tracks destroy=:remove\n").diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 17, 8, "destroy :drop of Album has a `relate` step, and a destroy writes no row its children could point to"],
+      ["mesh_action_relate_step", "album.mesh.mx", 17, 8, "destroy :drop of Album has a `relate` step, and a destroy writes no row its children could point to"],
     ]);
   });
   test("one relationship related twice by one action, at the later line", () => {
     expect(found(built("    update :edit\n      do\n        relate &tracks create=:add\n        relate &tracks destroy=:remove\n").diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 18, 8, "update :edit of Album relates &tracks twice (line 17 and line 18): one list decides the rows"],
+      ["mesh_action_relate_step", "album.mesh.mx", 18, 8, "update :edit of Album relates &tracks twice (line 17 and line 18): one list decides the rows"],
     ]);
   });
   test.each([
@@ -134,19 +134,19 @@ describe("MESH_RELATE_STEP", () => {
     ["a has-one", "cover", "a has-one"],
   ])("a member that is %s", (_, member, what) => {
     expect(found(built(edit(`relate &${member} create=:add`)).diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 19, 15, `\`relate &${member}\`: &${member} is ${what} of Album, and \`relate\` manages the rows of a has-many`],
+      ["mesh_action_relate_step", "album.mesh.mx", 19, 15, `\`relate &${member}\`: &${member} is ${what} of Album, and \`relate\` manages the rows of a has-many`],
     ]);
   });
   test("a belongs-to and a computed field", () => {
     const back = built("", { track: "    update :edit\n      do\n        relate &album create=:add\n" }).diagnostics;
-    expect(found(back)).toEqual([["MESH_RELATE_STEP", "track.mesh.mx", 13, 15, "`relate &album`: &album is a belongs-to of Track, and `relate` manages the rows of a has-many"]]);
+    expect(found(back)).toEqual([["mesh_action_relate_step", "track.mesh.mx", 13, 15, "`relate &album`: &album is a belongs-to of Track, and `relate` manages the rows of a has-many"]]);
     expect(back[0]!.hint).toBe("set a belongs-to with `set &album=...`");
     const computed = built(edit("relate &count create=:add"), { extra: "  computed\n    integer :count({ self }) { return 1 }\n" }).diagnostics;
-    expect(found(computed).map(([code, , , , message]) => [code, message])).toEqual([["MESH_RELATE_STEP", "`relate &count`: &count is a computed field of Album, and `relate` manages the rows of a has-many"]]);
+    expect(found(computed).map(([code, , , , message]) => [code, message])).toEqual([["mesh_action_relate_step", "`relate &count`: &count is a computed field of Album, and `relate` manages the rows of a has-many"]]);
   });
   test("a has-many through a link entity", () => {
     expect(found(built(edit("relate &artists create=:add")).diagnostics)).toEqual([
-      ["MESH_RELATE_STEP", "album.mesh.mx", 19, 15, "`relate &artists`: &artists goes through a link entity (through=Credit), and `relate` manages the rows of a has-many without one"],
+      ["mesh_action_relate_step", "album.mesh.mx", 19, 15, "`relate &artists`: &artists goes through a link entity (through=Credit), and `relate` manages the rows of a has-many without one"],
     ]);
   });
   test("a has-many whose inverse did not resolve reports only the relationship's error", () => {
@@ -154,32 +154,32 @@ describe("MESH_RELATE_STEP", () => {
       { file: "a.mesh.mx", source: 'import { B } from "./b.mesh.mx"\nentity :A\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :bs entity=B\n  actions auto=[:read]\n    update :edit\n      do\n        relate &bs create=:nope\n' },
       { file: "b.mesh.mx", source: "entity :B\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n" },
     ] });
-    expect(result.diagnostics.map((d) => d.code)).toEqual(["MESH_NO_INVERSE"]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["mesh_relationship_no_inverse"]);
   });
 });
 
-describe("MESH_UNKNOWN_ACTION and MESH_RELATE_ACTION", () => {
+describe("mesh_reference_unknown_action and mesh_action_relate_action", () => {
   test("an option that names no action of the target", () => {
     expect(found(built(edit("relate &tracks create=:ad")).diagnostics)).toEqual([
-      ["MESH_UNKNOWN_ACTION", "album.mesh.mx", 19, 30, ":ad is not an action of Track: `create=` names one of its create actions (:add, :loose, :bonus, :create). Did you mean :add?"],
+      ["mesh_reference_unknown_action", "album.mesh.mx", 19, 30, ":ad is not an action of Track: `create=` names one of its create actions (:add, :loose, :bonus, :create). Did you mean :add?"],
     ]);
   });
   test("an option that names an action of another kind", () => {
     const result = built(edit("relate &tracks create=:rename destroy=:add"));
     expect(found(result.diagnostics)).toEqual([
-      ["MESH_RELATE_ACTION", "album.mesh.mx", 19, 30, "`create=:rename` names update :rename of Track, and `create=` names a create action"],
-      ["MESH_RELATE_ACTION", "album.mesh.mx", 19, 46, "`destroy=:add` names create :add of Track, and `destroy=` names a destroy action"],
+      ["mesh_action_relate_action", "album.mesh.mx", 19, 30, "`create=:rename` names update :rename of Track, and `create=` names a create action"],
+      ["mesh_action_relate_action", "album.mesh.mx", 19, 46, "`destroy=:add` names create :add of Track, and `destroy=` names a destroy action"],
     ]);
     expect(result.diagnostics.map((d) => d.hint)).toEqual(["name a create action of Track (:add, :loose, :bonus, :create)", "name a destroy action of Track (:remove, :purge)"]);
   });
   test("a create that does not take the inverse, declared and generated", () => {
     const declared = built(edit("relate &tracks create=:loose")).diagnostics;
     expect(found(declared)).toEqual([
-      ["MESH_RELATE_ACTION", "album.mesh.mx", 19, 30, "create :loose of Track takes no &album, so `relate &tracks` cannot attach the rows it creates to Album"],
+      ["mesh_action_relate_action", "album.mesh.mx", 19, 30, "create :loose of Track takes no &album, so `relate &tracks` cannot attach the rows it creates to Album"],
     ]);
     expect(declared[0]!.hint).toBe("add `&album` to the `input` of create :loose");
     const auto = built(edit("relate &tracks create=:create")).diagnostics;
-    expect(auto.map((d) => [d.code, d.hint])).toEqual([["MESH_RELATE_ACTION", "declare a create on Track that takes `&album` and name it"]]);
+    expect(auto.map((d) => [d.code, d.hint])).toEqual([["mesh_action_relate_action", "declare a create on Track that takes `&album` and name it"]]);
   });
   test("a create or an update that relates a list of its own", () => {
     const own = `    create :add
@@ -203,25 +203,25 @@ describe("MESH_UNKNOWN_ACTION and MESH_RELATE_ACTION", () => {
       { file: "play.mesh.mx", source: play },
     ] });
     expect(found(result.diagnostics).map(([code, , , , message]) => [code, message])).toEqual([
-      ["MESH_RELATE_ACTION", "create :add of Track has its own `relate &plays` (line 18), and an item of `relate &tracks` cannot carry a list of its own"],
-      ["MESH_RELATE_ACTION", "update :rename of Track has its own `relate &plays` (line 23), and an item of `relate &tracks` cannot carry a list of its own"],
+      ["mesh_action_relate_action", "create :add of Track has its own `relate &plays` (line 18), and an item of `relate &tracks` cannot carry a list of its own"],
+      ["mesh_action_relate_action", "update :rename of Track has its own `relate &plays` (line 23), and an item of `relate &tracks` cannot carry a list of its own"],
     ]);
   });
   test("a destroy that takes a required argument, or a required lock field", () => {
     expect(found(built(edit("relate &tracks destroy=:purge")).diagnostics)).toEqual([
-      ["MESH_RELATE_ACTION", "album.mesh.mx", 19, 31, "destroy :purge of Track takes `reason`, and `relate &tracks` destroys a child with its key alone"],
+      ["mesh_action_relate_action", "album.mesh.mx", 19, 31, "destroy :purge of Track takes `reason`, and `relate &tracks` destroys a child with its key alone"],
     ]);
     const locked = built(edit("relate &tracks destroy=:remove"), { track: TRACK_ACTIONS.replace("    destroy :remove\n", "    destroy :remove\n      do\n        lock &version\n") }).diagnostics;
     expect(locked.map((d) => [d.code, d.message, d.hint])).toEqual([
-      ["MESH_RELATE_ACTION", "destroy :remove of Track takes `expectedVersion`, which `lock &version` adds, and `relate &tracks` destroys a child with its key alone", "name a destroy that takes only the key, or make the lock `optional`"],
+      ["mesh_action_relate_action", "destroy :remove of Track takes `expectedVersion`, which `lock &version` adds, and `relate &tracks` destroys a child with its key alone", "name a destroy that takes only the key, or make the lock `optional`"],
     ]);
   });
 });
 
-describe("MESH_DUPLICATE_INPUT", () => {
+describe("mesh_name_duplicate_input", () => {
   test("an authored argument named like the relationship", () => {
     expect(found(built(edit("relate &tracks create=:add", "        json :tracks\n")).diagnostics)).toEqual([
-      ["MESH_DUPLICATE_INPUT", "album.mesh.mx", 17, 8, "Input tracks conflicts with the one `relate &tracks` (line 19) adds"],
+      ["mesh_name_duplicate_input", "album.mesh.mx", 17, 8, "Input tracks conflicts with the one `relate &tracks` (line 19) adds"],
     ]);
   });
 });
@@ -262,7 +262,7 @@ describe("legal neighbours", () => {
     const entity = withVersion.document!.entities.find((e) => e.name === "Album")!;
     expect(derivedInputs(entity, entity.actions[0]!).map((f) => f.name)).toEqual(["expectedVersion", "tracks"]);
   });
-  test("publish written before a relate is no MESH_PUBLISH_BEFORE_WRITE; a load of the same relationship beside it builds", () => {
+  test("publish written before a relate is no mesh_event_publish_before_write; a load of the same relationship beside it builds", () => {
     const event = { file: "made.mesh.mx", source: "event :made\n  uuid :album\n" };
     const result = buildModel({ root: "/p", files: [...files(`    update :edit
       do
@@ -270,7 +270,7 @@ describe("legal neighbours", () => {
         publish=({ self }) => new Made({ album: self.id })
         relate &tracks create=:add
 `).map((file) => file.file === "album.mesh.mx" ? { ...file, source: `import { Made } from "./made.mesh.mx"\n${file.source}` } : file), event] });
-    expect(found(result.diagnostics).filter(([code]) => code !== "MESH_COMMAND_UNANSWERED")).toEqual([]);
+    expect(found(result.diagnostics).filter(([code]) => code !== "mesh_command_unanswered")).toEqual([]);
   });
   test("a check that limits the list on the input builds and types", () => {
     clean(edit("relate &tracks create=:add").replace("      do\n", '      validate\n        check :few that=({ input }) => input.tracks == null || input.tracks.length <= 20 code="few" message="few"\n      do\n'));
@@ -311,7 +311,7 @@ describe("a command answering a relating action", () => {
   });
   test("may not have a field named like the list, whatever its type", () => {
     for (const line of ["  string :tracks\n", "  integer :tracks nullable\n", "  json :tracks\n"]) {
-      const diagnostics = answering(line).diagnostics.filter((d) => d.code === "MESH_COMMAND_INPUT");
+      const diagnostics = answering(line).diagnostics.filter((d) => d.code === "mesh_command_input");
       expect(diagnostics.map((d) => d.message)).toEqual([
         "Command RenameAlbum has the field `tracks`, which `relate &tracks` takes as a list of rows, and a list fits no command field",
       ]);

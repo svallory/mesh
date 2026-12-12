@@ -123,25 +123,25 @@ function misuse(name: string, what: string): string {
  * operator reaches it.
  */
 export function checkAtomUse(node: AtomNode, ctx: TriggerContext): void {
-  if (node.name.startsWith(":")) ctx.fail(reserved(node.name.slice(1)), { code: "MESH_SYNTAX" });
+  if (node.name.startsWith(":")) ctx.fail(reserved(node.name.slice(1)), { code: "mesh_syntax_invalid" });
   const name = node.name;
   switch (ctx.use) {
     case "member-object":
-      ctx.fail(misuse(name, "member access"), { code: "MESH_SYNTAX" });
+      ctx.fail(misuse(name, "member access"), { code: "mesh_syntax_invalid" });
       break;
     case "callee":
-      ctx.fail(misuse(name, "a call"), { code: "MESH_SYNTAX" });
+      ctx.fail(misuse(name, "a call"), { code: "mesh_syntax_invalid" });
       break;
     case "unary":
-      ctx.fail(misuse(name, `the unary operator \`${ctx.operator}\``), { code: "MESH_SYNTAX" });
+      ctx.fail(misuse(name, `the unary operator \`${ctx.operator}\``), { code: "mesh_syntax_invalid" });
       break;
     case "spread":
-      ctx.fail(misuse(name, "spreading"), { code: "MESH_SYNTAX" });
+      ctx.fail(misuse(name, "spreading"), { code: "mesh_syntax_invalid" });
       break;
     case "key":
       ctx.fail(
         `\`:${name}\` cannot be an object key: an atom is a value; write \`${name}:\` for the key, or \`[:${name}]\` to compute it from the atom`,
-        { code: "MESH_SYNTAX" },
+        { code: "mesh_syntax_invalid" },
       );
   }
 }
@@ -155,28 +155,28 @@ function nameSugar(
   ctx: TriggerContext,
   at: SourceSpan,
 ): TriggerAttribute[] {
-  if (name.startsWith(":")) ctx.fail(reserved(name.slice(1)), { code: "MESH_SYNTAX" });
+  if (name.startsWith(":")) ctx.fail(reserved(name.slice(1)), { code: "mesh_syntax_invalid" });
   const second = name.indexOf(":");
   if (second >= 0) {
     // At the second `:name`, as core's own check put it.
     const from = at.sourceStart + 1 + second;
     ctx.fail(SECOND_NAME, {
       at: { sourceStart: from, sourceEnd: at.sourceEnd },
-      code: "MESH_SYNTAX",
+      code: "mesh_syntax_invalid",
     });
   }
   if (!IDENTIFIER.test(name)) {
     ctx.fail(
       `\`:${name}\` is not name sugar; \`:name\` takes an identifier (\`:email\`, \`:first-name\`)`,
-      { code: "MESH_SYNTAX" },
+      { code: "mesh_syntax_invalid" },
     );
   }
-  if (ctx.valueForm === ":=") ctx.fail(BOUND, { at, code: "MESH_SYNTAX" });
-  if (ctx.valueForm === "async-method") ctx.fail(asyncMethod(name), { at, code: "MESH_SYNTAX" });
+  if (ctx.valueForm === ":=") ctx.fail(BOUND, { at, code: "mesh_syntax_invalid" });
+  if (ctx.valueForm === "async-method") ctx.fail(asyncMethod(name), { at, code: "mesh_syntax_invalid" });
   if (ctx.valueForm === "arguments") {
     ctx.fail(
       `arguments are not allowed on \`:name\`: \`:${name}(…)\` is name sugar, not method shorthand`,
-      { at, code: "MESH_SYNTAX" },
+      { at, code: "mesh_syntax_invalid" },
     );
   }
   // A second spaced `:name` follows the duplicate rule (last wins, with a
@@ -395,7 +395,7 @@ function checkDeclares(fail: Fail, tag: string, declares: unknown): void {
   if (declares === undefined) return;
   const entries: unknown[] = Array.isArray(declares) ? declares : [declares];
   const reject = (problem: string): never =>
-    fail(`Invalid \`declares\` of tag "${tag}": ${problem}`, { code: "MESH_SYNTAX" });
+    fail(`Invalid \`declares\` of tag "${tag}": ${problem}`, { code: "mesh_syntax_invalid" });
   if (entries.length === 0) reject("it has no entries");
   for (const entry of entries as Array<Record<string, unknown>>) {
     if (typeof entry !== "object" || entry === null) {
@@ -434,7 +434,7 @@ function checkAttributeFields(
   declaration: AtomDeclaration,
 ): void {
   const reject = (problem: string): never =>
-    fail(`Invalid "${attrName}" attribute declaration of ${owner}: ${problem}`, { code: "MESH_SYNTAX" });
+    fail(`Invalid "${attrName}" attribute declaration of ${owner}: ${problem}`, { code: "mesh_syntax_invalid" });
   for (const key of ["values", "pattern", "ref"] as const) {
     if (declaration[key] !== undefined && !isAtomSlot(declaration)) {
       reject(`\`${key}\` requires \`type: "mesh:Atom"\` (or \`type: "array"\` with \`items: "mesh:Atom"\`)`);
@@ -631,7 +631,7 @@ function scopeOwner(
   }
   return unit.fail(
     `\`${declared.name}\` declares ${/^[aeiou]/.test(declared.kind) ? "an" : "a"} \`${declared.kind}\` scoped to ${orList(names)}, but has no such ancestor`,
-    { at: declared.span, code: "MESH_SYNTAX" },
+    { at: declared.span, code: "mesh_syntax_invalid" },
   );
 }
 
@@ -719,7 +719,7 @@ function declare(unit: LoweredUnit): Scopes {
           : `\`${decl.kind}\` (it clashes with the \`${clash.kind}\` of the same name)`;
       unit.fail(
         `\`${decl.name}\` is already declared as ${label} at ${at.line}:${at.column + 1}`,
-        { at: decl.span, also: [clash.span, decl.span], code: "MESH_SYNTAX" },
+        { at: decl.span, also: [clash.span, decl.span], code: "mesh_syntax_invalid" },
       );
     }
     same.push(decl);
@@ -844,13 +844,13 @@ function checkAtom(
     const near = nearestName(atom.name, values);
     unit.fail(
       `${owner}: \`:${atom.name}\` is not one of ${atomList(values)}${near ? `; did you mean \`:${near}\`?` : ""}`,
-      { at: atom.span, code: "MESH_SYNTAX" },
+      { at: atom.span, code: "mesh_syntax_invalid" },
     );
   }
   if (pattern !== undefined && !new RegExp(pattern).test(atom.name)) {
     unit.fail(
       `${owner}: \`:${atom.name}\` does not match the pattern /${pattern}/`,
-      { at: atom.span, code: "MESH_SYNTAX" },
+      { at: atom.span, code: "mesh_syntax_invalid" },
     );
   }
   if (ref === undefined) return;
@@ -865,7 +865,7 @@ function checkAtom(
     : "none declared";
   unit.fail(
     `${owner}: \`:${atom.name}\` is not a declared ${kinds.join(" or ")} here (${listed})${near ? `; did you mean \`:${near}\`?` : ""}`,
-    { at: atom.span, code: "MESH_SYNTAX" },
+    { at: atom.span, code: "mesh_syntax_invalid" },
   );
 }
 
@@ -891,7 +891,7 @@ function checkStringForRef(
   const at = attr.value?.span ?? attr.nameSpan;
   unit.fail(
     `${label}: option ${attr.label} must be atom, got string (${listed}); write it as \`:${text}\``,
-    at ? { at, code: "MESH_SYNTAX" } : { code: "MESH_SYNTAX" },
+    at ? { at, code: "mesh_syntax_invalid" } : { code: "mesh_syntax_invalid" },
   );
 }
 
@@ -1031,7 +1031,7 @@ export function itemNotAtom(option: string, index: number | undefined, node: Hos
  *
  * Two values stay with their own error. A plain string is core's (`must be atom, got string`), which core holds
  * until this hook has run when the slot states `values`, `pattern` or `ref`. A value that is no list where a list is
- * required is the contract's (`MESH_ATOM_LIST`, its `analyze`).
+ * required is the contract's (`mesh_option_atom_list`, its `analyze`).
  *
  * Run from Mesh's `afterLower`, after the atom contract checks, so a wrong atom inside the expression
  * (`on=(c ? :create : :bogus)`) is still reported first.
@@ -1051,7 +1051,7 @@ export function checkAtomSlots(unit: LoweredUnit): void {
       const refuse = (index: number | undefined, node: HostNode | null, at: SourceSpan | undefined): never =>
         unit.fail(
           `${tagLabel(call.tag)}: ${itemNotAtom(attr.label, index, node, declaration)}`,
-          { code: "MESH_OPTION_VALUE", ...(at ? { at } : {}) },
+          { code: "mesh_option_value", ...(at ? { at } : {}) },
         );
       if (declaration.type === "mesh:Atom") {
         if (expression.nodes?.length === 1 && atoms.has(whole)) continue;

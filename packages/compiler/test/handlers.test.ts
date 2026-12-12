@@ -57,57 +57,57 @@ describe("the contract", () => {
     expect(parseEntitySource(first, `${ROOT}billing/invoice.mesh.mx`).diagnostics).toEqual([]);
   });
   test("the section once, its two kinds only, and its lines nowhere else", () => {
-    expect(parse("    listen :a [on=InvoicePaid] ({ event }) {}\n  handlers\n")).toEqual([[26, 2, "MESH_REPEATED_CHILD", "`entity`: `handlers` may not be repeated"]]);
-    expect(parse("    check :a\n")).toEqual([[25, 4, "MESH_TAG_NOT_ALLOWED", "`handlers`: `check` is not allowed here; allowed children: `process`, `listen`"]]);
+    expect(parse("    listen :a [on=InvoicePaid] ({ event }) {}\n  handlers\n")).toEqual([[26, 2, "mesh_tag_repeated_child", "`entity`: `handlers` may not be repeated"]]);
+    expect(parse("    check :a\n")).toEqual([[25, 4, "mesh_tag_not_allowed", "`handlers`: `check` is not allowed here; allowed children: `process`, `listen`"]]);
     // `project` is the event-sourcing extension's kind, not core's.
-    expect(parse("    project :a [on=InvoicePaid] ({ event }) {}\n")).toEqual([[25, 4, "MESH_UNKNOWN_TAG", "`project` is not a known tag in the `mesh` dialect"]]);
+    expect(parse("    project :a [on=InvoicePaid] ({ event }) {}\n")).toEqual([[25, 4, "mesh_tag_unknown", "`project` is not a known tag in the `mesh` dialect"]]);
     const misplaced = INVOICE.replace("  policies\n", "    listen :a [on=InvoicePaid] ({ event }) {}\n  policies\n");
-    expect(parseEntitySource(misplaced, `${ROOT}billing/invoice.mesh.mx`).diagnostics.map((d) => d.code)).toEqual(["MESH_TAG_NOT_ALLOWED"]);
+    expect(parseEntitySource(misplaced, `${ROOT}billing/invoice.mesh.mx`).diagnostics.map((d) => d.code)).toEqual(["mesh_tag_not_allowed"]);
     const lower = (source: string) => parseEntitySource(source, `${ROOT}billing/x.mesh.mx`).diagnostics.map((d) => [d.line, d.column, d.code, d.message]);
     // A line at the top level (rule H4), a section under an event or a command root, and the section twice in an aggregate.
-    expect(lower(`${INVOICE}listen :x [on=InvoicePaid] ({ event }) {}\n`)).toEqual([[32, 0, "MESH_PARENT_NOT_ALLOWED", "`listen` must be inside `handlers`; found at the top level"]]);
-    expect(lower("event :E\n  uuid :id\n  handlers\n    listen :x [on=E] ({ event }) {}\n")).toEqual([[3, 2, "MESH_PARENT_NOT_ALLOWED", "`handlers` must be inside `entity`, `aggregate`, `mixin`; found inside `event`"]]);
-    expect(lower("command :C\n  uuid :id\n  handlers\n")).toEqual([[3, 2, "MESH_PARENT_NOT_ALLOWED", "`handlers` must be inside `entity`, `aggregate`, `mixin`; found inside `command`"]]);
-    expect(lower(`${FIXTURES["billing/billing.mesh.mx"]!}  handlers\n`)).toEqual([[13, 2, "MESH_REPEATED_CHILD", "`aggregate`: `handlers` may not be repeated"]]);
+    expect(lower(`${INVOICE}listen :x [on=InvoicePaid] ({ event }) {}\n`)).toEqual([[32, 0, "mesh_tag_parent_not_allowed", "`listen` must be inside `handlers`; found at the top level"]]);
+    expect(lower("event :E\n  uuid :id\n  handlers\n    listen :x [on=E] ({ event }) {}\n")).toEqual([[3, 2, "mesh_tag_parent_not_allowed", "`handlers` must be inside `entity`, `aggregate`, `mixin`; found inside `event`"]]);
+    expect(lower("command :C\n  uuid :id\n  handlers\n")).toEqual([[3, 2, "mesh_tag_parent_not_allowed", "`handlers` must be inside `entity`, `aggregate`, `mixin`; found inside `command`"]]);
+    expect(lower(`${FIXTURES["billing/billing.mesh.mx"]!}  handlers\n`)).toEqual([[13, 2, "mesh_tag_repeated_child", "`aggregate`: `handlers` may not be repeated"]]);
   });
   test("the name, `on=` and the body are required, each MX's message", () => {
-    expect(parse("    listen [on=InvoicePaid] ({ event }) {}\n")).toEqual([[25, 4, "MESH_MISSING_OPTION", "`listen`: missing required option `name`"]]);
-    expect(parse("    process :a ({ event }) {}\n")).toEqual([[25, 4, "MESH_MISSING_OPTION", "`process`: missing required option `on`"]]);
-    expect(parse("    listen :a [on=InvoicePaid]\n")).toEqual([[25, 4, "MESH_MISSING_OPTION", "`listen`: missing required option `value`"]]);
+    expect(parse("    listen [on=InvoicePaid] ({ event }) {}\n")).toEqual([[25, 4, "mesh_option_missing", "`listen`: missing required option `name`"]]);
+    expect(parse("    process :a ({ event }) {}\n")).toEqual([[25, 4, "mesh_option_missing", "`process`: missing required option `on`"]]);
+    expect(parse("    listen :a [on=InvoicePaid]\n")).toEqual([[25, 4, "mesh_option_missing", "`listen`: missing required option `value`"]]);
   });
   test("a name that is no atom, a tag parameter, a body that is no function, a string `on=` or `renamed-from=`, options after the parameters", () => {
-    expect(parse('    listen name="x" [on=InvoicePaid] ({ event }) {}\n')).toEqual([[25, 11, "MESH_NAME", "`listen`: a declaration needs one atom name"]]);
-    expect(parse("    listen|x| :a [on=InvoicePaid] ({ event }) {}\n")).toEqual([[25, 4, "MESH_SYNTAX", "`listen`: tag parameters and variable bindings are not entity declarations"]]);
-    expect(parse("    listen :a on=InvoicePaid value=foo\n")).toEqual([[25, 29, "MESH_EXPRESSION", "`listen`: value must be a function as written"]]);
-    expect(parse('    listen :a [on="InvoicePaid"] ({ event }) {}\n')).toEqual([[25, 15, "MESH_OPTION_VALUE", "`listen`: option `on` must be an expression"]]);
-    expect(parse('    listen :a [on=InvoicePaid renamed-from="x"] ({ event }) {}\n')).toEqual([[25, 43, "MESH_OPTION_VALUE", "`listen`: option `renamed-from` must be atom, got string"]]);
-    expect(parse("    listen :a on=InvoicePaid ({ event }) {}\n").map((d) => d[2])).toEqual(["MESH_EXPECTED_SINGLE_EXPRESSION"]);
+    expect(parse('    listen name="x" [on=InvoicePaid] ({ event }) {}\n')).toEqual([[25, 11, "mesh_name_invalid", "`listen`: a declaration needs one atom name"]]);
+    expect(parse("    listen|x| :a [on=InvoicePaid] ({ event }) {}\n")).toEqual([[25, 4, "mesh_syntax_invalid", "`listen`: tag parameters and variable bindings are not entity declarations"]]);
+    expect(parse("    listen :a on=InvoicePaid value=foo\n")).toEqual([[25, 29, "mesh_option_expression", "`listen`: value must be a function as written"]]);
+    expect(parse('    listen :a [on="InvoicePaid"] ({ event }) {}\n')).toEqual([[25, 15, "mesh_option_value", "`listen`: option `on` must be an expression"]]);
+    expect(parse('    listen :a [on=InvoicePaid renamed-from="x"] ({ event }) {}\n')).toEqual([[25, 43, "mesh_option_value", "`listen`: option `renamed-from` must be atom, got string"]]);
+    expect(parse("    listen :a on=InvoicePaid ({ event }) {}\n").map((d) => d[2])).toEqual(["mesh_parse_expected_single_expression"]);
   });
   const SHAPE = "`listen`: on must be an event in scope (`on=InvoicePaid`), a member of a namespace import (`on=billing.InvoicePaid`), or a list of them (`on=[InvoicePaid, billing.PaymentRecorded]`)";
   const WRAPPED = "`listen`: on must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`on=InvoicePaid`, `on=billing.InvoicePaid`)";
   test("`on=` is one reference or a non-empty list of them, at the item that is not", () => {
     const on = (value: string) => parse(`    listen :a [on=${value}] ({ event }) {}\n`);
-    expect(on("[]")).toEqual([[25, 15, "MESH_UNKNOWN_EVENT", "`listen`: on must list at least one event: `on=[InvoicePaid]`"]]);
-    expect(on("[&id]")).toEqual([[25, 19, "MESH_UNKNOWN_EVENT", SHAPE]]);
-    expect(on("[InvoicePaid, :paid]")).toEqual([[25, 32, "MESH_UNKNOWN_EVENT", SHAPE]]);
-    expect(on("getEvent()")).toEqual([[25, 15, "MESH_UNKNOWN_EVENT", SHAPE]]);
-    expect(on("[pay?.PaymentRecorded]")).toEqual([[25, 19, "MESH_UNKNOWN_EVENT", SHAPE]]);
+    expect(on("[]")).toEqual([[25, 15, "mesh_reference_unknown_event", "`listen`: on must list at least one event: `on=[InvoicePaid]`"]]);
+    expect(on("[&id]")).toEqual([[25, 19, "mesh_reference_unknown_event", SHAPE]]);
+    expect(on("[InvoicePaid, :paid]")).toEqual([[25, 32, "mesh_reference_unknown_event", SHAPE]]);
+    expect(on("getEvent()")).toEqual([[25, 15, "mesh_reference_unknown_event", SHAPE]]);
+    expect(on("[pay?.PaymentRecorded]")).toEqual([[25, 19, "mesh_reference_unknown_event", SHAPE]]);
     // One diagnostic per line: MX's `ctx.fail` ends the pass, so the first bad item is reported (`mesh-contract-fail-stops-pass`).
-    expect(on("[1, 2]")).toEqual([[25, 19, "MESH_UNKNOWN_EVENT", SHAPE]]);
+    expect(on("[1, 2]")).toEqual([[25, 19, "mesh_reference_unknown_event", SHAPE]]);
   });
   test("a reference written inside a wrapper is refused at the item, as a whole value and inside a list", () => {
     const on = (value: string) => parse(`    listen :a [on=${value}] ({ event }) {}\n`);
-    expect(on("(InvoicePaid)")).toEqual([[25, 18, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[InvoicePaid!]")).toEqual([[25, 19, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[(InvoicePaid)]")).toEqual([[25, 20, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[pay.PaymentRecorded, (InvoicePaid)]")).toEqual([[25, 41, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[InvoicePaid as any, pay.PaymentRecorded]")).toEqual([[25, 19, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[InvoicePaid satisfies unknown]")).toEqual([[25, 19, "MESH_UNKNOWN_EVENT", WRAPPED]]);
+    expect(on("(InvoicePaid)")).toEqual([[25, 18, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[InvoicePaid!]")).toEqual([[25, 19, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[(InvoicePaid)]")).toEqual([[25, 20, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[pay.PaymentRecorded, (InvoicePaid)]")).toEqual([[25, 41, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[InvoicePaid as any, pay.PaymentRecorded]")).toEqual([[25, 19, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[InvoicePaid satisfies unknown]")).toEqual([[25, 19, "mesh_reference_unknown_event", WRAPPED]]);
     // Around the whole list too, at the value as written.
-    expect(on("([InvoicePaid])")).toEqual([[25, 18, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[InvoicePaid] as any")).toEqual([[25, 18, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[InvoicePaid] satisfies unknown")).toEqual([[25, 18, "MESH_UNKNOWN_EVENT", WRAPPED]]);
-    expect(on("[InvoicePaid]!")).toEqual([[25, 18, "MESH_UNKNOWN_EVENT", WRAPPED]]);
+    expect(on("([InvoicePaid])")).toEqual([[25, 18, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[InvoicePaid] as any")).toEqual([[25, 18, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[InvoicePaid] satisfies unknown")).toEqual([[25, 18, "mesh_reference_unknown_event", WRAPPED]]);
+    expect(on("[InvoicePaid]!")).toEqual([[25, 18, "mesh_reference_unknown_event", WRAPPED]]);
     // Whitespace and comments around an item, and inside a namespace member, are no wrapper.
     expect(on("[ InvoicePaid ,pay. PaymentRecorded /* x */ ]")).toEqual([]);
   });
@@ -142,7 +142,7 @@ describe("the model", () => {
       ["billing.Billing.close", ["billing.InvoicePaid", "billing.BillingClosed"]],
     ]);
   });
-  test("the body is plain code with the reason `handler`, and no `MESH_EXPR_PLAIN` warning", () => {
+  test("the body is plain code with the reason `handler`, and no `mesh_expression_plain` warning", () => {
     const result = build();
     expect(result.diagnostics).toEqual([]);
     const [receipt, voided] = entityOf(result, "Invoice").handlers!;
@@ -167,7 +167,7 @@ describe("the model", () => {
 describe("names", () => {
   test("two lines of one name are a duplicate, whatever their kinds, at the second", () => {
     expect(errors(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid] ({ event }) {}\n    process :a [on=InvoicePaid] ({ event }) {}\n") }))).toEqual([
-      ["billing/invoice.mesh.mx", 26, 4, "error", "MESH_DUPLICATE_MEMBER", "Duplicate handler :a in the handlers section of billing.Invoice: a handler's name is unique across process and listen", "rename one"],
+      ["billing/invoice.mesh.mx", 26, 4, "error", "mesh_name_duplicate_member", "Duplicate handler :a in the handlers section of billing.Invoice: a handler's name is unique across process and listen", "rename one"],
     ]);
   });
   test("a handler may share a name with an attribute, an action, a policy or an inline event's entity member: a separate scope (Q10)", () => {
@@ -176,14 +176,14 @@ describe("names", () => {
   });
   test("`renamed-from` never names a handler the section still declares, and two lines never name one former name", () => {
     expect(errors(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid] ({ event }) {}\n    listen :b [on=InvoicePaid renamed-from=:a] ({ event }) {}\n") }))).toEqual([
-      ["billing/invoice.mesh.mx", 26, 43, "error", "MESH_OPTION_VALUE", "renamed-from=:a names a handler this section still declares: a running handler's progress is never taken over", "remove renamed-from, or rename :a"],
+      ["billing/invoice.mesh.mx", 26, 43, "error", "mesh_option_value", "renamed-from=:a names a handler this section still declares: a running handler's progress is never taken over", "remove renamed-from, or rename :a"],
     ]);
     expect(errors(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid renamed-from=:old] ({ event }) {}\n    listen :b [on=InvoicePaid renamed-from=:old] ({ event }) {}\n") }))).toEqual([
-      ["billing/invoice.mesh.mx", 26, 43, "error", "MESH_OPTION_VALUE", ":a and :b both have renamed-from=:old: one progress row cannot move to two names", "keep renamed-from on one of them"],
+      ["billing/invoice.mesh.mx", 26, 43, "error", "mesh_option_value", ":a and :b both have renamed-from=:old: one progress row cannot move to two names", "keep renamed-from on one of them"],
     ]);
     // A handler renamed from itself names a line the section still declares.
     expect(errors(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid renamed-from=:a] ({ event }) {}\n") }))).toEqual([
-      ["billing/invoice.mesh.mx", 25, 43, "error", "MESH_OPTION_VALUE", "renamed-from=:a names a handler this section still declares: a running handler's progress is never taken over", "remove renamed-from, or rename :a"],
+      ["billing/invoice.mesh.mx", 25, 43, "error", "mesh_option_value", "renamed-from=:a names a handler this section still declares: a running handler's progress is never taken over", "remove renamed-from, or rename :a"],
     ]);
     // A former name nothing declares, and a handler renamed from its own entity's other kind of member, are legal.
     expect(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid renamed-from=:gone] ({ event }) {}\n    process :b [on=InvoicePaid renamed-from=:markReceiptSent] ({ event }) {}\n") }).diagnostics).toEqual([]);
@@ -195,26 +195,26 @@ describe("the events `on=` names", () => {
     errors(build({ "billing/invoice.mesh.mx": imports + withHandlers(`    listen :a [on=${value}] ({ event }) {}\n`) }));
   test("a name that is no event in scope, with the nearest event; an entity; a command", () => {
     expect(on("InvoicePayd")).toEqual([
-      ["billing/invoice.mesh.mx", 25, 18, "error", "MESH_UNKNOWN_EVENT", "InvoicePayd is not an imported event. Did you mean InvoicePaid?", null],
+      ["billing/invoice.mesh.mx", 25, 18, "error", "mesh_reference_unknown_event", "InvoicePayd is not an imported event. Did you mean InvoicePaid?", null],
     ]);
     expect(on("Invoice")).toEqual([
-      ["billing/invoice.mesh.mx", 25, 18, "error", "MESH_UNKNOWN_EVENT", "Invoice is not an imported event: the file declares Invoice as an entity.", null],
+      ["billing/invoice.mesh.mx", 25, 18, "error", "mesh_reference_unknown_event", "Invoice is not an imported event: the file declares Invoice as an entity.", null],
     ]);
     expect(on("PayInvoice")).toEqual([
-      ["billing/invoice.mesh.mx", 25, 18, "error", "MESH_UNKNOWN_EVENT", "PayInvoice is not an imported event.", null],
+      ["billing/invoice.mesh.mx", 25, 18, "error", "mesh_reference_unknown_event", "PayInvoice is not an imported event.", null],
     ]);
   });
   test("a namespace member the file does not declare, and an item of a list, at the item", () => {
     expect(on("[InvoicePaid, recorded.PaymentRecordd]", 'import * as recorded from "./payment-recorded.mesh.mx"\n')).toEqual([
-      ["billing/invoice.mesh.mx", 26, 41, "error", "MESH_UNKNOWN_EVENT", "recorded.PaymentRecordd is not an imported event: ./payment-recorded.mesh.mx declares `PaymentRecorded`. Did you mean recorded.PaymentRecorded?", "write `recorded.PaymentRecorded`"],
+      ["billing/invoice.mesh.mx", 26, 41, "error", "mesh_reference_unknown_event", "recorded.PaymentRecordd is not an imported event: ./payment-recorded.mesh.mx declares `PaymentRecorded`. Did you mean recorded.PaymentRecorded?", "write `recorded.PaymentRecorded`"],
     ]);
   });
   test("one event listed twice, under one name or through an alias, at the second; the same event in two handlers is legal", () => {
     expect(on("[InvoicePaid, InvoiceVoided, InvoicePaid]")).toEqual([
-      ["billing/invoice.mesh.mx", 25, 47, "error", "MESH_OPTION_VALUE", "on lists InvoicePaid twice; remove one", null],
+      ["billing/invoice.mesh.mx", 25, 47, "error", "mesh_option_value", "on lists InvoicePaid twice; remove one", null],
     ]);
     expect(on("[InvoicePaid, paid.InvoicePaid]", 'import * as paid from "./invoice-paid.mesh.mx"\n')).toEqual([
-      ["billing/invoice.mesh.mx", 26, 32, "error", "MESH_OPTION_VALUE", "on lists paid.InvoicePaid twice; remove one", null],
+      ["billing/invoice.mesh.mx", 26, 32, "error", "mesh_option_value", "on lists paid.InvoicePaid twice; remove one", null],
     ]);
     expect(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid] ({ event }) {}\n    listen :b [on=[InvoicePaid]] ({ event }) {}\n") }).diagnostics).toEqual([]);
   });
@@ -223,7 +223,7 @@ describe("the events `on=` names", () => {
 describe("the body's scope", () => {
   const scope = (written: string) => brief(build({ "billing/invoice.mesh.mx": body(written) }).diagnostics);
   const out = (name: string, column: number, fix = "read the event's payload (`event.payload`), or call an action of the entity") =>
-    ["billing/invoice.mesh.mx", 25, column, "error", "MESH_HANDLER_SCOPE", `a handler runs for an event, with no record, no input and no transaction value: \`${name}\` is not in its scope; it reads \`event\` and \`context\``, fix];
+    ["billing/invoice.mesh.mx", 25, column, "error", "mesh_event_handler_scope", `a handler runs for an event, with no record, no input and no transaction value: \`${name}\` is not in its scope; it reads \`event\` and \`context\``, fix];
   test("`self`, `input`, `actor` and `before`, read free or destructured, are out of its scope, at the name", () => {
     expect(scope("({ event }) => self")).toEqual([out("self", 47)]);
     expect(scope("({ event }) => input")).toEqual([out("input", 47)]);
@@ -234,15 +234,15 @@ describe("the body's scope", () => {
   });
   test("a member and the transaction's values are out of its scope, read or written", () => {
     expect(scope("({ event }) => &receiptSent")).toEqual([
-      ["billing/invoice.mesh.mx", 25, 47, "error", "MESH_HANDLER_SCOPE", "`&receiptSent` reads a record, and a handler has none: it reads `event` and `context`", "read the event's payload (`event.payload`), or call an action of the entity"],
+      ["billing/invoice.mesh.mx", 25, 47, "error", "mesh_event_handler_scope", "`&receiptSent` reads a record, and a handler has none: it reads `event` and `context`", "read the event's payload (`event.payload`), or call an action of the entity"],
     ]);
-    expect(scope("({ event }) => { &receiptSent = true }").map((d) => [d[2], d[4]])).toEqual([[49, "MESH_HANDLER_SCOPE"]]);
+    expect(scope("({ event }) => { &receiptSent = true }").map((d) => [d[2], d[4]])).toEqual([[49, "mesh_event_handler_scope"]]);
     expect(scope("({ event }) => [%.now, %.today]")).toEqual([
       out("%.now", 48, "read when the event happened as `event.occurredAt`"),
       out("%.today", 55, "read when the event happened as `event.occurredAt`"),
     ]);
     // An unknown member of `%` keeps its own error.
-    expect(scope("({ event }) => %.later").map((d) => d[4])).toEqual(["MESH_UNKNOWN_TRANSACTION_MEMBER"]);
+    expect(scope("({ event }) => %.later").map((d) => d[4])).toEqual(["mesh_expression_unknown_transaction_member"]);
   });
   test("`event` and `context` are its roots, free or destructured; helpers, entities, `Mesh` and its own locals are in scope", () => {
     expect(scope("({ event, context }) => [event.id, context]")).toEqual([]);
@@ -261,12 +261,12 @@ describe("the body's scope", () => {
     expect(plain.why).toBe("handler");
     expect(plain).not.toHaveProperty("parts");
   });
-  test("it may return a helper or an entity as a value: a body is no captured value (`MESH_EXPR_CAPTURED_VALUE`)", () => {
+  test("it may return a helper or an entity as a value: a body is no captured value (`mesh_expression_captured_value`)", () => {
     expect(scope("({ event }) => sendReceipt")).toEqual([]);
     expect(scope("({ event }) => Invoice")).toEqual([]);
   });
   test("its one parameter is an object it destructures (D44 Q9), at the parameter that is not", () => {
-    const shape = (column: number) => ["billing/invoice.mesh.mx", 25, column, "error", "MESH_HANDLER_SCOPE", "a handler takes one parameter, an object it destructures: `({ event, context })`", "destructure `{ event, context }` from the one parameter"];
+    const shape = (column: number) => ["billing/invoice.mesh.mx", 25, column, "error", "mesh_event_handler_scope", "a handler takes one parameter, an object it destructures: `({ event, context })`", "destructure `{ event, context }` from the one parameter"];
     expect(brief(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid] (event, { context }) { return event.payload }\n") }).diagnostics)).toEqual([shape(39)]);
     expect(brief(build({ "billing/invoice.mesh.mx": withHandlers("    listen :a [on=InvoicePaid] (args) { return args.self }\n") }).diagnostics)).toEqual([shape(32)]);
   });
@@ -290,7 +290,7 @@ describe("the body's scope", () => {
   test("an event imported as `event` is constructed in a policy, a warning, and is the root in a body, none", () => {
     const source = withHandlers("    listen :a [on=InvoicePaid] ({ event }) { return new event({ invoiceId: \"x\" }) }\n", `import { PaymentRecorded as event } from "./payment-recorded.mesh.mx"\n${INVOICE}`)
       .replace("authorize-if=({ context }) => Mesh.isSystem(context)", "authorize-if=({ context }) => { new event({ invoiceId: \"x\" }); return Mesh.isSystem(context) }");
-    expect(brief(build({ "billing/invoice.mesh.mx": source }).diagnostics).map((d) => [d[1], d[3], d[4]])).toEqual([[21, "warning", "MESH_EVENT_NOT_PUBLISHED"]]);
+    expect(brief(build({ "billing/invoice.mesh.mx": source }).diagnostics).map((d) => [d[1], d[3], d[4]])).toEqual([[21, "warning", "mesh_event_not_published"]]);
   });
   test("`event` is the root in a body wherever the file imports something under that name, and `input` is not", () => {
     const withImport = (line: string, source = INVOICE) => withHandlers(line, source);
@@ -298,14 +298,14 @@ describe("the body's scope", () => {
     const constructed = build({ "billing/invoice.mesh.mx": withImport("    listen :a [on=InvoicePaid] () { return new event({ invoiceId: \"x\" }) }\n", `import { PaymentRecorded as event } from "./payment-recorded.mesh.mx"\n${INVOICE}`) });
     expect(constructed.diagnostics).toEqual([]);
     // An entity imported as `event` is no entity in a body: `Mesh.privileged(event)` names none.
-    expect(brief(build({ "billing/invoice.mesh.mx": withImport("    listen :a [on=InvoicePaid] () { return Mesh.privileged(event) }\n", `import { Ledger as event } from "./ledger.mesh.mx"\n${INVOICE}`) }).diagnostics).map((d) => [d[1], d[2], d[4]])).toEqual([[26, 59, "MESH_PRIVILEGED_ENTITY"]]);
+    expect(brief(build({ "billing/invoice.mesh.mx": withImport("    listen :a [on=InvoicePaid] () { return Mesh.privileged(event) }\n", `import { Ledger as event } from "./ledger.mesh.mx"\n${INVOICE}`) }).diagnostics).map((d) => [d[1], d[2], d[4]])).toEqual([[26, 59, "mesh_expression_privileged_entity"]]);
     // `Mesh` imported as `input` is `Mesh` in a body; imported as `event` it cannot be read there, and the fix says so.
     const meshAs = (alias: string) => INVOICE.replace('import { Mesh } from "meshfw"', `import { Mesh as ${alias} } from "meshfw"`).replace("Mesh.isSystem(context)", "true");
     const asInput = build({ "billing/invoice.mesh.mx": withImport("    listen :a [on=InvoicePaid] ({ context }) { return input.isSystem(context) }\n", meshAs("input")) });
     expect(asInput.diagnostics).toEqual([]);
     expect(entityOf(asInput, "Invoice").handlers![0]!.run.plain).toMatchObject({ mesh: ["input"], isSystem: true });
     expect(brief(build({ "billing/invoice.mesh.mx": withImport("    listen :a [on=InvoicePaid] ({ context }) { return isSystem(context) }\n", meshAs("event")) }).diagnostics).map((d) => [d[4], d[6]])).toEqual([
-      ["MESH_EXPR_FREE_VARIABLE", "write `Mesh.isSystem(context)` and import `Mesh` under a name that is not a scope name: `import { Mesh } from \"meshfw\"`"],
+      ["mesh_expression_free_variable", "write `Mesh.isSystem(context)` and import `Mesh` under a name that is not a scope name: `import { Mesh } from \"meshfw\"`"],
     ]);
   });
   test("a root shadows an import of the same name inside the body, which stays the import outside it", () => {
@@ -320,23 +320,23 @@ describe("the body's scope", () => {
   });
   test("every other name rule of a function applies: a free variable, `tx`, `Mesh.privileged` of no entity, an event constructed", () => {
     expect(scope("({ event }) => nope")).toEqual([
-      ["billing/invoice.mesh.mx", 25, 47, "error", "MESH_EXPR_FREE_VARIABLE", "`nope` is not defined here: a handler may use its `event` and `context`, its own locals, imported helpers, its own entity and the imported ones, and Mesh's functions through `Mesh`, imported from \"meshfw\"", "import it from a helper module, or pass it in through `context`"],
+      ["billing/invoice.mesh.mx", 25, 47, "error", "mesh_expression_free_variable", "`nope` is not defined here: a handler may use its `event` and `context`, its own locals, imported helpers, its own entity and the imported ones, and Mesh's functions through `Mesh`, imported from \"meshfw\"", "import it from a helper module, or pass it in through `context`"],
     ]);
-    expect(scope("({ event }) => now").map((d) => [d[4], d[6]])).toEqual([["MESH_EXPR_FREE_VARIABLE", "read when the event happened as `event.occurredAt`"]]);
-    expect(scope("({ event, tx }) => event").map((d) => d[4])).toEqual(["MESH_REMOVED_SCOPE_NAME"]);
-    expect(scope("({ event }) => Mesh.privileged(event)").map((d) => d[4])).toEqual(["MESH_PRIVILEGED_ENTITY"]);
-    expect(scope("({ event }) => new InvoicePaid({ invoiceId: event.payload.invoiceId })").map((d) => [d[3], d[4]])).toEqual([["warning", "MESH_EVENT_NOT_PUBLISHED"]]);
+    expect(scope("({ event }) => now").map((d) => [d[4], d[6]])).toEqual([["mesh_expression_free_variable", "read when the event happened as `event.occurredAt`"]]);
+    expect(scope("({ event, tx }) => event").map((d) => d[4])).toEqual(["mesh_expression_removed_scope_name"]);
+    expect(scope("({ event }) => Mesh.privileged(event)").map((d) => d[4])).toEqual(["mesh_expression_privileged_entity"]);
+    expect(scope("({ event }) => new InvoicePaid({ invoiceId: event.payload.invoiceId })").map((d) => [d[3], d[4]])).toEqual([["warning", "mesh_event_not_published"]]);
   });
   test("an aggregate's body has the same scope", () => {
     const aggregate = FIXTURES["billing/billing.mesh.mx"]!.replace("return Invoice.markReceiptSent", "return &id && self && Invoice.markReceiptSent");
-    expect(build({ "billing/billing.mesh.mx": aggregate }).diagnostics.map((d) => [d.position.line, d.code])).toEqual([[11, "MESH_HANDLER_SCOPE"], [11, "MESH_HANDLER_SCOPE"]]);
+    expect(build({ "billing/billing.mesh.mx": aggregate }).diagnostics.map((d) => [d.position.line, d.code])).toEqual([[11, "mesh_event_handler_scope"], [11, "mesh_event_handler_scope"]]);
   });
   test("an aggregate's body has no helper and no `Mesh`, since its file imports neither, and is told what it can read", () => {
     const aggregate = FIXTURES["billing/billing.mesh.mx"]!.replace("return Invoice.markReceiptSent", "return Mesh.isSystem(context) && Nope && Invoice.markReceiptSent");
     const message = (name: string) => `\`${name}\` is not defined here: a handler in an aggregate file may use its \`event\` and \`context\`, its own locals and the entities the file imports`;
     expect(brief(build({ "billing/billing.mesh.mx": aggregate }).diagnostics)).toEqual([
-      ["billing/billing.mesh.mx", 11, 13, "error", "MESH_EXPR_FREE_VARIABLE", message("Mesh"), "an aggregate file cannot import `Mesh`: call an action of an entity that does the check"],
-      ["billing/billing.mesh.mx", 11, 39, "error", "MESH_EXPR_FREE_VARIABLE", message("Nope"), "read it from `event` or `context`, or call an action of an imported entity"],
+      ["billing/billing.mesh.mx", 11, 13, "error", "mesh_expression_free_variable", message("Mesh"), "an aggregate file cannot import `Mesh`: call an action of an entity that does the check"],
+      ["billing/billing.mesh.mx", 11, 39, "error", "mesh_expression_free_variable", message("Nope"), "read it from `event` or `context`, or call an action of an imported entity"],
     ]);
   });
 });
@@ -345,13 +345,13 @@ describe("the configuration", () => {
   const at = { file: "mesh.config.ts", line: 1, column: 0, offset: 0 };
   const data = { kind: "data-adapter", name: "sqlite", build: "@meshfw/data-sqlite/build", capabilities: { adapter: "sqlite", capabilities: [] }, options: {} } as const;
   const bus = (capabilities: string[]) => ({ manifest: { adapter: "probe", capabilities }, create: () => ({}) }) as unknown as EventBus;
-  test("a bus that does not declare ordered-delivery is `MESH_CAPABILITY` at each handler line, an aggregate's included", () => {
+  test("a bus that does not declare ordered-delivery is `mesh_config_capability` at each handler line, an aggregate's included", () => {
     const document = build().document!;
     expect(brief(eventsDiagnostics(document, { data: data as never, events: { bus: bus(["replay"]) } }, at))).toEqual([
-      ["billing/invoice.mesh.mx", 25, 4, "error", "MESH_CAPABILITY", "Handler billing.Invoice.receipt needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
-      ["billing/invoice.mesh.mx", 29, 4, "error", "MESH_CAPABILITY", "Handler billing.Invoice.voided needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
-      ["billing/ledger.mesh.mx", 8, 4, "error", "MESH_CAPABILITY", "Handler billing.Ledger.receipt needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
-      ["billing/billing.mesh.mx", 10, 4, "error", "MESH_CAPABILITY", "Handler billing.Billing.close needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
+      ["billing/invoice.mesh.mx", 25, 4, "error", "mesh_config_capability", "Handler billing.Invoice.receipt needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
+      ["billing/invoice.mesh.mx", 29, 4, "error", "mesh_config_capability", "Handler billing.Invoice.voided needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
+      ["billing/ledger.mesh.mx", 8, 4, "error", "mesh_config_capability", "Handler billing.Ledger.receipt needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
+      ["billing/billing.mesh.mx", 10, 4, "error", "mesh_config_capability", "Handler billing.Billing.close needs the bus's ordered-delivery, since a handler's progress is kept by position only, and the event bus \"probe\" does not declare it", "Use a bus that declares ordered-delivery, such as localBus()"],
     ]);
     expect(eventsDiagnostics(document, { data: data as never, events: { bus: bus(["ordered-delivery", "replay"]) } }, at)).toEqual([]);
     // No handler, no requirement on the bus.
@@ -375,9 +375,9 @@ describe("the configuration", () => {
     const built = await loadProject(loaded.config!);
     expect(built.document).toBeNull();
     expect(built.diagnostics.map((d) => [d.position.file, d.position.line, d.code])).toEqual([
-      ["src/domain/billing/ledger.mesh.mx", 8, "MESH_CAPABILITY"],
+      ["src/domain/billing/ledger.mesh.mx", 8, "mesh_config_capability"],
     ]);
-    // The temporary MESH_NOT_IMPLEMENTED of PR 1 is gone: with ordered-delivery the handlers are built and generated.
+    // The temporary mesh_action_not_implemented of PR 1 is gone: with ordered-delivery the handlers are built and generated.
     await writeFile(resolve(root, "mesh.config.ts"), `export default ${JSON.stringify({ ...config, events: { bus: { manifest: { adapter: "probe", capabilities: ["ordered-delivery"] }, create: "() => ({})" } } }).replace('"() => ({})"', "() => ({})")}`);
     const ordered = await loadConfig(root);
     expect(ordered.diagnostics).toEqual([]);

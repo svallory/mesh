@@ -84,7 +84,7 @@ export type ReadResult<T> = { value: T; diagnostic?: never } | { value?: never; 
 export function readAt<T>(tag: Tag, at: At, read: () => T): ReadResult<T> {
   try { return { value: read() }; }
   catch (cause) {
-    return { diagnostic: { severity: "error", code: "MESH_MODEL_SHAPE", message: cause instanceof Error ? cause.message : String(cause), position: at(tag.nameSpan.sourceStart), hint: null } };
+    return { diagnostic: { severity: "error", code: "mesh_model_shape", message: cause instanceof Error ? cause.message : String(cause), position: at(tag.nameSpan.sourceStart), hint: null } };
   }
 }
 /** The tags among a node list (`Tag` unwraps MX's `DelegatedTag` node); comments and text are skipped. */
@@ -263,7 +263,7 @@ export function readMembers(a: Attr | undefined, at: At): MemberRef[] {
 }
 /**
  * Whether a `member` tag is MX's lowering of a tagless `&name` line through
- * `MESH_SYNTAX`: MX marks a tag a syntax module's hook built with
+ * `mesh_syntax_invalid`: MX marks a tag a syntax module's hook built with
  * `trigger: { id: "member", … }`. An authored `member name="x"` has no
  * `trigger`; `member` is lowering output, never authored.
  */

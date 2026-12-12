@@ -149,7 +149,7 @@ describe("an atom slot refuses an identifier or any other expression", () => {
     ["an identifier outside the fixed set gets the set, not an atom the set refuses", on("nope"), "5:21", "`timestamp`: option `on` must be atom, got expression (one of :create, :update)"],
     ["`after=write`", after("write"), "8:19", "`run`: option `after` must be atom, got expression (one of :write); write it as `:write`"],
   ])("a single atom: %s", (_name, body, at, message) => {
-    expect(found(body)).toEqual([["MESH_OPTION_VALUE", at, message]]);
+    expect(found(body)).toEqual([["mesh_option_value", at, message]]);
   });
 
   test.each([
@@ -165,7 +165,7 @@ describe("an atom slot refuses an identifier or any other expression", () => {
     ["`values=[a, b]`, at the first: two identifiers are not a repeated value", values("[a, b]"), "5:20", "`enum`: option `values` item 1 must be atom, got expression; write it as `:a`"],
     ["an identifier after an enum's atoms", values("[:a, :b-c, d]"), "5:30", "`enum`: option `values` item 3 must be atom, got expression; write it as `:d`"],
   ])("a list of atoms: %s", (_name, body, at, message) => {
-    expect(found(body)).toEqual([["MESH_OPTION_VALUE", at, message]]);
+    expect(found(body)).toEqual([["mesh_option_value", at, message]]);
   });
 
   test("the atom, alone or inside parentheses or `as`, stays accepted", () => {
@@ -187,19 +187,19 @@ describe("an atom slot refuses an identifier or any other expression", () => {
   });
 
   test.each([
-    ["a string keeps core's wording", inverse('"owner"'), ["MESH_OPTION_VALUE", "6:37", "`has-many`: option `inverse` must be atom, got string"]],
-    ["a member keeps core's wording", inverse("&owner"), ["MESH_OPTION_VALUE", "6:37", "`has-many`: option `inverse` must be atom, got member"]],
-    ["a string in parentheses keeps core's wording", on('("create")'), ["MESH_OPTION_VALUE", "5:22", "`timestamp`: option `on` must be atom, got string (one of :create, :update)"]],
-    ["a string in a list keeps core's wording", auto('["read"]'), ["MESH_OPTION_VALUE", "5:16", `\`actions\`: option \`auto\` item 1 must be atom, got string${ACTIONS}`]],
-    ["a string before an identifier in a list comes first", auto('["read", destroy]'), ["MESH_OPTION_VALUE", "5:16", `\`actions\`: option \`auto\` item 1 must be atom, got string${ACTIONS}`]],
-    ["a number in a list keeps core's wording", auto("[:read, 1]"), ["MESH_OPTION_VALUE", "5:23", `\`actions\`: option \`auto\` item 2 must be atom, got number${ACTIONS}`]],
-    ["an atom outside the fixed set is still the set's error", on(":bogus"), ["MESH_SYNTAX", "5:21", "`timestamp`: option `on`: `:bogus` is not one of :create, :update"]],
-    ["an atom outside the fixed set comes before the shape of the expression around it", on("(c ? :create : :bogus)"), ["MESH_SYNTAX", "5:36", "`timestamp`: option `on`: `:bogus` is not one of :create, :update"]],
-    ["an identifier in the name slot is the name's error", "    string name=title\n", ["MESH_NAME", "5:11", "`string`: a declaration needs one atom name"]],
-    ["an identifier for the whole list", auto("read"), ["MESH_ATOM_LIST", "5:10", "`actions`: auto must be a list of atoms"]],
-    ["an empty list", auto("[]"), ["MESH_ATOM_LIST", "5:10", "`actions`: auto must be non-empty with no repeated values"]],
-    ["a string equal to an atom is the string's error, not a repeat", values('[:a, "a"]'), ["MESH_OPTION_VALUE", "5:24", "`enum`: option `values` item 2 must be atom, got string"]],
-    ["a repeated atom beside an identifier", values("[:a, b, :a]"), ["MESH_ATOM_LIST", "5:12", "`enum`: values must be non-empty with no repeated values"]],
+    ["a string keeps core's wording", inverse('"owner"'), ["mesh_option_value", "6:37", "`has-many`: option `inverse` must be atom, got string"]],
+    ["a member keeps core's wording", inverse("&owner"), ["mesh_option_value", "6:37", "`has-many`: option `inverse` must be atom, got member"]],
+    ["a string in parentheses keeps core's wording", on('("create")'), ["mesh_option_value", "5:22", "`timestamp`: option `on` must be atom, got string (one of :create, :update)"]],
+    ["a string in a list keeps core's wording", auto('["read"]'), ["mesh_option_value", "5:16", `\`actions\`: option \`auto\` item 1 must be atom, got string${ACTIONS}`]],
+    ["a string before an identifier in a list comes first", auto('["read", destroy]'), ["mesh_option_value", "5:16", `\`actions\`: option \`auto\` item 1 must be atom, got string${ACTIONS}`]],
+    ["a number in a list keeps core's wording", auto("[:read, 1]"), ["mesh_option_value", "5:23", `\`actions\`: option \`auto\` item 2 must be atom, got number${ACTIONS}`]],
+    ["an atom outside the fixed set is still the set's error", on(":bogus"), ["mesh_syntax_invalid", "5:21", "`timestamp`: option `on`: `:bogus` is not one of :create, :update"]],
+    ["an atom outside the fixed set comes before the shape of the expression around it", on("(c ? :create : :bogus)"), ["mesh_syntax_invalid", "5:36", "`timestamp`: option `on`: `:bogus` is not one of :create, :update"]],
+    ["an identifier in the name slot is the name's error", "    string name=title\n", ["mesh_name_invalid", "5:11", "`string`: a declaration needs one atom name"]],
+    ["an identifier for the whole list", auto("read"), ["mesh_option_atom_list", "5:10", "`actions`: auto must be a list of atoms"]],
+    ["an empty list", auto("[]"), ["mesh_option_atom_list", "5:10", "`actions`: auto must be non-empty with no repeated values"]],
+    ["a string equal to an atom is the string's error, not a repeat", values('[:a, "a"]'), ["mesh_option_value", "5:24", "`enum`: option `values` item 2 must be atom, got string"]],
+    ["a repeated atom beside an identifier", values("[:a, b, :a]"), ["mesh_option_atom_list", "5:12", "`enum`: values must be non-empty with no repeated values"]],
   ])("the errors around it keep their code: %s", (_name, body, expected) => {
     expect(found(body)).toEqual([expected]);
   });
@@ -212,17 +212,17 @@ describe("an atom slot refuses an identifier or any other expression", () => {
   ])("the build fails on %s", (_name, body, line, column) => {
     const user = 'import { Post } from "./x.mesh.mx"\nentity :User\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :post entity=Post\n    belongs-to :other entity=Post\n';
     const built = buildModel({ root: "/p", files: [{ file: "x.mesh.mx", source: head + body }, { file: "user.mesh.mx", source: user }] });
-    expect(built.diagnostics.map((d) => [d.severity, d.code, d.position.file, d.position.line, d.position.column])).toEqual([["error", "MESH_OPTION_VALUE", "x.mesh.mx", line, column]]);
+    expect(built.diagnostics.map((d) => [d.severity, d.code, d.position.file, d.position.line, d.position.column])).toEqual([["error", "mesh_option_value", "x.mesh.mx", line, column]]);
   });
 
   // The slot is the contract's, not a name: any `mesh:Atom` option of any tag, and any list of them.
   const slot = (declaration: object, source: string) =>
     lowerSource(source, "/v/x.mesh.mx", { dialect: { ...SYNTAX_DIALECT, contracts: { box: { attributes: { mode: declaration, label: { type: "string" } } } } } as never }).diagnostics.map((d) => [d.code, d.message]);
   test("a contract's own atom slot, with no fixed set or pattern", () => {
-    expect(slot({ type: "mesh:Atom" }, "box mode=strict\n")).toEqual([["MESH_OPTION_VALUE", "`box`: option `mode` must be atom, got expression; write it as `:strict`"]]);
-    expect(slot({ type: "array", items: "mesh:Atom" }, "box mode=[:a, strict]\n")).toEqual([["MESH_OPTION_VALUE", "`box`: option `mode` item 2 must be atom, got expression; write it as `:strict`"]]);
+    expect(slot({ type: "mesh:Atom" }, "box mode=strict\n")).toEqual([["mesh_option_value", "`box`: option `mode` must be atom, got expression; write it as `:strict`"]]);
+    expect(slot({ type: "array", items: "mesh:Atom" }, "box mode=[:a, strict]\n")).toEqual([["mesh_option_value", "`box`: option `mode` item 2 must be atom, got expression; write it as `:strict`"]]);
     // An identifier `:name` cannot spell has no atom to write.
-    expect(slot({ type: "mesh:Atom" }, "box mode=café\n")).toEqual([["MESH_OPTION_VALUE", "`box`: option `mode` must be atom, got expression"]]);
+    expect(slot({ type: "mesh:Atom" }, "box mode=café\n")).toEqual([["mesh_option_value", "`box`: option `mode` must be atom, got expression"]]);
     expect(slot({ type: "mesh:Atom" }, "box mode=:strict label=strict\n")).toEqual([]);
     expect(slot({ type: "array", items: "mesh:Atom" }, "box mode=[:a, :b]\n")).toEqual([]);
     // A list of anything else is not a list of atoms.

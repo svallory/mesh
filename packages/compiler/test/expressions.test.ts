@@ -176,15 +176,15 @@ describe("free variables (acceptance test 2)", () => {
   test("a captured name fails the build at its node", () => {
     const source = entity(check("() => &n > limit"));
     const [d] = build(source).diagnostics;
-    expect(d).toMatchObject({ severity: "error", code: "MESH_EXPR_FREE_VARIABLE", position: { line: source.split("\n").findIndex((l) => l.includes("that=")) + 1 } });
+    expect(d).toMatchObject({ severity: "error", code: "mesh_expression_free_variable", position: { line: source.split("\n").findIndex((l) => l.includes("that=")) + 1 } });
     expect(d!.message).toContain("`limit`");
     expect(d!.position.offset).toBe(source.indexOf("limit"));
   });
   test("in a set value, in a run body, inside a quantifier body", () => {
     const base = entity("").replace("      validate\n", "");
-    expect(codes(base + "      do\n        set\n          &n=() => missing + 1\n")).toContain("error:MESH_EXPR_FREE_VARIABLE");
-    expect(codes(base + "      do\n        run({ self }) { audit(self) }\n")).toContain("error:MESH_EXPR_FREE_VARIABLE");
-    expect(codes(entity(check("() => &children.some((c) => c.n > nope)")))).toContain("error:MESH_EXPR_FREE_VARIABLE");
+    expect(codes(base + "      do\n        set\n          &n=() => missing + 1\n")).toContain("error:mesh_expression_free_variable");
+    expect(codes(base + "      do\n        run({ self }) { audit(self) }\n")).toContain("error:mesh_expression_free_variable");
+    expect(codes(entity(check("() => &children.some((c) => c.n > nope)")))).toContain("error:mesh_expression_free_variable");
   });
   test("parameters, quantifier parameters, locals, globals, the transaction's %.now and the Mesh import are not free", () => {
     const read = codes(entity(check("({ input, context }) => &children.some((c) => c.n > 1) && %.now > input.x && !Mesh.isSystem(context)")));
@@ -226,12 +226,12 @@ describe("a name is a scope root only where it refers to the scope (small-fixes-
 
 describe("type rules", () => {
   test("a nullable receiver without ?. is an error with the fix", () => {
-    const d = build(entity(check("() => &parent.n > 1"))).diagnostics.find((x) => x.code === "MESH_EXPR_NULLABLE_ACCESS")!;
+    const d = build(entity(check("() => &parent.n > 1"))).diagnostics.find((x) => x.code === "mesh_expression_nullable_access")!;
     expect(d.severity).toBe("error");
     expect(d.hint).toContain("?.n");
   });
   test("find() needs ?. to read from its result; a chain after ?. is fine", () => {
-    expect(codes(entity(check("() => &children.find((c) => c.n > 1).n > 1")))).toContain("error:MESH_EXPR_NULLABLE_ACCESS");
+    expect(codes(entity(check("() => &children.find((c) => c.n > 1).n > 1")))).toContain("error:mesh_expression_nullable_access");
     expect(codes(entity(check("() => &children.find((c) => c.n > 1)?.n > 1")))).toEqual([]);
     expect(codes(entity(check("() => &parent?.parent.n > 1")))).toEqual([]);
   });
@@ -267,7 +267,7 @@ describe("type rules", () => {
   });
   test("truthiness in a ternary inside plain code warns (R3)", () => {
     const source = entity(check("() => true")).replace("  actions auto", "  computed\n    string :w() { return &title ? &title.toUpperCase() : \"\" }\n  actions auto");
-    expect(codes(source)).toContain("warning:MESH_EXPR_PLAIN");
+    expect(codes(source)).toContain("warning:mesh_expression_plain");
   });
   test("input is read with ?. so a scope without one gives null", () => {
     const code = printTree(exprOf(entity(check("({ input }) => input.m !== 5"))).tree!);
@@ -276,30 +276,30 @@ describe("type rules", () => {
   });
   test("integer by integer division truncates and warns; a float or decimal divides exactly (ruling of 14:00)", () => {
     // The tree `&n / 2` lowers to (`idiv`) is pinned by the R2 test above; this one pins the warning and the float case.
-    expect(codes(entity(check("() => &n / 2 > 1")))).toEqual(["warning:MESH_EXPR_INTEGER_DIVISION"]);
+    expect(codes(entity(check("() => &n / 2 > 1")))).toEqual(["warning:mesh_expression_integer_division"]);
     const float = entity(check("() => &ratio / 2 > 1")).replace("    integer :m nullable\n", "    integer :m nullable\n    float :ratio default=1\n");
     expect(exprOf(float).tree).toMatchObject({ fn: "gt", args: [{ fn: "div" }, {}] });
     expect(codes(float)).toEqual([]);
   });
   test("an atom outside the enum's values is an error naming them", () => {
-    const d = build(entity(check("() => &state === :wrong"))).diagnostics.find((x) => x.code === "MESH_EXPR_UNKNOWN_ATOM")!;
+    const d = build(entity(check("() => &state === :wrong"))).diagnostics.find((x) => x.code === "mesh_expression_unknown_atom")!;
     expect(d.message).toContain(":open, :done");
   });
   test("null written to a required attribute is an error", () => {
     const base = entity("").replace("      validate\n", "");
-    expect(codes(base + "      do\n        set\n          &n=() => &m\n")).toContain("error:MESH_EXPR_NULL_TO_REQUIRED");
+    expect(codes(base + "      do\n        set\n          &n=() => &m\n")).toContain("error:mesh_expression_null_to_required");
     expect(codes(base + "      do\n        set\n          &n=() => &m ?? 0\n")).toEqual([]);
   });
   test("two nullable operands warn about null equality; a negation of an unknown warns", () => {
-    expect(codes(entity(check("() => &m === &title")))).toEqual(["warning:MESH_EXPR_PLAIN"]); // a number against a string: not translated
-    expect(codes(entity(check("() => &m === &parent?.n")))).toContain("warning:MESH_EXPR_NULL_EQUALITY");
+    expect(codes(entity(check("() => &m === &title")))).toEqual(["warning:mesh_expression_plain"]); // a number against a string: not translated
+    expect(codes(entity(check("() => &m === &parent?.n")))).toContain("warning:mesh_expression_null_equality");
     expect(codes(entity(check("() => &state !== :done")))).toEqual([]);
-    expect(codes(entity(check("() => &flag !== :a")))).toContain("warning:MESH_EXPR_NEGATED_UNKNOWN");
-    expect(codes(entity(check("() => !&maybe")))).toContain("warning:MESH_EXPR_NEGATED_UNKNOWN");
+    expect(codes(entity(check("() => &flag !== :a")))).toContain("warning:mesh_expression_negated_unknown");
+    expect(codes(entity(check("() => !&maybe")))).toContain("warning:mesh_expression_negated_unknown");
     expect(codes(entity(check("() => !&ok")))).toEqual([]);
     expect(codes(entity(check("() => &m < 3")))).toEqual([]);
   });
-  // `expressions.md` (Forms) plans a second parameter as an error (`MESH_EXPRESSION`, planned in `errors.md`); what the
+  // `expressions.md` (Forms) plans a second parameter as an error (`mesh_option_expression`, planned in `errors.md`); what the
   // compiler does today is make the function plain with the reason `unsupported-parameter`, silently. Pinned so the
   // day the planned error lands this test fails and is rewritten with it.
   test("a parameter form that is not one destructure of scope roots is plain code, `unsupported-parameter`, with no diagnostic", () => {
@@ -321,12 +321,12 @@ describe("type rules", () => {
       expect(e.tree).toBeUndefined();
       expect(e.plain).toMatchObject({ why: "unsupported-construct" });
       expect(e.plain!.edits.length).toBeGreaterThan(0);
-      expect(codes(entity(check(that)))).toContain("warning:MESH_EXPR_PLAIN");
+      expect(codes(entity(check(that)))).toContain("warning:mesh_expression_plain");
     }
   });
   test("truthiness warns even without an operator; so does arithmetic that JavaScript reads differently", () => {
     for (const that of ["() => &title", "() => &m ? true : false", "() => Math.round(&m * 2) === 1", "() => `${&n}` + &title === \"\""])
-      expect(codes(entity(check(that))), that).toContain("warning:MESH_EXPR_PLAIN");
+      expect(codes(entity(check(that))), that).toContain("warning:mesh_expression_plain");
   });
   test("?? and operators inside string literals do not warn", () => {
     const base = entity("").replace("      validate\n", "").replace("  computed", "  computed").replace("  actions auto", "  computed\n    string :ex() { return (&title ?? \"\").slice(0, 200) }\n    string :tag() { return `<${&n}>` }\n  actions auto");
@@ -334,12 +334,12 @@ describe("type rules", () => {
   });
   test("a quantifier's parameter used outside its quantifier is a free variable at its node", () => {
     const source = entity(check("() => &children.some((x) => x.n > 1) && x.n > 0"));
-    const d = build(source).diagnostics.filter((x) => x.code === "MESH_EXPR_FREE_VARIABLE");
+    const d = build(source).diagnostics.filter((x) => x.code === "mesh_expression_free_variable");
     expect(d).toHaveLength(1);
     expect(d[0]!.position.offset).toBe(source.lastIndexOf("x.n"));
   });
   test("input members on an update are nullable, so the negation warning fires; set &x=input.x is exempt", () => {
-    expect(codes(entity(check("({ input }) => input.m !== 5")).replace("      validate", "      input\n        &m\n      validate"))).toContain("warning:MESH_EXPR_NEGATED_UNKNOWN");
+    expect(codes(entity(check("({ input }) => input.m !== 5")).replace("      validate", "      input\n        &m\n      validate"))).toContain("warning:mesh_expression_negated_unknown");
     const passthrough = entity("").replace("      validate\n", "      input\n        &n\n") + "      do\n        set\n          &n=({ input }) => input.n\n";
     expect(codes(passthrough)).toEqual([]);
   });
@@ -347,7 +347,7 @@ describe("type rules", () => {
     const withAlways = (target: string) => entity("").replace("      validate\n", "").replace("  actions auto=[:read]\n", `  actions auto=[:read]\n    always actions=[&${target}]\n      do\n        when=({ before }) => before.n > 0\n          set\n            &m=1\n`) + "    create :make\n      input\n        &n\n";
     expect(codes(withAlways("go"))).toEqual([]);
     // `before` is null in a create (the docs: "the stored record, null on a create"): it builds, and a member read through it is nullable.
-    expect(codes(withAlways("make"))).toEqual(["error:MESH_EXPR_NULLABLE_ACCESS"]);
+    expect(codes(withAlways("make"))).toEqual(["error:mesh_expression_nullable_access"]);
   });
   test("a function that calls Mesh.privileged or an entity's action builds as plain code, and records what it names", () => {
     expect(codes(entity(check("() => Mesh.privileged(Task) !== null && &n > 0")))).toEqual([]);
@@ -364,25 +364,25 @@ describe("type rules", () => {
     expect(spelled.plain?.entities).toBeUndefined();
     expect(spelled.plain?.privileged).toBeUndefined();
   });
-  test("Mesh.privileged takes the file's own entity or an imported one, named, else MESH_PRIVILEGED_ENTITY at the argument", () => {
+  test("Mesh.privileged takes the file's own entity or an imported one, named, else mesh_expression_privileged_entity at the argument", () => {
     for (const that of ["() => Mesh.privileged(input) !== null", '() => Mesh.privileged("Task") !== null', "({ self: Task }) => Mesh.privileged(Task) !== null", "() => Mesh.privileged(Other) !== null"]) {
       const source = entity(check(that));
-      const found = build(source).diagnostics.filter((d) => d.code === "MESH_PRIVILEGED_ENTITY");
+      const found = build(source).diagnostics.filter((d) => d.code === "mesh_expression_privileged_entity");
       expect(found, that).toHaveLength(1);
       const argument = that.slice(that.indexOf("privileged(") + "privileged(".length);
       expect(found[0]!.position.offset, that).toBe(source.indexOf(that) + that.indexOf(argument));
     }
-    const wrong = build(entity(check("() => Mesh.privileged(input) !== null"))).diagnostics.find((d) => d.code === "MESH_PRIVILEGED_ENTITY")!;
+    const wrong = build(entity(check("() => Mesh.privileged(input) !== null"))).diagnostics.find((d) => d.code === "mesh_expression_privileged_entity")!;
     expect(wrong.message).toBe("`Mesh.privileged()` takes an entity this file names, its own or an imported one, and `input` is not one");
     expect(wrong.hint).toBe("write `Mesh.privileged(Task)`, naming the entity, and import it when it is another file's");
-    expect(codes(entity(check("() => Mesh.privileged() !== null")))).toContain("error:MESH_EXPR_ARITY");
-    const arity = build(entity(check("() => Mesh.privileged() !== null"))).diagnostics.find((d) => d.code === "MESH_EXPR_ARITY")!;
+    expect(codes(entity(check("() => Mesh.privileged() !== null")))).toContain("error:mesh_expression_arity");
+    const arity = build(entity(check("() => Mesh.privileged() !== null"))).diagnostics.find((d) => d.code === "mesh_expression_arity")!;
     expect(arity.message).toBe("`Mesh.privileged()` takes 1 argument, and this call passes 0");
     expect(arity.hint).toBe("write `Mesh.privileged(Task)`");
     // A function that takes `Mesh` as its own parameter calls that, not Mesh's.
-    expect(codes(entity(check("({ context: Mesh }) => Mesh.privileged(1) !== null")))).not.toContain("error:MESH_PRIVILEGED_ENTITY");
+    expect(codes(entity(check("({ context: Mesh }) => Mesh.privileged(1) !== null")))).not.toContain("error:mesh_expression_privileged_entity");
   });
-  test("a function that destructures `tx` or `actions` from its scope is MESH_REMOVED_SCOPE_NAME at the name, saying what replaces it", () => {
+  test("a function that destructures `tx` or `actions` from its scope is mesh_expression_removed_scope_name at the name, saying what replaces it", () => {
     const tx = { message: "`tx` is gone: a function in an entity file is no longer handed a transaction handle, and reads with no policy through `Mesh.privileged`", hint: "write `Mesh.privileged(<Entity>).<read>(input)`, naming the entity (import it when it is another file's) and importing `Mesh` from \"meshfw\"; it joins the running transaction" };
     const actions = { message: "`actions` is gone: a function in an entity file calls another action as a method of the entity value", hint: "write `<Entity>.<action>(input, context)`, naming the entity (import it when it is another file's), and pass the context explicitly" };
     const step = (fn: string) => check("() => true", `      do\n        ${fn}\n`);
@@ -396,29 +396,29 @@ describe("type rules", () => {
       [computed("({ self, tx }) { return self.n + (tx ? 1 : 0) }"), "tx }", tx],
     ];
     for (const [source, at, expected] of cases) {
-      const found = build(source).diagnostics.filter((d) => d.code === "MESH_REMOVED_SCOPE_NAME");
+      const found = build(source).diagnostics.filter((d) => d.code === "mesh_expression_removed_scope_name");
       expect(found, at).toHaveLength(1);
       expect(found[0], at).toMatchObject({ severity: "error", ...expected });
       expect(found[0]!.position.offset, at).toBe(source.indexOf(at, source.indexOf("({")));
       expect(build(source).document, at).toBeNull();
     }
     // Both in one function: one error at each.
-    expect(codes(entity(step("run({ tx, actions }) { void tx; void actions }"))).filter((c) => c === "error:MESH_REMOVED_SCOPE_NAME")).toHaveLength(2);
+    expect(codes(entity(step("run({ tx, actions }) { void tx; void actions }"))).filter((c) => c === "error:mesh_expression_removed_scope_name")).toHaveLength(2);
     // A nested function's own parameter, a property and a local of that name are the function's own business.
     for (const that of ["() => [1].some(({ tx }) => tx > 0)", "({ context }) => context.tx !== null", "() => { const actions = 1; return actions > 0 }"])
-      expect(codes(entity(check(that))), that).not.toContain("error:MESH_REMOVED_SCOPE_NAME");
+      expect(codes(entity(check(that))), that).not.toContain("error:mesh_expression_removed_scope_name");
   });
   test("a computed field that calls Mesh.privileged or an entity's action is a build error: it is worked out outside any action", () => {
     const computed = (body: string) => entity(check("() => true")).replace("  actions auto", `  computed\n    boolean :c${body}\n  actions auto`);
     for (const [body, reaches] of [["() { return Mesh.privileged(Task) !== null }", "calls `Mesh.privileged`"], ["() { return Task.go({}) !== null }", "calls an entity's action"], ["({ self }) { return Mesh.privileged(Task).read({ filter: { id: self.id } }) }", "calls `Mesh.privileged`"]] as const) {
       const source = computed(body);
-      const d = build(source).diagnostics.filter((x) => x.code === "MESH_COMPUTED_COMPOSES");
+      const d = build(source).diagnostics.filter((x) => x.code === "mesh_model_computed_composes");
       expect(d, body).toHaveLength(1);
       expect(d[0]!.message).toBe(`computed :c of Task ${reaches}, which only a function that runs inside an action may: a computed field is worked out whenever a record is loaded, outside any action`);
       expect(d[0]!.position.offset, body).toBe(source.indexOf(body));
     }
     // A string or a property that spells the name is not a call.
-    expect(codes(computed('() { return { privileged: "Task" }.privileged === "x" }'))).not.toContain("error:MESH_COMPUTED_COMPOSES");
+    expect(codes(computed('() { return { privileged: "Task" }.privileged === "x" }'))).not.toContain("error:mesh_model_computed_composes");
   });
   test("an async computed body, or one that awaits, is a build error at the body: a computed field is synchronous", () => {
     const computed = (body: string) => entity(check("() => true")).replace("  actions auto", `  computed\n    boolean :c${body}\n  actions auto`);
@@ -432,7 +432,7 @@ describe("type rules", () => {
     ];
     for (const [body, at, how] of cases) {
       const source = computed(body);
-      const d = build(source).diagnostics.filter((x) => x.code === "MESH_COMPUTED_ASYNC");
+      const d = build(source).diagnostics.filter((x) => x.code === "mesh_model_computed_async");
       expect(d, body).toHaveLength(1);
       expect(d[0], body).toMatchObject({ severity: "error", message: message(how) });
       expect(d[0]!.hint, body).toBe("Compute it from the record, its relationships and other computed fields; a read through `Mesh.privileged` or anything else that awaits belongs in a step or a check");
@@ -441,7 +441,7 @@ describe("type rules", () => {
     }
     // An async function nested in the body is the body's own business, and a synchronous body is fine.
     for (const body of ["() { const f = async () => await 1; void f; return true }", "() { return &n > 0 }", "() { return [1].some((x) => x > 0) }"])
-      expect(codes(computed(body)), body).not.toContain("error:MESH_COMPUTED_ASYNC");
+      expect(codes(computed(body)), body).not.toContain("error:mesh_model_computed_async");
   });
   test("a helper that does not read the record is translated and imported; one given the record is plain", async () => {
     const root = await mkdtemp(resolve(import.meta.dir, "../.scratch-mesh-helper-"));
@@ -465,7 +465,7 @@ describe("type rules", () => {
     expect(checksOf(awaited.document!.entities[0]!.actions[0]!.validate)[0]!.that.plain).toMatchObject({ why: "awaits-helper", helpers: ["big"] });
     expect(awaited.diagnostics).toEqual([]);
     // An await of anything else still warns.
-    expect(build("async ({ input }) => (await Promise.resolve(input.n)) === 1").diagnostics.map((d) => d.code)).toContain("MESH_EXPR_PLAIN");
+    expect(build("async ({ input }) => (await Promise.resolve(input.n)) === 1").diagnostics.map((d) => d.code)).toContain("mesh_expression_plain");
     const config = configOf(root);
     const files = await generateFiles({ document: ok.document!, config });
     expect(files.find((f) => f.path.endsWith("task.expressions.ts"))!.contents).toContain('import { isStaff } from "../../helpers"');
@@ -690,7 +690,7 @@ describe("emission (acceptance tests 3, 4 and 6)", () => {
     // `now(1)` calls the entity value, which the type check refuses; it is not the transaction's `%.now` called.
     expect(codes(aliased).filter((code) => code.startsWith("error:"))).toEqual([]);
     // `toString` is no Mesh function, and no member of `Mesh` either: only `Mesh.toString`, which every object has, is.
-    expect(codes(entity(check("() => toString() === \"\""))).filter((code) => code.startsWith("error:"))).toEqual(["error:MESH_EXPR_FREE_VARIABLE"]);
+    expect(codes(entity(check("() => toString() === \"\""))).filter((code) => code.startsWith("error:"))).toEqual(["error:mesh_expression_free_variable"]);
   });
 
   // a scope root (`self`, `input`, `actor`, `context`, `before`) is like a parameter of every function. Inside one
@@ -1086,12 +1086,12 @@ describe("what a function names only in a type, and aliased imports (PR #94 revi
     expect(expressions["go.check.c.that"]!(scope(values))).toBe(true);
   }, 30_000);
 
-  test("item 6: a check that reads `before` as a free name is MESH_VALIDATE_BEFORE, as a destructured one is", () => {
+  test("item 6: a check that reads `before` as a free name is mesh_check_before, as a destructured one is", () => {
     // Before, `() => before !== null` was plain (a free root) and built with no error; tsc then failed with TS2339 on the
     // check's scope, which has no `before`.
     for (const that of ["() => before !== null", "() => { return before !== null }", "() => before.n > 1"]) {
       const diagnostics = build(entity(check(that))).diagnostics.filter((d) => d.severity === "error");
-      expect(diagnostics.map((d) => d.code), that).toEqual(["MESH_VALIDATE_BEFORE"]);
+      expect(diagnostics.map((d) => d.code), that).toEqual(["mesh_check_before"]);
     }
   });
 
@@ -1127,12 +1127,12 @@ describe("what a function names only in a type, and aliased imports (PR #94 revi
     // code the front end gives a `before` read as a value; binding it would fail tsc with TS2339 on the check's scope.
     const that = "() => { const b: typeof before = null; return b === null }";
     const cases = [
-      [entity(check(that)), "MESH_VALIDATE_BEFORE", "check :c that"],
-      [entity(check("() => true")).replace("  actions auto", `  policies\n    policy :p types=[:update]\n      authorize-if=${that}\n  actions auto`), "MESH_POLICY_BEFORE", "policy :p authorize-if"],
+      [entity(check(that)), "mesh_check_before", "check :c that"],
+      [entity(check("() => true")).replace("  actions auto", `  policies\n    policy :p types=[:update]\n      authorize-if=${that}\n  actions auto`), "mesh_policy_before", "policy :p authorize-if"],
       // A computed field has no `before` either: its type there would promise a record the field never gets.
-      [entity(check("() => true")).replace("  actions auto", "  computed\n    boolean :b() { const b: typeof before = null; return b === null }\n  actions auto"), "MESH_COMPUTED_BEFORE", "computed :b of Task"],
+      [entity(check("() => true")).replace("  actions auto", "  computed\n    boolean :b() { const b: typeof before = null; return b === null }\n  actions auto"), "mesh_model_computed_before", "computed :b of Task"],
       // An action named `computed` is not a computed field: its check keeps the check's code.
-      [entity(check(that)).replace("update :go", "update :computed"), "MESH_VALIDATE_BEFORE", "check :c that"],
+      [entity(check(that)).replace("update :go", "update :computed"), "mesh_check_before", "check :c that"],
     ] as const;
     for (const [source, code, what] of cases) {
       const built = build(source);
@@ -1231,8 +1231,8 @@ describe("Mesh's own functions are members of the Mesh import", () => {
     expect((await load())["go.check.c.that"]!(scope({ self: { dueAt: new Date(DAY) }, context: {} }, clock))).toBe(true);
     // `Mesh` itself is not bound in that file, and a bare Mesh function is not either: each fix names the alias.
     const plainMesh = aliased(entity(check("({ context }) => Mesh.isSystem(context)")));
-    expect(problems(plainMesh)).toEqual([{ code: "MESH_EXPR_FREE_VARIABLE", message: expect.stringContaining("`Mesh` is not defined here"), fix: "write `M`, the name this file imports `Mesh` under", offset: plainMesh.indexOf("Mesh.isSystem") }]);
-    expect(problems(aliased(entity(check("({ context }) => isSystem(context)"))))).toMatchObject([{ code: "MESH_EXPR_FREE_VARIABLE", fix: "write `M.isSystem(context)`" }]);
+    expect(problems(plainMesh)).toEqual([{ code: "mesh_expression_free_variable", message: expect.stringContaining("`Mesh` is not defined here"), fix: "write `M`, the name this file imports `Mesh` under", offset: plainMesh.indexOf("Mesh.isSystem") }]);
+    expect(problems(aliased(entity(check("({ context }) => isSystem(context)"))))).toMatchObject([{ code: "mesh_expression_free_variable", fix: "write `M.isSystem(context)`" }]);
   }, 30_000);
 
   test("without the import, a bare Mesh function or Mesh itself is a free variable whose fix adds the import", () => {
@@ -1241,42 +1241,42 @@ describe("Mesh's own functions are members of the Mesh import", () => {
       const source = unimported(entity(check(that)));
       const name = call.slice(5, call.indexOf("("));
       expect(problems(source)).toEqual([{
-        code: "MESH_EXPR_FREE_VARIABLE",
+        code: "mesh_expression_free_variable",
         message: expect.stringContaining(`\`${name}\` is not defined here`),
         fix: `write \`${call}\` and import \`Mesh\` from "meshfw": ${IMPORT}`,
         offset: source.indexOf(`${name}(`),
       }]);
       // With the import, the bare name is still no Mesh function: the fix says how to write it.
-      expect(problems(entity(check(that)))).toMatchObject([{ code: "MESH_EXPR_FREE_VARIABLE", fix: `write \`${call}\`` }]);
+      expect(problems(entity(check(that)))).toMatchObject([{ code: "mesh_expression_free_variable", fix: `write \`${call}\`` }]);
     }
     const source = unimported(entity(check("({ context }) => Mesh.isSystem(context)")));
-    expect(problems(source)).toEqual([{ code: "MESH_EXPR_FREE_VARIABLE", message: expect.stringContaining("`Mesh` is not defined here"), fix: `import it: ${IMPORT}`, offset: source.indexOf("Mesh.isSystem") }]);
+    expect(problems(source)).toEqual([{ code: "mesh_expression_free_variable", message: expect.stringContaining("`Mesh` is not defined here"), fix: `import it: ${IMPORT}`, offset: source.indexOf("Mesh.isSystem") }]);
     // Plain code is held to the same rule.
-    expect(problems(unimported(entity(check("() => true") + "      do\n        run ({ context }) { console.log(Mesh.isSystem(context)) }\n")))).toMatchObject([{ code: "MESH_EXPR_FREE_VARIABLE", fix: `import it: ${IMPORT}` }]);
+    expect(problems(unimported(entity(check("() => true") + "      do\n        run ({ context }) { console.log(Mesh.isSystem(context)) }\n")))).toMatchObject([{ code: "mesh_expression_free_variable", fix: `import it: ${IMPORT}` }]);
     // `%.now` and `%.today` need no import: `%` is the current transaction, in every function of every entity file.
     expect(problems(unimported(entity(check("() => &dueAt === null || &dueAt < %.now") + "      do\n        run () { console.log(%.today) }\n")))).toEqual([]);
   });
 
-  test("a member Mesh does not have is MESH_UNKNOWN_MESH_FUNCTION at the member; a member every object has is not", () => {
+  test("a member Mesh does not have is mesh_expression_unknown_function at the member; a member every object has is not", () => {
     const source = entity(check("() => Mesh.tomorrow() !== null"));
     expect(problems(source)).toEqual([{
-      code: "MESH_UNKNOWN_MESH_FUNCTION",
+      code: "mesh_expression_unknown_function",
       message: "`Mesh.tomorrow` is not one of Mesh's functions: `Mesh` holds `Mesh.isSystem(context)`, `Mesh.privileged(Task)`, `Mesh.checkPolicies(Task.complete, input, context)` and `Mesh.can(Task.complete, input, context)`",
       fix: "call one of them, or import a function of your own from a helper module",
       offset: source.indexOf("tomorrow"),
     }]);
     // In plain code, read without a call, and under an alias.
-    expect(problems(entity(check("() => true") + "      do\n        run () { console.log(Mesh.clock) }\n")).map((p) => p.code)).toEqual(["MESH_UNKNOWN_MESH_FUNCTION"]);
+    expect(problems(entity(check("() => true") + "      do\n        run () { console.log(Mesh.clock) }\n")).map((p) => p.code)).toEqual(["mesh_expression_unknown_function"]);
     expect(problems(entity(check("() => M.later === null")).replace('import { Mesh } from "meshfw"', 'import { Mesh as M } from "meshfw"')).map((p) => p.message))
       .toEqual(["`M.later` is not one of Mesh's functions: `M` holds `M.isSystem(context)`, `M.privileged(Task)`, `M.checkPolicies(Task.complete, input, context)` and `M.can(Task.complete, input, context)`"]);
     expect(problems(entity(check("() => true") + "      do\n        run () { console.log(Mesh.toString(), Mesh.hasOwnProperty(\"now\")) }\n"))).toEqual([]);
   });
 
-  test("called with the wrong number of arguments, a Mesh function is MESH_EXPR_ARITY, naming it as written", () => {
+  test("called with the wrong number of arguments, a Mesh function is mesh_expression_arity, naming it as written", () => {
     expect(problems(entity(check("() => true") + "      do\n        run () { console.log(Mesh.privileged()) }\n"))).toMatchObject([{
-      code: "MESH_EXPR_ARITY", message: "`Mesh.privileged()` takes 1 argument, and this call passes 0", fix: "write `Mesh.privileged(Task)`",
+      code: "mesh_expression_arity", message: "`Mesh.privileged()` takes 1 argument, and this call passes 0", fix: "write `Mesh.privileged(Task)`",
     }]);
-    expect(problems(entity(check("() => Mesh.isSystem()")))).toMatchObject([{ code: "MESH_EXPR_ARITY", message: "`Mesh.isSystem()` takes 1 argument, and this call passes 0" }]);
+    expect(problems(entity(check("() => Mesh.isSystem()")))).toMatchObject([{ code: "mesh_expression_arity", message: "`Mesh.isSystem()` takes 1 argument, and this call passes 0" }]);
   });
 
   test("an entity file takes Mesh alone from meshfw, under a name no other import, its entity or Mesh's own names take", () => {
@@ -1284,26 +1284,26 @@ describe("Mesh's own functions are members of the Mesh import", () => {
     const at = (source: string, text: string) => source.indexOf(text);
     let source = withImport('import { Mesh, now } from "meshfw"');
     expect(problems(source)).toEqual([{
-      code: "MESH_UNKNOWN_IMPORT",
+      code: "mesh_reference_unknown_import",
       message: '"meshfw" gives an entity file `Mesh` alone, and `now` is not it: import `Mesh` (`import { Mesh } from "meshfw"`) and call its functions as its members',
       fix: null, offset: at(source, "now }"),
     }]);
-    expect(problems(withImport('import { defineConfig } from "meshfw"')).map((p) => p.code)).toEqual(["MESH_UNKNOWN_IMPORT"]);
+    expect(problems(withImport('import { defineConfig } from "meshfw"')).map((p) => p.code)).toEqual(["mesh_reference_unknown_import"]);
     // Any other package, Mesh's run-time library included, is refused as before.
     expect(problems(withImport('import { Mesh } from "@meshfw/runtime"')).map((p) => [p.code, p.message])).toEqual([[
-      "MESH_UNKNOWN_IMPORT", 'The import path must be relative (start with ./ or ../), or be "meshfw" for Mesh\'s own functions (`import { Mesh } from "meshfw"`) or "meshfw/mixins" for Mesh\'s mixins (`import { Timestamps } from "meshfw/mixins"`)',
+      "mesh_reference_unknown_import", 'The import path must be relative (start with ./ or ../), or be "meshfw" for Mesh\'s own functions (`import { Mesh } from "meshfw"`) or "meshfw/mixins" for Mesh\'s mixins (`import { Timestamps } from "meshfw/mixins"`)',
     ]]);
     // `Mesh` under the entity's name, or the name another import takes.
     source = withImport('import { Mesh as Task } from "meshfw"');
-    expect(problems(source).map((p) => p.code)).toContain("MESH_DUPLICATE_IMPORT");
-    expect(problems(withImport('import { Mesh } from "meshfw"\nimport { Task as Mesh } from "./task.mesh.mx"')).map((p) => p.code)).toEqual(["MESH_DUPLICATE_IMPORT"]);
+    expect(problems(source).map((p) => p.code)).toContain("mesh_reference_duplicate_import");
+    expect(problems(withImport('import { Mesh } from "meshfw"\nimport { Task as Mesh } from "./task.mesh.mx"')).map((p) => p.code)).toEqual(["mesh_reference_duplicate_import"]);
     // A `$` alias is generated code's.
-    expect(problems(withImport('import { Mesh as $m } from "meshfw"')).map((p) => p.code)).toEqual(["MESH_HELPER_NAME"]);
+    expect(problems(withImport('import { Mesh as $m } from "meshfw"')).map((p) => p.code)).toEqual(["mesh_name_helper"]);
   });
 
   test("an entity named Mesh imports Mesh's functions under another name", () => {
     const named = (line: string) => entity(check("({ context }) => &dueAt === null || M.isSystem(context)")).replace('import { Mesh } from "meshfw"', line).replace("import { Task } from \"./task.mesh.mx\"\n", "").replace("entity :Task", "entity :Mesh").replaceAll("entity=Task", "entity=Mesh");
-    expect(problems(named('import { Mesh } from "meshfw"')).map((p) => [p.code, p.message])).toContainEqual(["MESH_DUPLICATE_IMPORT", "Duplicate import identifier Mesh: the entity is named Mesh too"]);
+    expect(problems(named('import { Mesh } from "meshfw"')).map((p) => [p.code, p.message])).toContainEqual(["mesh_reference_duplicate_import", "Duplicate import identifier Mesh: the entity is named Mesh too"]);
     expect(problems(named('import { Mesh as M } from "meshfw"'))).toEqual([]);
   });
 
@@ -1333,7 +1333,7 @@ describe("Mesh's own functions are members of the Mesh import", () => {
     expect(await typeCheck()).toEqual({ code: 0, output: "" });
   }, 30_000);
 
-  test("a member destructured from Mesh counts as a read of it: privileged so read is still MESH_COMPUTED_COMPOSES and MESH_READ_POLICY_PRIVILEGED", () => {
+  test("a member destructured from Mesh counts as a read of it: privileged so read is still mesh_model_computed_composes and mesh_policy_read_privileged", () => {
     const computed = (body: string, line = 'import { Mesh } from "meshfw"') =>
       entity(check("() => true").replace("check :c [", "check :passes [")).replace("  actions auto", `  computed\n    boolean :c${body}\n  actions auto`).replace('import { Mesh } from "meshfw"', line);
     for (const [body, line] of [
@@ -1346,7 +1346,7 @@ describe("Mesh's own functions are members of the Mesh import", () => {
     ] as const) {
       const source = computed(body, line);
       const d = build(source).diagnostics.filter((x) => x.severity === "error");
-      expect(d.map((x) => x.code), body).toEqual(["MESH_COMPUTED_COMPOSES"]);
+      expect(d.map((x) => x.code), body).toEqual(["mesh_model_computed_composes"]);
       expect(d[0]!.message).toBe("computed :c of Task calls `Mesh.privileged`, which only a function that runs inside an action may: a computed field is worked out whenever a record is loaded, outside any action");
     }
     // A read policy, at the destructured key; a write check that destructures it reads the record.
@@ -1354,13 +1354,13 @@ describe("Mesh's own functions are members of the Mesh import", () => {
       "  policies\n    policy :q types=[:read]\n      authorize-if=() => { const { privileged } = Mesh; return privileged(Task) !== null }\n    policy :w types=[:update]\n      authorize-if=() => true\n";
     const built = build(policy);
     expect(built.diagnostics.filter((x) => x.severity === "error").map((x) => [x.code, x.position.offset])).toEqual([
-      ["MESH_READ_POLICY_PRIVILEGED", policy.lastIndexOf("{ privileged }") + 2],
+      ["mesh_policy_read_privileged", policy.lastIndexOf("{ privileged }") + 2],
     ]);
     const that = buildModel({ root: "/p", files: [{ file: "task.mesh.mx", source: entity(check("({ self }) => { const { privileged } = Mesh; return privileged(Task) !== null && self.n > 0 }")) }] });
     expect(checksOf(that.document!.entities[0]!.actions.find((a) => a.name === "go")!.validate)[0]!.that.plain).toMatchObject({ privileged: true, mesh: ["Mesh"] });
     // A key Mesh does not have is named at the key; a rest element or a computed key names no member, as passing Mesh does not.
     const later = computed("() { const { later } = Mesh; return later !== null }");
-    expect(problems(later)).toMatchObject([{ code: "MESH_UNKNOWN_MESH_FUNCTION", offset: later.indexOf("later }") }]);
+    expect(problems(later)).toMatchObject([{ code: "mesh_expression_unknown_function", offset: later.indexOf("later }") }]);
     for (const body of ["() { const { ...all } = Mesh; return all.isSystem({}) }", '() { const key = "isSystem"; const { [key]: f } = Mesh; return f !== null }']) {
       const source = computed(body);
       expect(problems(source), body).toEqual([]);
@@ -1409,14 +1409,14 @@ describe("Mesh's own functions are members of the Mesh import", () => {
     // So `Mesh` cannot be read there, under either name. A bare `isSystem()`: the fix does not say `input.isSystem()`.
     const bare = withImport('import { Mesh as input } from "meshfw"', "({ context }) => isSystem(context)");
     expect(problems(bare)).toMatchObject([{
-      code: "MESH_EXPR_FREE_VARIABLE",
+      code: "mesh_expression_free_variable",
       fix: 'write `Mesh.isSystem(context)` and import `Mesh` under a name that is not a scope name: `import { Mesh } from "meshfw"`',
       offset: bare.indexOf("isSystem(context)"),
     }]);
     const named = withImport('import { Mesh as input } from "meshfw"', "({ context }) => Mesh.isSystem(context)");
-    expect(problems(named)).toMatchObject([{ code: "MESH_EXPR_FREE_VARIABLE", fix: 'import it: `import { Mesh } from "meshfw"`', offset: named.indexOf("Mesh.isSystem") }]);
+    expect(problems(named)).toMatchObject([{ code: "mesh_expression_free_variable", fix: 'import it: `import { Mesh } from "meshfw"`', offset: named.indexOf("Mesh.isSystem") }]);
     // `input.isSystem(context)` is a call on the caller's input, not Mesh's function: no Mesh rule applies to it. (The
-    // policy covers a write: a read policy must run as SQL, which a method call cannot, MESH_EXPR_NOT_SQL.)
+    // policy covers a write: a read policy must run as SQL, which a method call cannot, mesh_expression_not_sql.)
     const onInput = build(withImport('import { Mesh as input } from "meshfw"', "({ input, context }) => input.isSystem(context)") +
       "  policies\n    policy :q types=[:update]\n      authorize-if=({ input, context }) => input.privileged(context) !== null\n    policy :w types=[:update]\n      authorize-if=() => true\n");
     expect(onInput.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
@@ -1452,7 +1452,7 @@ describe("Mesh's own functions are members of the Mesh import", () => {
     expect(await logs(() => expressions["go.step.2.run"]!(scope({ self: { n: 1 }, input: { n: 7 } }, clock)))).toEqual([[7]]);
   }, 30_000);
 
-  test("a default, namespace or type import from meshfw is MESH_IMPORT_FORM whose fix imports Mesh by name", () => {
+  test("a default, namespace or type import from meshfw is mesh_reference_import_form whose fix imports Mesh by name", () => {
     const withImport = (line: string) => entity(check("() => true")).replace('import { Mesh } from "meshfw"', line);
     for (const [line, message] of [
       ['import Mesh from "meshfw"', 'import `Mesh` by name: "meshfw" gives an entity file the named export `Mesh` alone'],
@@ -1461,27 +1461,27 @@ describe("Mesh's own functions are members of the Mesh import", () => {
       ['import { type Mesh } from "meshfw"', "import `Mesh` as a value, not as a type: a function of the entity file calls its members"],
     ] as const) {
       const source = withImport(line);
-      expect(problems(source), line).toEqual([{ code: "MESH_IMPORT_FORM", message, fix: 'write `import { Mesh } from "meshfw"`', offset: source.indexOf(line) }]);
+      expect(problems(source), line).toEqual([{ code: "mesh_reference_import_form", message, fix: 'write `import { Mesh } from "meshfw"`', offset: source.indexOf(line) }]);
     }
     // From an entity file the advice is the entity's, as before.
     expect(problems(withImport('import { Mesh } from "meshfw"\nimport type { Task as T } from "./task.mesh.mx"')).map((p) => [p.code, p.message, p.fix]))
-      .toEqual([["MESH_IMPORT_FORM", "import the entity by name or as a namespace, not as a type: `import { List } from …` or `import * as billing from …`", 'write `import { Task as T } from "./task.mesh.mx"`, the entity that file declares']]);
+      .toEqual([["mesh_reference_import_form", "import the entity by name or as a namespace, not as a type: `import { List } from …` or `import * as billing from …`", 'write `import { Task as T } from "./task.mesh.mx"`, the entity that file declares']]);
     // From a helper file the advice is the helper's, not the entity's.
     const helper = (line: string) => problems(withImport(`import { Mesh } from "meshfw"\n${line}`)).map((p) => [p.code, p.message, p.fix]);
-    expect(helper('import isStaff from "./task.helpers"')).toEqual([["MESH_IMPORT_FORM", "import a helper by name or as a namespace: `import { isStaff } from …` or `import * as h from …`", 'write `import { isStaff } from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']]);
+    expect(helper('import isStaff from "./task.helpers"')).toEqual([["mesh_reference_import_form", "import a helper by name or as a namespace: `import { isStaff } from …` or `import * as h from …`", 'write `import { isStaff } from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']]);
     // The fix keeps every name the file uses: a default binding becomes a named one.
     expect(helper('import isStaff, { other } from "./task.helpers"').map((p) => p[2]))
       .toEqual(['write `import { isStaff, other } from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']);
     expect(problems(withImport('import { Mesh } from "meshfw"\nimport Task, { Task as T } from "./task.mesh.mx"')).map((p) => p.fix))
       .toEqual(['write `import { Task, Task as T } from "./task.mesh.mx"`, the entity that file declares']);
     // A package other than "meshfw" is refused by its path, not advised on its form.
-    expect(helper('import _ from "lodash"').map((p) => p[0])).toEqual(["MESH_UNKNOWN_IMPORT"]);
+    expect(helper('import _ from "lodash"').map((p) => p[0])).toEqual(["mesh_reference_unknown_import"]);
     // A namespace import is one of the two forms; a default one with it keeps both bindings in the fix.
-    expect(helper('import * as h from "./task.helpers"').filter((p) => p[0] === "MESH_IMPORT_FORM")).toEqual([]);
+    expect(helper('import * as h from "./task.helpers"').filter((p) => p[0] === "mesh_reference_import_form")).toEqual([]);
     expect(helper('import isStaff, * as h from "./task.helpers"').map((p) => p[2]))
       .toEqual(['write `import { isStaff } from "./task.helpers"` and `import * as h from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']);
-    expect(helper('import type * as h from "./task.helpers"')).toEqual([["MESH_IMPORT_FORM", "import a helper by name or as a namespace, not as a type: `import { isStaff } from …` or `import * as h from …`", 'write `import * as h from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']]);
-    expect(helper('import type { isStaff } from "./task.helpers"')).toEqual([["MESH_IMPORT_FORM", "import a helper by name or as a namespace, not as a type: `import { isStaff } from …` or `import * as h from …`", 'write `import { isStaff } from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']]);
+    expect(helper('import type * as h from "./task.helpers"')).toEqual([["mesh_reference_import_form", "import a helper by name or as a namespace, not as a type: `import { isStaff } from …` or `import * as h from …`", 'write `import * as h from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']]);
+    expect(helper('import type { isStaff } from "./task.helpers"')).toEqual([["mesh_reference_import_form", "import a helper by name or as a namespace, not as a type: `import { isStaff } from …` or `import * as h from …`", 'write `import { isStaff } from "./task.helpers"`, naming the functions that helper file exports and this entity file uses']]);
   });
 
   test("a bare call's fix keeps the call's own arguments", () => {
@@ -1560,48 +1560,48 @@ describe("%.now and %.today are the current transaction's instant and date", () 
   test("%.now and %.today are no attribute values: a default is a literal, and `x %.now` is no expression", () => {
     const attribute = (line: string) => entity(check("() => true")).replace("    json :meta\n", `    json :meta\n    ${line}\n`);
     // `default=%.now` is pinned in diagnostic-codes.test.ts, where the code's rename is proved.
-    expect(build(attribute("date :on default=%.today")).diagnostics.map((d) => d.code)).toEqual(["MESH_OPTION_VALUE"]);
-    expect(build(attribute("timestamp :at default=x %.now")).diagnostics.map((d) => d.code)).toEqual(["MESH_PARSE_EXPRESSION"]);
+    expect(build(attribute("date :on default=%.today")).diagnostics.map((d) => d.code)).toEqual(["mesh_option_value"]);
+    expect(build(attribute("timestamp :at default=x %.now")).diagnostics.map((d) => d.code)).toEqual(["mesh_parse_expression"]);
     // In a function too: `%.now` is an operand, never a modulo, and `%now` or `%` alone is no name.
     for (const that of ["() => 1 %.now", "() => %now !== null", "() => % !== null"])
-      expect(build(entity(check(that))).diagnostics.map((d) => d.code), that).toEqual(["MESH_PARSE_EXPRESSION"]);
+      expect(build(entity(check(that))).diagnostics.map((d) => d.code), that).toEqual(["mesh_parse_expression"]);
   });
 
-  test("a name the transaction does not hold is MESH_UNKNOWN_TRANSACTION_MEMBER at the `%`, in translated and plain code", () => {
+  test("a name the transaction does not hold is mesh_expression_unknown_transaction_member at the `%`, in translated and plain code", () => {
     const source = entity(check("() => &dueAt < %.tomorrow"));
     expect(problems(source)).toEqual([{
-      code: "MESH_UNKNOWN_TRANSACTION_MEMBER",
+      code: "mesh_expression_unknown_transaction_member",
       message: "`%.tomorrow` is not a member of the transaction: `%` is the current transaction, and holds `%.now` and `%.today`",
       fix: "write `%.now` for the current transaction's instant, or `%.today` for the current transaction's date, its instant at 00:00 UTC",
       offset: source.indexOf("%.tomorrow"),
     }]);
     // A name every object has is no member either; plain code is held to the same rule.
-    expect(problems(entity(check("() => %.toString !== null"))).map((p) => p.code)).toEqual(["MESH_UNKNOWN_TRANSACTION_MEMBER"]);
-    expect(problems(entity(check("() => true") + "      do\n        run () { console.log(%.instant) }\n")).map((p) => p.code)).toEqual(["MESH_UNKNOWN_TRANSACTION_MEMBER"]);
+    expect(problems(entity(check("() => %.toString !== null"))).map((p) => p.code)).toEqual(["mesh_expression_unknown_transaction_member"]);
+    expect(problems(entity(check("() => true") + "      do\n        run () { console.log(%.instant) }\n")).map((p) => p.code)).toEqual(["mesh_expression_unknown_transaction_member"]);
   });
 
-  test("calling one is MESH_TRANSACTION_CALL: it is a value, and the fix drops the ()", () => {
+  test("calling one is mesh_expression_transaction_call: it is a value, and the fix drops the ()", () => {
     const source = entity(check("() => &dueAt < %.now()"));
     expect(problems(source)).toEqual([{
-      code: "MESH_TRANSACTION_CALL",
+      code: "mesh_expression_transaction_call",
       message: "`%.now` is a value, not a function: it is the current transaction's instant",
       fix: "write `%.now`, without `()`",
       offset: source.indexOf("%.now"),
     }]);
-    expect(problems(entity(check("() => %.today() !== null")))).toMatchObject([{ code: "MESH_TRANSACTION_CALL", message: "`%.today` is a value, not a function: it is the current transaction's date, its instant at 00:00 UTC", fix: "write `%.today`, without `()`" }]);
+    expect(problems(entity(check("() => %.today() !== null")))).toMatchObject([{ code: "mesh_expression_transaction_call", message: "`%.today` is a value, not a function: it is the current transaction's date, its instant at 00:00 UTC", fix: "write `%.today`, without `()`" }]);
     for (const body of ["run () { console.log(%.now?.()) }", "run () { console.log(new %.today()) }", "run () { const f = () => %.now(); console.log(f()) }"])
-      expect(problems(entity(check("() => true") + `      do\n        ${body}\n`)).map((p) => p.code), body).toEqual(["MESH_TRANSACTION_CALL"]);
+      expect(problems(entity(check("() => true") + `      do\n        ${body}\n`)).map((p) => p.code), body).toEqual(["mesh_expression_transaction_call"]);
     // A method of the instant is a call on the value, not on `%.now`.
     expect(problems(entity(check("() => %.now.getTime() > 0")))).toEqual([]);
   });
 
-  test("a tagged template and a callee that evaluates to one call it too: MESH_TRANSACTION_CALL at the `%` (PR #100 review)", () => {
+  test("a tagged template and a callee that evaluates to one call it too: mesh_expression_transaction_call at the `%` (PR #100 review)", () => {
     const run = (body: string) => entity(check("() => true") + `      do\n        run () { ${body} }\n`);
     // The review's two cases: each built with no error, then failed tsc (TS2349).
     for (const [body, at, without] of [["console.log(%.now`x`)", "%.now`", "the template after it"], ["console.log((0, %.now)())", "%.now)", "`()`"]] as const) {
       const source = run(body);
       expect(problems(source), body).toEqual([{
-        code: "MESH_TRANSACTION_CALL",
+        code: "mesh_expression_transaction_call",
         message: "`%.now` is a value, not a function: it is the current transaction's instant",
         fix: `write \`%.now\`, without ${without}`,
         offset: source.indexOf(at),
@@ -1610,47 +1610,47 @@ describe("%.now and %.today are the current transaction's instant and date", () 
     expect(problems(run("console.log(new %.today())")).map((p) => p.fix)).toEqual(["write `%.today`, without `new`"]);
     // Through parentheses, a longer sequence, a conditional's branch and `||`/`??`; in a translated position too.
     for (const body of ["console.log((%.today)())", "console.log((1, 2, %.today)`x`)", "console.log((Math.random() > 0.5 ? %.now : Date)())", "console.log((null ?? %.now)())", "console.log((%.now || Date)())", "console.log(new (0, %.today)())"])
-      expect(problems(run(body)).map((p) => p.code), body).toEqual(["MESH_TRANSACTION_CALL"]);
-    expect(problems(entity(check("() => (0, %.now)() !== null"))).map((p) => p.code)).toEqual(["MESH_TRANSACTION_CALL"]);
+      expect(problems(run(body)).map((p) => p.code), body).toEqual(["mesh_expression_transaction_call"]);
+    expect(problems(entity(check("() => (0, %.now)() !== null"))).map((p) => p.code)).toEqual(["mesh_expression_transaction_call"]);
     // A value that only passes through is not called: a sequence's first expression, `&&`'s left operand, a template's expression.
     for (const body of ["console.log((%.now, Date)())", "console.log((%.now && Date)())", "console.log(String.raw`${%.now}`)"])
       expect(problems(run(body)), body).toEqual([]);
   });
 
-  test("writing to one, or through it, is MESH_TRANSACTION_ASSIGN at the write", () => {
+  test("writing to one, or through it, is mesh_expression_transaction_assign at the write", () => {
     const write = (body: string) => entity(check("() => true") + `      do\n        run () { ${body} }\n`);
     const source = write("%.now = new Date(0)");
     expect(problems(source)).toEqual([{
-      code: "MESH_TRANSACTION_ASSIGN",
+      code: "mesh_expression_transaction_assign",
       message: "`%.now` cannot be written: `%` is the current transaction, and the current transaction's instant is read only",
       fix: "read it into a local of the function and change that: `let at = %.now`",
       offset: source.indexOf("%.now ="),
     }]);
     for (const body of ["%.today = %.now", "%.now.x = 1", "%.now += 1", "%.now++", "%.today--", "++ %.now", "++%.now", "-- %.today", "--%.today", "[%.now] = [new Date(0)]", "({ a: %.today } = { a: new Date(0) })", "delete %.now.x", "for (%.now of [new Date(0)]) {}", "for (%.today.x in {}) {}"])
-      expect(problems(write(body)).map((p) => p.code), body).toEqual(["MESH_TRANSACTION_ASSIGN"]);
+      expect(problems(write(body)).map((p) => p.code), body).toEqual(["mesh_expression_transaction_assign"]);
     // Reading it into a local and changing that is fine.
     expect(problems(write("let at = %.now; at = new Date(at.getTime() + 1); console.log(at)"))).toEqual([]);
   });
 
-  test("Mesh.now and Mesh.today are gone: MESH_UNKNOWN_MESH_FUNCTION whose fix is %.now; a bare now() is a free variable whose fix is %.now", () => {
+  test("Mesh.now and Mesh.today are gone: mesh_expression_unknown_function whose fix is %.now; a bare now() is a free variable whose fix is %.now", () => {
     const source = entity(check("() => &dueAt < Mesh.now()"));
     expect(problems(source)).toEqual([{
-      code: "MESH_UNKNOWN_MESH_FUNCTION",
+      code: "mesh_expression_unknown_function",
       message: "`Mesh.now` is not one of Mesh's functions: the current transaction's instant is `%.now`, a property of `%`, the current transaction",
       fix: "write `%.now`, with no `()`",
       offset: source.indexOf("now()"),
     }]);
-    expect(problems(entity(check("() => Mesh.today() !== null")))).toMatchObject([{ code: "MESH_UNKNOWN_MESH_FUNCTION", fix: "write `%.today`, with no `()`" }]);
+    expect(problems(entity(check("() => Mesh.today() !== null")))).toMatchObject([{ code: "mesh_expression_unknown_function", fix: "write `%.today`, with no `()`" }]);
     // Under an alias, read without a call, destructured, in plain code.
     const aliased = entity(check("() => M.today !== null")).replace('import { Mesh } from "meshfw"', 'import { Mesh as M } from "meshfw"');
-    expect(problems(aliased)).toMatchObject([{ code: "MESH_UNKNOWN_MESH_FUNCTION", message: expect.stringContaining("`M.today` is not one of Mesh's functions"), fix: "write `%.today`, with no `()`" }]);
+    expect(problems(aliased)).toMatchObject([{ code: "mesh_expression_unknown_function", message: expect.stringContaining("`M.today` is not one of Mesh's functions"), fix: "write `%.today`, with no `()`" }]);
     const destructured = entity(check("() => true") + "      do\n        run () { const { now } = Mesh; console.log(now()) }\n");
-    expect(problems(destructured)).toMatchObject([{ code: "MESH_UNKNOWN_MESH_FUNCTION", fix: "write `%.now`, with no `()`", offset: destructured.indexOf("now }") }]);
+    expect(problems(destructured)).toMatchObject([{ code: "mesh_expression_unknown_function", fix: "write `%.now`, with no `()`", offset: destructured.indexOf("now }") }]);
     // A bare `now()` or `today()`, imported or not.
     for (const [that, name] of [["() => &dueAt < now()", "now"], ["() => &dueAt < today()", "today"]] as const) {
       for (const text of [entity(check(that)), bare(entity(check(that)))]) {
         expect(problems(text)).toEqual([{
-          code: "MESH_EXPR_FREE_VARIABLE",
+          code: "mesh_expression_free_variable",
           message: expect.stringContaining(`\`${name}\` is not defined here`),
           fix: expect.stringMatching(new RegExp(`^write \`%\\.${name}\`, the current transaction's .*, with no \`\\(\\)\`$`)),
           offset: text.indexOf(`${name}()`),
@@ -1674,36 +1674,36 @@ describe("review fixes (PR #63, round 1)", () => {
     // `before` lives in the steps: a `when` and a `set` value of an update.
     const steps = (body: string) => entity("").replace("      validate\n", "      do\n" + body);
     for (const body of ["        when=({ before }) => before.parent?.n > 1\n          set\n            &m=1\n", "        set\n          &m=({ before }) => before.parent?.n\n"]) {
-      const found = build(steps(body)).diagnostics.filter((d) => d.code === "MESH_BEFORE_NOT_LOADED");
+      const found = build(steps(body)).diagnostics.filter((d) => d.code === "mesh_check_before_not_loaded");
       expect(found, body).toHaveLength(1);
       expect(found[0]!.severity).toBe("error");
       expect(found[0]!.message).toContain("before.parent");
       expect(found[0]!.hint).toContain("&parent");
     }
     const computed = steps("        when=({ before }) => before.late\n          set\n            &m=1\n").replace("  actions auto", "  computed\n    boolean :late() { return &dueAt < %.today }\n  actions auto");
-    expect(codes(computed)).toContain("error:MESH_BEFORE_NOT_LOADED");
+    expect(codes(computed)).toContain("error:mesh_check_before_not_loaded");
     expect(codes(steps("        when=({ before }) => before.n > 1\n          set\n            &m=1\n"))).toEqual([]);
   });
   test("plain code in details warns when it has an operator, and stays silent without one", () => {
     const withDetails = (details: string) => entity(check("() => &n > 0").replace("          message=", `          details=${details}\n          message=`));
-    expect(codes(withDetails("({ input }) => ({ low: &title < \"b\", n: input.n })"))).toContain("warning:MESH_EXPR_PLAIN");
-    expect(codes(withDetails("({ input }) => ({ v: input.n })"))).not.toContain("warning:MESH_EXPR_PLAIN");
+    expect(codes(withDetails("({ input }) => ({ low: &title < \"b\", n: input.n })"))).toContain("warning:mesh_expression_plain");
+    expect(codes(withDetails("({ input }) => ({ v: input.n })"))).not.toContain("warning:mesh_expression_plain");
   });
   test("a destroy with a set or load step is a build error, nested or from an always block; a destroy with a run is fine", () => {
     const base = entity("").replace("    update :go\n      validate\n", "");
     const destroy = (body: string) => base + `    destroy :drop\n      do\n${body}`;
-    expect(codes(destroy("        set\n          &n=1\n"))).toContain("error:MESH_DESTROY_STEP");
-    expect(codes(destroy("        load=[&parent]\n"))).toContain("error:MESH_DESTROY_STEP");
-    expect(codes(destroy("        when=() => true\n          set\n            &n=1\n"))).toContain("error:MESH_DESTROY_STEP");
-    expect(codes(destroy("        run({ self }) { console.log(self.n) }\n"))).not.toContain("error:MESH_DESTROY_STEP");
+    expect(codes(destroy("        set\n          &n=1\n"))).toContain("error:mesh_action_destroy_step");
+    expect(codes(destroy("        load=[&parent]\n"))).toContain("error:mesh_action_destroy_step");
+    expect(codes(destroy("        when=() => true\n          set\n            &n=1\n"))).toContain("error:mesh_action_destroy_step");
+    expect(codes(destroy("        run({ self }) { console.log(self.n) }\n"))).not.toContain("error:mesh_action_destroy_step");
     const always = base.replace("  actions auto=[:read]\n", "  actions auto=[:read]\n    always types=[:destroy]\n      do\n        set\n          &n=1\n") + "    destroy :drop\n";
-    expect(codes(always)).toContain("error:MESH_DESTROY_STEP");
+    expect(codes(always)).toContain("error:mesh_action_destroy_step");
   });
   test("an always block that names the auto destroy refuses set and load too", () => {
     const base = entity("").replace("      validate\n", "").replace("auto=[:read]", "auto=[:read, :destroy]");
     for (const step of ["        set\n          &n=1\n", "        load=[&parent]\n"]) {
       const source = base.replace("  actions auto=[:read, :destroy]\n", `  actions auto=[:read, :destroy]\n    always actions=[&destroy]\n      do\n${step}`);
-      expect(codes(source)).toContain("error:MESH_DESTROY_STEP");
+      expect(codes(source)).toContain("error:mesh_action_destroy_step");
     }
   });
   test("before in a create's steps builds, as null: a member read through it is a nullable access", () => {
@@ -1711,10 +1711,10 @@ describe("review fixes (PR #63, round 1)", () => {
     expect(codes(create("      do\n        when=({ before }) => before !== null\n          set\n            &m=1\n"))).toEqual([]);
     expect(codes(create("      do\n        set\n          &m=({ before }) => before?.n\n"))).toEqual([]);
     expect(codes(create("      do\n        run({ before }) { console.log(before) }\n"))).toEqual([]);
-    expect(codes(create("      do\n        when=({ before }) => before.n > 0\n          set\n            &m=1\n"))).toEqual(["error:MESH_EXPR_NULLABLE_ACCESS"]);
-    expect(codes(create("      do\n        set\n          &m=({ before }) => before.n\n"))).toEqual(["error:MESH_EXPR_NULLABLE_ACCESS"]);
+    expect(codes(create("      do\n        when=({ before }) => before.n > 0\n          set\n            &m=1\n"))).toEqual(["error:mesh_expression_nullable_access"]);
+    expect(codes(create("      do\n        set\n          &m=({ before }) => before.n\n"))).toEqual(["error:mesh_expression_nullable_access"]);
     // In a check, `before` is gone altogether, and that is the error.
-    expect(codes(create("      validate\n        check :c that=({ before }) => before.n > 0 code=\"c\" message=\"m\"\n"))).toContain("error:MESH_VALIDATE_BEFORE");
+    expect(codes(create("      validate\n        check :c that=({ before }) => before.n > 0 code=\"c\" message=\"m\"\n"))).toContain("error:mesh_check_before");
   });
   test("before in a plain function of an always block builds, whatever the block covers", () => {
     const withAlways = (head: string, body: string) => entity("").replace("      validate\n", "").replace("  actions auto=[:read]\n", `  actions auto=[:read]\n    always ${head}\n      do\n        ${body}\n`) + "    create :make\n      input\n        &n\n    update :go\n";
@@ -1727,11 +1727,11 @@ describe("review fixes (PR #63, round 1)", () => {
     expect(codes(create("run({ context, ...rest }) { console.log(rest.before) }"))).toEqual([]);
     expect(codes(create("run({ context, ...rest }) { console.log(rest.self) }"))).toEqual([]);
   });
-  test("a details that reads before in a create reports MESH_VALIDATE_BEFORE once", () => {
+  test("a details that reads before in a create reports mesh_check_before once", () => {
     const create = (details: string) => entity("").replace("      validate\n", "").replace("  actions auto=[:read]\n", `  actions auto=[:read]\n    create :make\n      input\n        &n\n      validate\n        check :c [\n          that=({ input }) => input.n > 0\n          code="c"\n          message="m"\n          details=${details}\n        ]\n`);
     for (const details of ["({ before }) => ({ v: before.n })", "({ before }) => { return { v: before.n } }"]) {
       const found = build(create(details)).diagnostics;
-      expect(found.filter((d) => d.code === "MESH_VALIDATE_BEFORE"), details).toHaveLength(1);
+      expect(found.filter((d) => d.code === "mesh_check_before"), details).toHaveLength(1);
     }
   });
   describe("run after=:write (ADR-0068 decision 2)", () => {
@@ -1784,17 +1784,17 @@ describe("review fixes (PR #63, round 1)", () => {
     test("the method after the attribute group is one value: no duplicate diagnostic, while a duplicate the author wrote is an error", () => {
       expect(build(make("        run [after=:write] ({ self }) { console.log(self) }\n")).diagnostics).toEqual([]);
       const twice = make("        run [after=:write after=:write] ({ self }) { console.log(self) }\n");
-      expect(build(twice).diagnostics).toMatchObject([{ severity: "error", code: "MESH_DUPLICATE_OPTION", message: expect.stringMatching(/^option `after` is given twice \(again at \d+:\d+\); keep one$/), position: at(twice, twice.indexOf("after=")) }]);
+      expect(build(twice).diagnostics).toMatchObject([{ severity: "error", code: "mesh_option_duplicate", message: expect.stringMatching(/^option `after` is given twice \(again at \d+:\d+\); keep one$/), position: at(twice, twice.indexOf("after=")) }]);
     });
   });
   test("details: a comparison of non-null operands does not warn; one that can see a null does", () => {
     const withDetails = (details: string) => entity(check("() => &n > 0").replace("          message=", `          details=${details}\n          message=`)).replace("      validate", "      input\n        integer :fence\n      validate");
-    expect(codes(withDetails("({ input, before }) => ({ stale: input.fence < before.n })"))).not.toContain("warning:MESH_EXPR_PLAIN");
-    expect(codes(withDetails("({ before }) => ({ long: &title?.length > 3, n: before.n })"))).toContain("warning:MESH_EXPR_PLAIN");
+    expect(codes(withDetails("({ input, before }) => ({ stale: input.fence < before.n })"))).not.toContain("warning:mesh_expression_plain");
+    expect(codes(withDetails("({ before }) => ({ long: &title?.length > 3, n: before.n })"))).toContain("warning:mesh_expression_plain");
   });
   test("a typed argument that shares a member's name is not the member passthrough: a nullable one set onto a required column is a build error", () => {
     const source = entity("").replace("      validate\n", "      input\n        integer :n nullable\n") + "      do\n        set\n          &n=({ input }) => input.n\n";
-    expect(codes(source)).toContain("error:MESH_EXPR_NULL_TO_REQUIRED");
+    expect(codes(source)).toContain("error:mesh_expression_null_to_required");
   });
 });
 
@@ -1816,7 +1816,7 @@ ${actions}`;
   const all = (source: string) => buildModel({ root: "/p", files: [{ file: "item.mesh.mx", source }] }).diagnostics;
   const codesOf = (source: string) => all(source).map((d) => `${d.severity}:${d.code}`);
 
-  describe("before in a check is MESH_VALIDATE_BEFORE", () => {
+  describe("before in a check is mesh_check_before", () => {
     test("in that, when and details, on an update, a create, a destroy and an always block, at the node", () => {
       const cases: [string, string][] = [
         ["update that", item(go(checkOf("({ before }) => before.n > 0")))],
@@ -1827,7 +1827,7 @@ ${actions}`;
         ["always", item(`    always types=[:update]\n${checkOf("({ before }) => before.n > 0")}${go("")}`)],
       ];
       for (const [name, source] of cases) {
-        const found = all(source).filter((d) => d.code === "MESH_VALIDATE_BEFORE");
+        const found = all(source).filter((d) => d.code === "mesh_check_before");
         expect(found, name).toHaveLength(1);
         expect(found[0]!.severity).toBe("error");
         // At the `before` that is read, not at the whole function.
@@ -1836,7 +1836,7 @@ ${actions}`;
       }
     });
     test("the message says before is gone, what self is, and where the caller's values are", () => {
-      const [found] = all(item(go(checkOf("({ before }) => before.n > 0")))).filter((d) => d.code === "MESH_VALIDATE_BEFORE");
+      const [found] = all(item(go(checkOf("({ before }) => before.n > 0")))).filter((d) => d.code === "mesh_check_before");
       expect(found!.message).toContain("`before` is gone from `validate`");
       expect(found!.message).toContain("`self` is the record before the input is applied");
       expect(found!.message).toContain("`input.x`");
@@ -1844,7 +1844,7 @@ ${actions}`;
     });
     test("a plain check, one that only destructures it, and one that reaches it through a rest are errors too, once each", () => {
       for (const that of ["({ before }) => { return before.n > 0 }", "({ before }) => true", "({ input, ...rest }) => { return rest.before.n > input.n }"]) {
-        const found = all(item(go(checkOf(that)))).filter((d) => d.code === "MESH_VALIDATE_BEFORE");
+        const found = all(item(go(checkOf(that)))).filter((d) => d.code === "mesh_check_before");
         expect(found, that).toHaveLength(1);
         expect(found[0]!.message, that).toContain("check :c (that) reads `before`");
       }
@@ -1858,14 +1858,14 @@ ${actions}`;
 
   describe("on a create, self in a check is the new instance", () => {
     const only = (code: string) => (source: string) => all(source).filter((d) => d.code === code);
-    const notApplied = only("MESH_VALIDATE_NOT_APPLIED");
-    const unfilled = only("MESH_VALIDATE_UNFILLED");
+    const notApplied = only("mesh_check_not_applied");
+    const unfilled = only("mesh_check_unfilled");
     // A create that takes `&n` (required, no default), `&m` (nullable), `&state` (with a default) and `&owner`.
     const takesAll = "        &n\n        &m\n        &state\n        &owner\n";
     // A create that takes only `&owner`, and fills `n` with a step.
     const setsN = (body: string) => make(body + "      do\n        set\n          &n=1\n", "        &owner\n");
 
-    test("&x the create takes is a MESH_VALIDATE_NOT_APPLIED warning at the member, whatever x is: required, nullable, defaulted or a relationship", () => {
+    test("&x the create takes is a mesh_check_not_applied warning at the member, whatever x is: required, nullable, defaulted or a relationship", () => {
       const cases: [string, string][] = [
         ["() => &n > 0", "&n"], ["() => &n !== 5", "&n"], ["() => &m === null", "&m"], ["() => &state === :open", "&state"],
         ["() => &owner.n > 0", "&owner"], ["() => &owner?.n === null", "&owner"], ["({ input }) => (input.m ?? &n) > 0", "&n"],
@@ -1877,14 +1877,14 @@ ${actions}`;
         expect(found[0]!.severity, that).toBe("warning");
         expect(source.slice(found[0]!.position.offset, found[0]!.position.offset + member.length), that).toBe(member);
         // One warning for one mistake: not also the null rules that follow from it, and no error.
-        expect(codesOf(source), that).toEqual(["warning:MESH_VALIDATE_NOT_APPLIED"]);
+        expect(codesOf(source), that).toEqual(["warning:mesh_check_not_applied"]);
       }
       const [found] = notApplied(item(make(checkOf("() => &m === null"), takesAll)));
       expect(found!.message).toBe("on a create, `&m` here is the new instance's value before the input is applied (its default, or null), not the caller's: `validate` sees `self` before the input");
       expect(found!.hint).toBe("write `input.m` for the caller's value, or `input.m ?? &m` for the value the action will store; on an update this changes the meaning (`input.m ?? &m` is the value being sent, `&m` the stored one), so in a check that also runs on updates and means the stored value, keep `&m`");
       // In `when` and in `details` too.
-      expect(codesOf(item(make(checkOf("() => true", "          when=() => &n > 0\n"), takesAll)))).toEqual(["warning:MESH_VALIDATE_NOT_APPLIED"]);
-      expect(codesOf(item(make(checkOf("() => true", "          details=() => ({ n: &n })\n"), takesAll)))).toEqual(["warning:MESH_VALIDATE_NOT_APPLIED"]);
+      expect(codesOf(item(make(checkOf("() => true", "          when=() => &n > 0\n"), takesAll)))).toEqual(["warning:mesh_check_not_applied"]);
+      expect(codesOf(item(make(checkOf("() => true", "          details=() => ({ n: &n })\n"), takesAll)))).toEqual(["warning:mesh_check_not_applied"]);
     });
 
     test("a check Mesh runs as plain code is held to the same rule, through the `&x` its text reads", () => {
@@ -1914,7 +1914,7 @@ ${actions}`;
       expect(codesOf(item(make("      do\n        when=() => &n > 0 && &owner.n > 0\n          set\n            &m=1\n", takesAll)))).toEqual([]);
     });
 
-    test("an operator over a required member no input fills yet is a MESH_VALIDATE_UNFILLED warning at the member: in that the check fails when the result depends on it, in when it is skipped, in details the value is null", () => {
+    test("an operator over a required member no input fills yet is a mesh_check_unfilled warning at the member: in that the check fails when the result depends on it, in when it is skipped, in details the value is null", () => {
       for (const that of ["() => &n !== 5", "() => &n > 0", "() => &n === 5", "() => &n + 1 > 0", "({ input }) => input.owner !== \"\" && &n > 0", "() => (&n > 0 ? 1 : 2) > 0"]) {
         const source = item(setsN(checkOf(that)));
         const found = unfilled(source);
@@ -1924,7 +1924,7 @@ ${actions}`;
         expect(all(source).filter((d) => d.severity === "error"), that).toEqual([]);
       }
       // A bare read of a boolean no input fills is the same.
-      expect(codesOf(item(make(checkOf("() => &b"), "        &n\n        &owner\n")).replace("integer :n\n", "integer :n\n    boolean :b\n"))).toEqual(["warning:MESH_VALIDATE_UNFILLED"]);
+      expect(codesOf(item(make(checkOf("() => &b"), "        &n\n        &owner\n")).replace("integer :n\n", "integer :n\n    boolean :b\n"))).toEqual(["warning:mesh_check_unfilled"]);
       const [found] = unfilled(item(setsN(checkOf("() => &n > 0"))));
       expect(found!.message).toBe("`&n` is null on every create here: `validate` sees the new instance before the input is applied, so a result that depends on it is unknown and the check fails");
       expect(found!.hint).toBe("write `input.n ?? &n` for the value the action will store, or `input.n` for the caller's");
@@ -1932,7 +1932,7 @@ ${actions}`;
       for (const when of ["() => &n > 0", "() => &b"]) {
         const source = item(setsN(checkOf("() => true", `          when=${when}\n`))).replace("integer :n\n", "integer :n\n    boolean :b\n");
         const [inWhen] = unfilled(source);
-        expect(codesOf(source), when).toEqual(["warning:MESH_VALIDATE_UNFILLED"]);
+        expect(codesOf(source), when).toEqual(["warning:mesh_check_unfilled"]);
         expect(inWhen!.message, when).toBe(`\`${when.slice(6, 8)}\` is null on every create here: \`validate\` sees the new instance before the input is applied, so a result that depends on it is unknown and the check is skipped`);
       }
       // Not decisive: `&n > 0 || true` is true whatever `&n` is. The wording says "a result that depends on it", true here too.
@@ -1949,7 +1949,7 @@ ${actions}`;
     test("a required relationship no input fills is not there yet: reading through it is an error that says so, ?. is fine, and a step can read it", () => {
       const setsOwner = (body: string) => make(body + "      do\n        set\n          &owner=({ actor }) => actor.id\n", "        &n\n");
       const source = item(setsOwner(checkOf("() => &owner.n > 0")));
-      const found = all(source).filter((d) => d.code === "MESH_EXPR_NULLABLE_ACCESS");
+      const found = all(source).filter((d) => d.code === "mesh_expression_nullable_access");
       expect(found).toHaveLength(1);
       expect(found[0]!.message).toContain("`&owner`, which is null on a create here");
       expect(found[0]!.hint).toContain("`input.owner`");
@@ -1963,12 +1963,12 @@ ${actions}`;
     test("an always block over creates and updates: &x a create takes is a warning, input.x ?? &x is not when every create takes &x", () => {
       const always = (that: string, makeInput = "        &n\n        &owner\n", makeBody = "") =>
         item(`    always types=[:create, :update]\n${checkOf(that)}${make(makeBody, makeInput)}${go("")}`);
-      expect(codesOf(always("() => &n !== 5"))).toEqual(["warning:MESH_VALIDATE_NOT_APPLIED"]);
+      expect(codesOf(always("() => &n !== 5"))).toEqual(["warning:mesh_check_not_applied"]);
       expect(codesOf(always("({ input }) => (input.n ?? &n) !== 5"))).toEqual([]);
       // A create that fills n with a step, not from the input: there the check sees null, so the value may be unknown...
-      expect(codesOf(always("({ input }) => (input.n ?? &n) !== 5", "        &owner\n", "      do\n        set\n          &n=1\n"))).toEqual(["warning:MESH_EXPR_NEGATED_UNKNOWN"]);
+      expect(codesOf(always("({ input }) => (input.n ?? &n) !== 5", "        &owner\n", "      do\n        set\n          &n=1\n"))).toEqual(["warning:mesh_expression_negated_unknown"]);
       // ...and reading &n alone fails every create.
-      expect(codesOf(always("() => &n > 5", "        &owner\n", "      do\n        set\n          &n=1\n"))).toEqual(["warning:MESH_VALIDATE_UNFILLED"]);
+      expect(codesOf(always("() => &n > 5", "        &owner\n", "      do\n        set\n          &n=1\n"))).toEqual(["warning:mesh_check_unfilled"]);
       // An always block over updates only sees stored records.
       expect(codesOf(item(`    always types=[:update]\n${checkOf("() => &n !== 5")}${make("")}${go("")}`))).toEqual([]);
     });
@@ -1977,7 +1977,7 @@ ${actions}`;
       // On a create `&state` is the default (`:open`), on an update the stored state: refusing an edit of a done item is correct code.
       const source = item(`    always types=[:create, :update]\n${checkOf("() => &state !== :done")}${make("", "        &n\n        &state\n        &owner\n")}    update :go\n      input\n        &state\n`);
       const built = buildModel({ root: "/p", files: [{ file: "item.mesh.mx", source }] });
-      expect(built.diagnostics.map((d) => `${d.severity}:${d.code}`)).toEqual(["warning:MESH_VALIDATE_NOT_APPLIED"]);
+      expect(built.diagnostics.map((d) => `${d.severity}:${d.code}`)).toEqual(["warning:mesh_check_not_applied"]);
       expect(built.document).toBeDefined();
       expect(built.diagnostics[0]!.hint).toContain("on an update this changes the meaning (`input.state ?? &state` is the value being sent, `&state` the stored one)");
     });
@@ -1986,7 +1986,7 @@ ${actions}`;
   describe("an integer key is null on a create until the write", () => {
     const counter = (actions: string) => item(actions, "integer :seq primary-key");
     test("a step before the write sees it null; a step after the write and an update's step see it set", () => {
-      expect(codesOf(counter(make("      do\n        set\n          &n=() => &seq\n", "        &owner\n")))).toContain("error:MESH_EXPR_NULL_TO_REQUIRED");
+      expect(codesOf(counter(make("      do\n        set\n          &n=() => &seq\n", "        &owner\n")))).toContain("error:mesh_expression_null_to_required");
       expect(codesOf(counter(make("      do\n        set\n          &n=() => &seq ?? 0\n", "        &owner\n")))).toEqual([]);
       expect(codesOf(counter(go("      do\n        set\n          &n=() => &seq\n")))).toEqual([]);
       expect(codesOf(counter(make("      do\n        run [after=:write] ({ self }) { console.log(self.seq) }\n")))).toEqual([]);
@@ -2119,7 +2119,7 @@ export const after: number = written.self.seq;
 });
 
 // mesh-delete-member-rule: no decision row covers `delete` on a member, and `delete self.name` is accepted, so `delete &name` is
-// accepted alike. Before MX alpha.31, `delete &name` gave MESH_PARSE_EXPRESSION "Deleting local variable in strict mode." (Babel's
+// accepted alike. Before MX alpha.31, `delete &name` gave mesh_parse_expression "Deleting local variable in strict mode." (Babel's
 // message about the stand-in a trigger lowers to, not about what the author wrote).
 describe("`delete &name` in a computed method behaves as `delete self.name`", () => {
   const source = (body: string) =>

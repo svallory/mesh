@@ -127,7 +127,7 @@ describe("`async` before a `:name` method under Mesh's contracts", () => {
       diagnostics: [
         {
           severity: "error",
-          code: "MESH_SYNTAX",
+          code: "mesh_syntax_invalid",
           message: "`async :l(…) { … }` is not supported: a `:name` method value cannot be async; remove `async`",
           line: 3,
           column: 17,

@@ -74,11 +74,11 @@ export function loadView(input: EmitInput, generatedPath: string): LoadView {
   const byFile = entitiesByFile(document);
   const entities = ordered.map((entity): LoadEntity => {
     const key = entity.attributes.find((attribute) => attribute.primaryKey);
-    if (!key) throw emitError("MESH_EMIT_KEY", `Entity ${entity.fqn} has no primary key`, entity.position);
+    if (!key) throw emitError("mesh_emit_key", `Entity ${entity.fqn} has no primary key`, entity.position);
     const relations = entity.relationships.map((relation) => {
       const target = relationTarget(document, entity, relation);
       const targetKey = target.attributes.find((attribute) => attribute.primaryKey);
-      if (!targetKey) throw emitError("MESH_EMIT_KEY", `Entity ${target.fqn} has no primary key`, target.position);
+      if (!targetKey) throw emitError("mesh_emit_key", `Entity ${target.fqn} has no primary key`, target.position);
       const parts = [`kind: ${JSON.stringify(relation.kind)}`, `target: ${JSON.stringify(target.fqn)}`];
       if (relation.kind === "belongs-to") parts.push(`column: ${JSON.stringify(relation.keyColumn)}`, `nullable: ${relation.nullable}`);
       else {

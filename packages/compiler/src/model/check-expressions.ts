@@ -47,7 +47,7 @@ interface Referrer {
   lacks: (name: string) => boolean;
 }
 /** The codes whose message names the referrer already, so they are neither merged nor prefixed. */
-const NAMES_ITS_REFERRER = new Set(["MESH_CHECK_INPUT", "MESH_VALIDATE_NOT_APPLIED", "MESH_VALIDATE_UNFILLED"]);
+const NAMES_ITS_REFERRER = new Set(["mesh_check_input", "mesh_check_not_applied", "mesh_check_unfilled"]);
 /** `a`, `a and b`, `a, b and c`. */
 const listed = (items: readonly string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
@@ -74,7 +74,7 @@ interface Ty {
   input?: string;
   /** `self` in a check that can run on a create: the members a create takes as member inputs, which the checks see before the input is applied. */
   pending?: ReadonlySet<string>;
-  /** On an `any` put in place of a value the build has typed and already reported (`before` where there is none, a create's `&x` of an enum before the input): an atom compared with it is no `MESH_EXPR_ATOM`. */
+  /** On an `any` put in place of a value the build has typed and already reported (`before` where there is none, a create's `&x` of an enum before the input): an atom compared with it is no `mesh_expression_atom`. */
   mayBeEnum?: true;
 }
 
@@ -204,7 +204,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
   const scopeInput = (scope: Scope, name: string): Ty => scope.inputs?.get(name) ?? { c: "any", nullable: false };
   /** `policy`: the policy's message name when the function is a policy's (S2 of the M8a review), which sees `self` as `validate` does. */
   const notApplied = (name: string, position: SourcePosition, policy?: string) => {
-    const code = policy ? "MESH_POLICY_NOT_APPLIED" : "MESH_VALIDATE_NOT_APPLIED";
+    const code = policy ? "mesh_policy_not_applied" : "mesh_check_not_applied";
     // A named check is reported once per create that uses it, each naming its create (ruling D13, point 5).
     if (!via && diagnostics.slice(currentFrom).some((d) => d.code === code && d.position.file === position.file && d.position.offset === position.offset)) return;
     report("warning", code,
@@ -229,7 +229,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
     part === "that" ? "the check fails" : part === "when" ? "the check is skipped" : part === "group" ? "the checks under this `when` are skipped" : part === "details" ? "the details value is null" : part === "message" ? "an unknown condition counts as false, and a message that is itself unknown fails the call with a FrameworkError" : "the check fails or the row is left out";
   // No reachability analysis: `&n > 0 || true` is not unknown, so the wording says what happens when the result depends on the read.
   const unfilled = (name: string, position: SourcePosition, part: Scope["checkPart"]) =>
-    report("warning", "MESH_VALIDATE_UNFILLED",
+    report("warning", "mesh_check_unfilled",
       `\`&${name}\` is null ${via ? `in ${via.who}, which uses this check${via.through}` : "on every create here"}: \`validate\` sees the new instance before the input is applied, so a result that depends on it is unknown and ${whenUnknown(part)}`, position,
       `write \`input.${name} ?? &${name}\` for the value the action will store, or \`input.${name}\` for the caller's`);
 
@@ -254,19 +254,19 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
       case "var": {
         if (n.name === "self") return { c: "record", nullable: false, entity: scope.entity, ...(scope.fresh?.size ? { fresh: scope.fresh } : {}), ...(scope.pending?.size ? { pending: scope.pending } : {}) };
         if (n.name === "before" && scope.validate) {
-          report("error", "MESH_VALIDATE_BEFORE",
+          report("error", "mesh_check_before",
             "`before` is gone from `validate`: there `self` is the record before the input is applied (the stored record, or a create's new instance), and the caller's values are `input.x`", n.position,
             "write `&x` for the value before the input, `input.x` for the caller's, and `input.x ?? &x` for the value the action will store");
           return { c: "any", nullable: false, mayBeEnum: true };
         }
         if (n.name === "before" && scope.policy) {
-          report("error", "MESH_POLICY_BEFORE",
+          report("error", "mesh_policy_before",
             `${scope.policy} reads \`before\`, which a policy does not have: it sees \`self\` as \`validate\` does, before the input is applied (the stored record, or a create's new instance), and the caller's values as \`input.x\``, n.position,
             "write `&x` for the stored value and `input.x` for the caller's");
           return { c: "any", nullable: false, mayBeEnum: true };
         }
         if (n.name === "before" && scope.computed) {
-          report("error", "MESH_COMPUTED_BEFORE",
+          report("error", "mesh_model_computed_before",
             `${scope.computed} reads \`before\`, which a computed field does not have: it is worked out on a loaded record, which has no earlier version`, n.position,
             "compute it from `&x`; a rule about the value before a write belongs in a `do` step or a `run`");
           return { c: "any", nullable: false, mayBeEnum: true };
@@ -282,7 +282,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
         // Only in translated code (D25 point 2): code printed as the author's TypeScript (an object literal's parts, a
         // demoted tree) is left to tsc, as a plain function is.
         if (owner.c === "input" && !owner.entity && via?.lacks(n.name) && !scope.printedAsJavaScript)
-          report("error", "MESH_CHECK_INPUT",
+          report("error", "mesh_check_input",
             `\`input.${n.name}\` is read by a check that ${via.who} uses${via.through}, and ${via.who} takes no \`${n.name}\``, n.position,
             `add \`${n.name}\` to the input of ${via.who}, or write the check for that action in its own \`validate\``);
         // On a create, `&x` in a check is the new instance's value before the input: its default, or null. Not the caller's.
@@ -293,17 +293,17 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
         }
         if (owner.nullable && !owner.viaOptional && !n.optional && owner.c !== "any") {
           if (owner.unfilled !== undefined)
-            report("error", "MESH_EXPR_NULLABLE_ACCESS",
+            report("error", "mesh_expression_nullable_access",
               `\`.${n.name}\` is read through \`&${owner.unfilled}\`, which is null on a create here: \`validate\` sees the new instance before the input is applied`, n.position,
               `read the caller's value as \`input.${owner.unfilled}\` (a related record through \`Mesh.privileged(${owner.entity?.name ?? "<Entity>"}).read\`), or write \`?.${n.name}\` for null on a create`);
           else
-            report("error", "MESH_EXPR_NULLABLE_ACCESS",
+            report("error", "mesh_expression_nullable_access",
               `\`.${n.name}\` is read through a value that may be null`, n.position,
               `write \`?.${n.name}\`, which gives null when the value is null`);
         }
         if (owner.stored && owner.entity && !owner.entity.attributes.some((a) => a.name === n.name)
           && (owner.entity.relationships.some((r) => r.name === n.name) || owner.entity.computed.some((x) => x.name === n.name))) {
-          report("error", "MESH_BEFORE_NOT_LOADED",
+          report("error", "mesh_check_before_not_loaded",
             `\`before.${n.name}\` is a ${owner.entity.relationships.some((r) => r.name === n.name) ? "relationship" : "computed field"}, and \`before\` holds only the stored columns`, n.position,
             `read \`&${n.name}\` for the proposed record's (Mesh loads it), or compare the stored key (for a relationship, \`before.${n.name}Id\`)`);
         }
@@ -362,7 +362,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
             if (atom.atom === undefined || (other.c === "enum" && other.atom === undefined) || other.mayBeEnum) continue;
             const what = other.atom !== undefined ? "another atom" : other.c === "any" ? "a value Mesh has no type for"
               : other.c === "json" ? "a json value" : other.c === "input" ? "the input" : `a ${other.c}`;
-            report("error", "MESH_EXPR_ATOM",
+            report("error", "mesh_expression_atom",
               `:${atom.atom} is compared with ${what}, and an atom is compared only with an enum: it names one of the enum's values`, n.args[i]!.position,
               other.atom !== undefined ? `write the strings \`${JSON.stringify(atom.atom)}\` and \`${JSON.stringify(other.atom)}\`` : `write the string \`${JSON.stringify(atom.atom)}\``);
             return true;
@@ -379,14 +379,14 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
             for (const [lit, other] of [[x, y], [y, x]] as const)
               if (lit.atom !== undefined && other.c === "enum") {
                 if (other.values && !other.values.includes(lit.atom))
-                  report("error", "MESH_EXPR_UNKNOWN_ATOM", `:${lit.atom} is not one of the values of this enum (${other.values.map((v) => `:${v}`).join(", ")})`, n.position);
+                  report("error", "mesh_expression_unknown_atom", `:${lit.atom} is not one of the values of this enum (${other.values.map((v) => `:${v}`).join(", ")})`, n.position);
               }
             if (x.nullable && y.nullable && !x.literal && !y.literal)
-              report("warning", "MESH_EXPR_NULL_EQUALITY",
+              report("warning", "mesh_expression_null_equality",
                 "both sides can be null, and a comparison with null is unknown, not true (JavaScript says `null === null`)", n.position,
                 "write `(a === b) || (a === null && b === null)` if two nulls should match");
             else if (n.fn === "ne" && nullable)
-              report("warning", "MESH_EXPR_NEGATED_UNKNOWN",
+              report("warning", "mesh_expression_negated_unknown",
                 `\`!==\` on a value that can be null is unknown when it is null, so ${whenUnknown(scope.checkPart)} (JavaScript says true)`, n.position,
                 "write `x !== null && x !== value`");
             return { c: "boolean", nullable };
@@ -403,7 +403,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
           }
           case "not": {
             if (!bothClass(a[0]!, "boolean")) throw new Demote("a non-boolean operand of `!` (truthiness)", n.position, true);
-            if (nullable) report("warning", "MESH_EXPR_NEGATED_UNKNOWN",
+            if (nullable) report("warning", "mesh_expression_negated_unknown",
               `\`!\` on a value that can be unknown is unknown, so ${whenUnknown(scope.checkPart)} (JavaScript says true for null)`, n.position,
               "test for null first: `x !== null && !x`");
             return { c: "boolean", nullable };
@@ -414,7 +414,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
             if (n.fn === "div" && int && !scope.printedAsJavaScript) {
               n.fn = "idiv";
               divided.push(n);
-              report("warning", "MESH_EXPR_INTEGER_DIVISION",
+              report("warning", "mesh_expression_integer_division",
                 "dividing two integers truncates toward zero (7 / 2 is 3, -7 / 2 is -3), as in SQL; JavaScript gives 3.5", n.position,
                 "make one operand a float or decimal for exact division");
             }
@@ -459,7 +459,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
   function warnPlain(e: Expression, detail: string, position: SourcePosition): void {
     // A construct the build already rejects does not also deserve a warning.
     if (diagnostics.some((d) => d.severity === "error" && d.position.file === position.file && d.position.offset >= e.position.offset && d.position.offset <= e.position.offset + e.source.length)) return;
-    report("warning", "MESH_EXPR_PLAIN",
+    report("warning", "mesh_expression_plain",
       `this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of ${detail}`, position,
       "rewrite it with comparisons, `&&`, `||`, `!`, `??`, `?.`, `%.now`, `%.today` and the list methods some, every, find and filter to have Mesh translate it");
     void e;
@@ -546,7 +546,7 @@ export function checkExpressions(document: ModelDocument, diagnostics: Diagnosti
             const passthrough = !scope.args?.has(member.name) && tree?.kind === "member" && tree.object.kind === "var" && tree.object.name === "input" && tree.name === member.name;
             const required = attr ? !attr.nullable && !attr.primaryKey : relation ? !relation.nullable : false;
             if (t?.nullable && required && !passthrough)
-              report("error", "MESH_EXPR_NULL_TO_REQUIRED",
+              report("error", "mesh_expression_null_to_required",
                 `\`${member.name}\` is required, and this value can be null`, (value as Expression).position,
                 "give it a default with `?? value`, or check it first");
           }

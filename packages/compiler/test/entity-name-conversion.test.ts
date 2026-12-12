@@ -2,7 +2,7 @@
 // converts an event's or a command's (`classNameOf`: the first letter is upper case, each `_` is dropped and the letter after
 // it is upper case), and the converted name is the entity's name everywhere: `Entity.name`, the FQN, the default table, the
 // name another file imports and the name the entity's own file relates to itself by. Casing is never an error;
-// `MESH_ENTITY_NAME` reports only a name that converts to no identifier. What `mesh build` generates from such a name, type
+// `mesh_name_entity` reports only a name that converts to no identifier. What `mesh build` generates from such a name, type
 // checked and run on SQLite, is `packages/cli/test/generated-names.test.ts`.
 import { describe, expect, test } from "bun:test";
 import type { Diagnostic } from "@meshfw/model";
@@ -51,7 +51,7 @@ describe("the name is converted", () => {
   });
 });
 
-describe("MESH_ENTITY_NAME: a name that converts to no identifier", () => {
+describe("mesh_name_entity: a name that converts to no identifier", () => {
   test.each([
     ["_1", "`1`"],
     ["__2x", "`2x`"],
@@ -61,7 +61,7 @@ describe("MESH_ENTITY_NAME: a name that converts to no identifier", () => {
   ])("entity :%s is refused once, at the entity line, with the converted form", (written, converted) => {
     const result = build({ "billing/thing.mesh.mx": entity(written) });
     expect(result.document).toBeNull();
-    expect(brief(result.diagnostics)).toEqual([["billing/thing.mesh.mx", 1, 0, "MESH_ENTITY_NAME",
+    expect(brief(result.diagnostics)).toEqual([["billing/thing.mesh.mx", 1, 0, "mesh_name_entity",
       `Entity :${written} converts to ${converted}, which is no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter${converted === "nothing" ? "" : " before any digit"}, such as :Todo`]]);
   });
 
@@ -74,24 +74,24 @@ describe("MESH_ENTITY_NAME: a name that converts to no identifier", () => {
 
   test("a character the name slot refuses never reaches the check: it is MX's refusal of the atom", () => {
     // `1todo` is no atom at all, so MX reads `:1todo` as an unknown option.
-    for (const [written, code] of [["invoice-line", "MESH_SYNTAX"], ["todo$", "MESH_SYNTAX"], ["1todo", "MESH_UNKNOWN_OPTION"]] as const) {
+    for (const [written, code] of [["invoice-line", "mesh_syntax_invalid"], ["todo$", "mesh_syntax_invalid"], ["1todo", "mesh_option_unknown"]] as const) {
       const diagnostics = build({ "thing.mesh.mx": entity(written) }).diagnostics;
       expect(diagnostics.map((d) => [d.code, d.position.line, d.position.column]), written).toEqual([[code, 1, 7]]);
     }
   });
 });
 
-describe("MESH_DUPLICATE_ENTITY: two names of one module that convert alike", () => {
+describe("mesh_name_duplicate_entity: two names of one module that convert alike", () => {
   test("todo and Todo in one module share an FQN", () => {
     const result = build({ "work/a.mesh.mx": entity("todo"), "work/b.mesh.mx": entity("Todo") });
-    expect(brief(result.diagnostics)).toEqual([["work/b.mesh.mx", 1, 0, "MESH_DUPLICATE_ENTITY", "Duplicate entity work.Todo; first declared in work/a.mesh.mx"]]);
+    expect(brief(result.diagnostics)).toEqual([["work/b.mesh.mx", 1, 0, "mesh_name_duplicate_entity", "Duplicate entity work.Todo; first declared in work/a.mesh.mx"]]);
   });
 
   test("every spelling of one name collides: invoice_line, invoiceLine and InvoiceLine", () => {
     const result = build({ "a.mesh.mx": entity("invoice_line"), "b.mesh.mx": entity("invoiceLine"), "c.mesh.mx": entity("InvoiceLine") });
     expect(brief(result.diagnostics)).toEqual([
-      ["b.mesh.mx", 1, 0, "MESH_DUPLICATE_ENTITY", "Duplicate entity InvoiceLine; first declared in a.mesh.mx"],
-      ["c.mesh.mx", 1, 0, "MESH_DUPLICATE_ENTITY", "Duplicate entity InvoiceLine; first declared in a.mesh.mx"],
+      ["b.mesh.mx", 1, 0, "mesh_name_duplicate_entity", "Duplicate entity InvoiceLine; first declared in a.mesh.mx"],
+      ["c.mesh.mx", 1, 0, "mesh_name_duplicate_entity", "Duplicate entity InvoiceLine; first declared in a.mesh.mx"],
     ]);
   });
 
@@ -124,10 +124,10 @@ describe("another file names the entity by its converted name", () => {
 
   test("the written spelling is not what the file declares", () => {
     expect(brief(build(files('import { invoice_line } from "./line.mesh.mx"', "invoice_line")).diagnostics)).toEqual([
-      ["billing/invoice.mesh.mx", 1, 9, "MESH_UNKNOWN_IMPORT", "`invoice_line` is not what ./line.mesh.mx declares; it declares `InvoiceLine`"],
+      ["billing/invoice.mesh.mx", 1, 9, "mesh_reference_unknown_import", "`invoice_line` is not what ./line.mesh.mx declares; it declares `InvoiceLine`"],
     ]);
     expect(brief(build(files('import * as lines from "./line.mesh.mx"', "lines.invoice_line")).diagnostics)).toEqual([
-      ["billing/invoice.mesh.mx", 6, 34, "MESH_UNKNOWN_ENTITY", "lines.invoice_line is not an imported entity: ./line.mesh.mx declares `InvoiceLine`. Did you mean lines.InvoiceLine?"],
+      ["billing/invoice.mesh.mx", 6, 34, "mesh_reference_unknown_entity", "lines.invoice_line is not an imported entity: ./line.mesh.mx declares `InvoiceLine`. Did you mean lines.InvoiceLine?"],
     ]);
   });
 });
@@ -156,12 +156,12 @@ describe("inside its own file an entity names itself by the converted name", () 
   test("the written spelling is no name of the file: it is an unknown entity", () => {
     // The advice is the nearest name within two edits, as for any unknown entity: `work_item` is three edits from `WorkItem`.
     expect(brief(build({ "work/item.mesh.mx": tree("work_item") }).diagnostics)).toEqual([
-      ["work/item.mesh.mx", 5, 30, "MESH_UNKNOWN_ENTITY", "work_item is not an imported entity."],
-      ["work/item.mesh.mx", 6, 30, "MESH_UNKNOWN_ENTITY", "work_item is not an imported entity."],
+      ["work/item.mesh.mx", 5, 30, "mesh_reference_unknown_entity", "work_item is not an imported entity."],
+      ["work/item.mesh.mx", 6, 30, "mesh_reference_unknown_entity", "work_item is not an imported entity."],
     ]);
     const todo = "entity :todo\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :parent entity=todo nullable\n";
     expect(brief(build({ "work/todo.mesh.mx": todo }).diagnostics)).toEqual([
-      ["work/todo.mesh.mx", 5, 30, "MESH_UNKNOWN_ENTITY", "todo is not an imported entity. Did you mean Todo?"],
+      ["work/todo.mesh.mx", 5, 30, "mesh_reference_unknown_entity", "todo is not an imported entity. Did you mean Todo?"],
     ]);
   });
 
@@ -183,7 +183,7 @@ ${entity("work_item")}  relationships
   test("a self-import takes the converted name too", () => {
     expect(build({ "work/item.mesh.mx": tree("WorkItem", 'import { WorkItem } from "./item.mesh.mx"\n') }).diagnostics).toEqual([]);
     expect(brief(build({ "work/item.mesh.mx": tree("WorkItem", 'import { work_item } from "./item.mesh.mx"\n') }).diagnostics)).toEqual([
-      ["work/item.mesh.mx", 1, 9, "MESH_UNKNOWN_IMPORT", "`work_item` is not what ./item.mesh.mx declares; it declares `WorkItem`"],
+      ["work/item.mesh.mx", 1, 9, "mesh_reference_unknown_import", "`work_item` is not what ./item.mesh.mx declares; it declares `WorkItem`"],
     ]);
   });
 

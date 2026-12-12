@@ -13,10 +13,10 @@ async function failure(contents: string, state: object = view): Promise<EmitErro
   return error;
 }
 
-test("a loop over a view field the view lacks is MESH_TEMPLATE_RENDER at the loop, naming the template and the field", async () => {
+test("a loop over a view field the view lacks is mesh_emit_template_render at the loop, naming the template and the field", async () => {
   const error = await failure("// head\n@each(member in record.fields)\n{{ member.key }}\n@end\n");
   expect(error.diagnostic).toMatchObject({
-    severity: "error", code: "MESH_TEMPLATE_RENDER",
+    severity: "error", code: "mesh_emit_template_render",
     position: { file: ".mesh-generators/types.ts.jig", line: 2 },
   });
   expect(error.diagnostic.message).toBe('Generator "types" cannot render .mesh-generators/types.ts.jig: `@each(member in record.fields)` loops over `record.fields`, which the view does not have: the template is written for another version of this view');
@@ -30,7 +30,7 @@ test.each([
   ["inside an @if that holds", "@if(record.name)\n@each(x in record.nope)\n@end\n@end"],
 ])("the same, %s", async (_, contents) => {
   const error = await failure(contents);
-  expect(error.diagnostic.code).toBe("MESH_TEMPLATE_RENDER");
+  expect(error.diagnostic.code).toBe("mesh_emit_template_render");
   expect(error.diagnostic.message).toContain("which the view does not have");
 });
 
@@ -48,7 +48,7 @@ test("loops over what the view has, empty or null, still render; a guarded loop 
   expect(out).toBe("id:\na\nb\ntitle:\nelse");
 });
 
-test("an error that is not Jig's passes through unchanged, not as a positioned MESH_TEMPLATE_RENDER", async () => {
+test("an error that is not Jig's passes through unchanged, not as a positioned mesh_emit_template_render", async () => {
   const boom = new Error("the view broke");
   const broken = { get record() { throw boom; } };
   const error = await renderTemplate(template("{{ record.name }}"), broken, "types").then(() => undefined, (cause) => cause);

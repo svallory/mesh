@@ -150,7 +150,7 @@ export function typesView({ document }: EmitInput, entity: Entity): TypesView {
   const declared = new Set([recordName, ...inputs.map((input) => input.name)]);
   if (entity.relationships.length + entity.computed.length > 0)
     for (const name of [`${recordName}Loadable`, `${recordName}With`, `${recordName}LoadNames`, `${recordName}LoadArg`, `${recordName}Loaded`, ...(hasTxLoadable(entity) ? [`${recordName}TxLoadable`, `${recordName}TxWith`] : [])]) {
-      if (declared.has(name)) throw emitError("MESH_EMIT_NAME", `Entity ${entity.fqn} would generate the type ${name} twice`, entity.position);
+      if (declared.has(name)) throw emitError("mesh_emit_name", `Entity ${entity.fqn} would generate the type ${name} twice`, entity.position);
       declared.add(name);
     }
   // Another entity's types are imported under its FQN-derived locals (`$b$List$Record`, `$b$List$Loaded`:
@@ -218,7 +218,7 @@ export function typesView({ document }: EmitInput, entity: Entity): TypesView {
 export function relationTarget(document: EmitInput["document"], entity: Entity, relation: Entity["relationships"][number]): Entity {
   const path = resolve(dirname(entity.file), relation.entity.from);
   const target = document.entities.find((candidate) => resolve(candidate.file) === path);
-  if (!target) throw emitError("MESH_UNKNOWN_ENTITY", `Imported entity ${relation.entity.identifier} is not in the model`, relation.position);
+  if (!target) throw emitError("mesh_reference_unknown_entity", `Imported entity ${relation.entity.identifier} is not in the model`, relation.position);
   return target;
 }
 

@@ -33,7 +33,7 @@ export interface TransactionMark {
 export function lowerTransaction(text: string, span: SourceSpan, ctx: TriggerContext): TriggerResult {
   if (ctx.position !== "expression")
     // The row is registered in the expression list only.
-    return ctx.fail(`\`${text}\` is not allowed here`, { code: "MESH_SYNTAX" });
+    return ctx.fail(`\`${text}\` is not allowed here`, { code: "mesh_syntax_invalid" });
   const name = text.slice(2);
   return ctx.expression({
     type: "MemberExpression",

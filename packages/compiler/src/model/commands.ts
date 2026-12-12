@@ -77,11 +77,11 @@ function describeType(field: InputType): string {
  * The checks on commands and the actions that answer them (`notes/spec/events-and-commands.md`, "Answering a command"),
  * run once the model holds every entity and command:
  *
- * - `MESH_COMMAND_ANSWERED_TWICE`: a command answered by two actions anywhere in the project, reported at each `on=` after
+ * - `mesh_command_answered_twice`: a command answered by two actions anywhere in the project, reported at each `on=` after
  *   the first (an action answers at most one command, which the contract makes structural);
- * - `MESH_COMMAND_UNANSWERED` (a warning): a command no action answers, reported at the command, unless a file of the
+ * - `mesh_command_unanswered` (a warning): a command no action answers, reported at the command, unless a file of the
  *   project could not be read (`complete` false): the action that answers it may be in that file;
- * - `MESH_COMMAND_INPUT`: a field that is no input, a required input absent or optional in the command, or a field whose
+ * - `mesh_command_input`: a field that is no input, a required input absent or optional in the command, or a field whose
  *   values do not fit the input's type, reported at `on=`, and a field named like the list a `relate` adds (no command field fits a list). The row-selecting key counts as an input.
  */
 export function checkCommands(document: ModelDocument, diagnostics: Diagnostic[], complete = true): void {
@@ -94,10 +94,10 @@ export function checkCommands(document: ModelDocument, diagnostics: Diagnostic[]
       const ref = action.command;
       if (!ref) continue;
       const command = commands.get(ref.fqn);
-      if (!command) continue; // `on=` that resolves to no command is `MESH_UNKNOWN_COMMAND`, reported where it is written
+      if (!command) continue; // `on=` that resolves to no command is `mesh_reference_unknown_command`, reported where it is written
       const first = answers.get(ref.fqn);
       if (first) {
-        diagnostics.push(error("MESH_COMMAND_ANSWERED_TWICE",
+        diagnostics.push(error("mesh_command_answered_twice",
           `Command ${ref.fqn} is answered by two actions: ${first.entity.fqn}#${first.action.name} (${first.action.command!.position.file}:${first.action.command!.position.line}) and ${entity.fqn}#${action.name}`,
           ref.position, "a command is answered by one action: give the second action a command of its own"));
         continue;
@@ -108,33 +108,33 @@ export function checkCommands(document: ModelDocument, diagnostics: Diagnostic[]
       for (const field of command.fields) {
         const input = named.get(field.name);
         if (!input) {
-          diagnostics.push(error("MESH_COMMAND_INPUT",
+          diagnostics.push(error("mesh_command_input",
             `Command ${ref.fqn} has the field \`${field.name}\`, which is no input of ${entity.fqn}#${action.name}: every field of the command is an input of the action it answers`,
             ref.position, `add \`&${field.name}\` or an argument \`${field.name}\` to the input of the action, or remove the field`));
           continue;
         }
         if (input.list !== undefined) {
-          diagnostics.push(error("MESH_COMMAND_INPUT",
+          diagnostics.push(error("mesh_command_input",
             `Command ${ref.fqn} has the field \`${field.name}\`, which \`relate &${input.list}\` takes as a list of rows, and a list fits no command field`,
             ref.position, `remove the field \`${field.name}\` from the command: an action that answers it leaves the list out and changes no child`));
           continue;
         }
         const optional = input.required && (field.nullable || field.optional === true);
         if (optional)
-          diagnostics.push(error("MESH_COMMAND_INPUT",
+          diagnostics.push(error("mesh_command_input",
             `${entity.fqn}#${action.name} requires the input ${input.what}, but the field of ${ref.fqn} is optional: a nullable or optional command field may be left out`,
             ref.position, `make the command field \`${field.name}\` required, or make the input optional`));
         // Requiredness already explains omission/null here, but must not hide a different kind or enum set.
         const value = optional ? { ...field, nullable: false } : field;
         if (input.shape && !accepts(input.shape, value))
-          diagnostics.push(error("MESH_COMMAND_INPUT",
+          diagnostics.push(error("mesh_command_input",
             `Command ${ref.fqn} has the field \`${field.name}\` ${describeType(field)}, which does not fit the input of ${entity.fqn}#${action.name} ${describeType(input.shape)}`,
             ref.position, `give the command field \`${field.name}\` the input's scalar kind, a subset of its enum values, and no null unless the input is nullable`));
       }
       const fields = new Set(command.fields.map((field) => field.name));
       for (const input of inputs)
         if (input.required && !fields.has(input.name))
-          diagnostics.push(error("MESH_COMMAND_INPUT",
+          diagnostics.push(error("mesh_command_input",
             `${entity.fqn}#${action.name} requires the input ${input.what}, which is no field of ${ref.fqn}: every required input of the action is a field of the command it answers`,
             ref.position, `add the field \`${input.name}\` to the command, or make the input optional`));
     }
@@ -142,7 +142,7 @@ export function checkCommands(document: ModelDocument, diagnostics: Diagnostic[]
   tagIncluder();
   for (const command of complete ? document.commands ?? [] : [])
     if (!answers.has(command.fqn))
-      diagnostics.push({ ...error("MESH_COMMAND_UNANSWERED",
+      diagnostics.push({ ...error("mesh_command_unanswered",
         `Command ${command.fqn} is answered by no action: nothing runs when it is dispatched`,
         command.position, `answer it with an action's \`on=\`, as in \`update on=${command.fqn.split(".").pop()}\``), severity: "warning" });
 }

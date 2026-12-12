@@ -1,5 +1,5 @@
 // What `loadConfig` says when mesh.config.ts cannot be loaded, and the `events` key's checks (spec, Events and commands,
-// "Configuration and the events module"). A config that loads `#mesh` while it loads is refused with `MESH_CONFIG_LOAD`
+// "Configuration and the events module"). A config that loads `#mesh` while it loads is refused with `mesh_config_load`
 // in all three forms it takes: no output folder yet, an output folder without the module the config names, and a stale
 // output folder that loads without an error. The last is found by listing `require.cache` before and after the import,
 // which relies on Bun listing ES modules there; the first test pins that.
@@ -60,30 +60,30 @@ describe("Bun lists the ES modules import() loads in require.cache", () => {
   });
 });
 
-describe("a config that loads #mesh while it loads is MESH_CONFIG_LOAD, at 1:1, with the import moved inside a function as its fix", () => {
+describe("a config that loads #mesh while it loads is mesh_config_load, at 1:1, with the import moved inside a function as its fix", () => {
   test("no output folder yet: the specifier does not resolve", async () => {
     const result = await loadConfig(await project("import { tables } from \"#mesh\";\nvoid tables;"));
     expect(result.config).toBeNull();
-    expect(brief(result)).toEqual([{ code: "MESH_CONFIG_LOAD", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
+    expect(brief(result)).toEqual([{ code: "mesh_config_load", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
   });
 
   test("an output folder without the module the config names, as when an entity file has only just added it", async () => {
     const root = await project("import { Invoice } from \"#mesh/domain/billing\";\nvoid Invoice;", { ".mesh/index.ts": GENERATED[".mesh/index.ts"] });
     const result = await loadConfig(root);
     expect(result.config).toBeNull();
-    expect(brief(result)).toEqual([{ code: "MESH_CONFIG_LOAD", message: message("#mesh/domain/billing"), fix: FIX, line: 1, column: 0 }]);
+    expect(brief(result)).toEqual([{ code: "mesh_config_load", message: message("#mesh/domain/billing"), fix: FIX, line: 1, column: 0 }]);
   });
 
   test("through a file the config imports, the specifier that file names", async () => {
     const root = await project("import { seam } from \"./src/seams.ts\";\nvoid seam;", { "src/seams.ts": "import { tables } from \"#mesh\";\nexport const seam = () => tables;\n" });
-    expect(brief(await loadConfig(root))).toEqual([{ code: "MESH_CONFIG_LOAD", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
+    expect(brief(await loadConfig(root))).toEqual([{ code: "mesh_config_load", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
   });
 
   test("a stale output folder that loads without an error: the generated module the config loaded, named by its specifier", async () => {
     const root = await project("import { tables } from \"#mesh\";\nvoid tables;", GENERATED);
     const result = await loadConfig(root);
     expect(result.config).toBeNull();
-    expect(brief(result)).toEqual([{ code: "MESH_CONFIG_LOAD", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
+    expect(brief(result)).toEqual([{ code: "mesh_config_load", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
   });
 
   test("a stale module of a domain folder, loaded through a file the config imports, is named #mesh/domain/<folder>", async () => {
@@ -91,13 +91,13 @@ describe("a config that loads #mesh while it loads is MESH_CONFIG_LOAD, at 1:1, 
       ...GENERATED,
       "src/seams.ts": "import { Invoice } from \"#mesh/domain/billing\";\nexport const seam = () => Invoice;\n",
     });
-    expect(brief(await loadConfig(root))).toEqual([{ code: "MESH_CONFIG_LOAD", message: message("#mesh/domain/billing"), fix: FIX, line: 1, column: 0 }]);
+    expect(brief(await loadConfig(root))).toEqual([{ code: "mesh_config_load", message: message("#mesh/domain/billing"), fix: FIX, line: 1, column: 0 }]);
   });
 
   test("a stale module under a nested output folder", async () => {
     const root = await project("import { tables } from \"./src/generated/index.ts\";\nvoid tables;", { "src/generated/index.ts": "export const tables = {};\n" },
       `{ domain: "src/domain", output: "src/generated", data: ${JSON.stringify(data)} }`);
-    expect(brief(await loadConfig(root))).toEqual([{ code: "MESH_CONFIG_LOAD", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
+    expect(brief(await loadConfig(root))).toEqual([{ code: "mesh_config_load", message: message("#mesh"), fix: FIX, line: 1, column: 0 }]);
   });
 
   test("an import inside a function and a type-only import load nothing generated, so the config loads", async () => {
@@ -119,7 +119,7 @@ describe("a config that loads #mesh while it loads is MESH_CONFIG_LOAD, at 1:1, 
   test("any other load error keeps its own text, with a fix that points at the file that threw", async () => {
     const root = await project("throw new TypeError(\"broken seam\");");
     expect(brief(await loadConfig(root))).toEqual([{
-      code: "MESH_CONFIG_LOAD", message: "Cannot load mesh.config.ts: TypeError: broken seam",
+      code: "mesh_config_load", message: "Cannot load mesh.config.ts: TypeError: broken seam",
       fix: "Fix the error in mesh.config.ts, or in the file it imports that threw it", line: 1, column: 0,
     }]);
   });
@@ -127,7 +127,7 @@ describe("a config that loads #mesh while it loads is MESH_CONFIG_LOAD, at 1:1, 
   test("a missing package that is not #mesh is reported as the load error it is", async () => {
     const result = await loadConfig(await project("import { x } from \"no-such-package-mesh-test\";\nvoid x;"));
     expect(result.diagnostics).toHaveLength(1);
-    expect(result.diagnostics[0]).toMatchObject({ code: "MESH_CONFIG_LOAD", hint: "Fix the error in mesh.config.ts, or in the file it imports that threw it" });
+    expect(result.diagnostics[0]).toMatchObject({ code: "mesh_config_load", hint: "Fix the error in mesh.config.ts, or in the file it imports that threw it" });
     expect(result.diagnostics[0]!.message).toStartWith("Cannot load mesh.config.ts: ");
     expect(result.diagnostics[0]!.message).toContain("no-such-package-mesh-test");
   });

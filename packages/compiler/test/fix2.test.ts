@@ -8,7 +8,7 @@ const title = keyed + "    string :title\n";
 test("diagnostics follow authored positions, not validation phase order", () => {
   const result = build(title + "  actions\n    update :change\n      input\n        &titel\n      do\n        set\n          &title=foo\n");
   expect(result.diagnostics.map((d) => [d.code, d.position.line, d.position.column])).toEqual([
-    ["MESH_UNKNOWN_MEMBER", 8, 8], ["MESH_MODEL_SHAPE", 11, 10],
+    ["mesh_reference_unknown_member", 8, 8], ["mesh_model_shape", 11, 10],
   ]);
 });
 
@@ -27,7 +27,7 @@ test.each([
   const result = build(title + "  actions\n    update :change\n" + body);
   expect(result.document).toBeNull();
   expect(result.diagnostics).toEqual([
-    expect.objectContaining({ code: "MESH_SYNTAX", message: expect.stringContaining("not a known tag"), position: expect.objectContaining({ line, column }) }),
+    expect.objectContaining({ code: "mesh_syntax_invalid", message: expect.stringContaining("not a known tag"), position: expect.objectContaining({ line, column }) }),
   ]);
 });
 
@@ -41,11 +41,11 @@ test("deduplication preserves distinct failures at the same position", () => {
 
 // MX's member-line errors (an input assignment, options after the line) are
 // MX's own codes at MX's position; a `set` line without a value is the builder's
-// MESH_MEMBER_LINE_OPTIONS at the line.
+// mesh_option_member_line at the line.
 test.each([
-  ['      input\n        &title="new"\n', "MESH_UNKNOWN_OPTION", 8, 8, 1],
-  ["      do\n        set\n          &title=1 min=2\n", "MESH_PARSE_INVALID_CHARACTER", 9, 19, 1],
-  ["      do\n        set\n          &title\n", "MESH_MEMBER_LINE_OPTIONS", 9, 10, 0],
+  ['      input\n        &title="new"\n', "mesh_option_unknown", 8, 8, 1],
+  ["      do\n        set\n          &title=1 min=2\n", "mesh_parse_invalid_character", 9, 19, 1],
+  ["      do\n        set\n          &title\n", "mesh_option_member_line", 9, 10, 0],
 ] as const)("invalid member-line shape: %s", (body, code, line, column, mxErrors) => {
   const source = title + "  actions\n    update :change\n" + body;
   expect(parse(source).diagnostics).toHaveLength(mxErrors);
@@ -73,30 +73,30 @@ test.each([
   const source = keyed + `    ${field}\n`;
   expect(parse(source).diagnostics).toHaveLength(1);
   expect(build(source).diagnostics).toEqual([
-    expect.objectContaining({ code: "MESH_UNKNOWN_OPTION" }),
+    expect.objectContaining({ code: "mesh_option_unknown" }),
   ]);
 });
 
 test.each([
-  ["(() => { &done = true; return true })", [["MESH_MEMBER_ASSIGN", 6, 33]]],
-  ["(() => { &done++; return true })", [["MESH_MEMBER_ASSIGN", 6, 33]]],
-  ["(() => { &done.x = 1; return true })", [["MESH_MEMBER_ASSIGN", 6, 33]]],
-  ["(() => { &done[0] = 1; return true })", [["MESH_MEMBER_ASSIGN", 6, 33]]],
-  // No assignment to a member. A block body is plain code, which a read's filter refuses, since it runs as SQL (`MESH_EXPR_NOT_SQL`).
-  ["(() => { const o = {}; o[&done] = 1; return true })", [["MESH_EXPR_NOT_SQL", 6, 25]]],
+  ["(() => { &done = true; return true })", [["mesh_expression_member_assign", 6, 33]]],
+  ["(() => { &done++; return true })", [["mesh_expression_member_assign", 6, 33]]],
+  ["(() => { &done.x = 1; return true })", [["mesh_expression_member_assign", 6, 33]]],
+  ["(() => { &done[0] = 1; return true })", [["mesh_expression_member_assign", 6, 33]]],
+  // No assignment to a member. A block body is plain code, which a read's filter refuses, since it runs as SQL (`mesh_expression_not_sql`).
+  ["(() => { const o = {}; o[&done] = 1; return true })", [["mesh_expression_not_sql", 6, 25]]],
   ["(() => &done === true)", []],
-  ["(() => { const done = &done; return done })", [["MESH_EXPR_NOT_SQL", 6, 25]]],
-] as const)("MESH_MEMBER_ASSIGN is positioned on the assignment: %s", (filter, expected) => {
+  ["(() => { const done = &done; return done })", [["mesh_expression_not_sql", 6, 25]]],
+] as const)("mesh_expression_member_assign is positioned on the assignment: %s", (filter, expected) => {
   const source = keyed + `    boolean :done\n  actions\n    read :custom filter=${filter}\n`;
   const result = build(source);
   expect(result.diagnostics.map((d) => [d.code, d.position.line, d.position.column])).toEqual(expected.map((e) => [...e]));
-  if (expected[0]?.[0] === "MESH_MEMBER_ASSIGN") expect(result.diagnostics[0]!.message).toBe("`&done` cannot be assigned inside an expression; use a `set` line");
+  if (expected[0]?.[0] === "mesh_expression_member_assign") expect(result.diagnostics[0]!.message).toBe("`&done` cannot be assigned inside an expression; use a `set` line");
 });
 
 test.each([
-  ["          &title=\"a\"\n          &title=\"b\"\n", [["MESH_DUPLICATE_SET", 11, 10]]],
+  ["          &title=\"a\"\n          &title=\"b\"\n", [["mesh_name_duplicate_set", 11, 10]]],
   ["          &title=\"a\"\n          &done=true\n", []],
-] as const)("MESH_DUPLICATE_SET is positioned on the second line: %s", (lines, expected) => {
+] as const)("mesh_name_duplicate_set is positioned on the second line: %s", (lines, expected) => {
   const source = title + "    boolean :done\n  actions\n    update :change\n      do\n        set\n" + lines;
   const result = build(source);
   expect(result.diagnostics.map((d) => [d.code, d.position.line, d.position.column])).toEqual(expected.map((e) => [...e]));

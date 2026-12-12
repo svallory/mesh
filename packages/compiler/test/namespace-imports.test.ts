@@ -27,7 +27,7 @@ const CUSTOMER = `entity :Customer
     string :name
   actions auto=[:read]
 `;
-/** The auto read an entity needs once a relationship reaches it (`MESH_ON_LOAD`). */
+/** The auto read an entity needs once a relationship reaches it (`mesh_action_on_load`). */
 const READ = "  actions auto=[:read]\n";
 /** A Line in ledger/, whose relationships and imports the test writes; it has the auto read unless `rest` says otherwise. */
 const line = (imports: string, relationships: string, rest = READ) => `${imports}
@@ -72,7 +72,7 @@ entity :Invoice
     has-one :first entity=ledger.Line
   actions auto=[:read]
 `;
-    // Two keys back: a has-one and a has-many cannot follow one (`MESH_HAS_ONE_SHARED_KEY`).
+    // Two keys back: a has-one and a has-many cannot follow one (`mesh_relationship_has_one_shared_key`).
     const result = build(line('import * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n    belongs-to :batch entity=billing.Invoice nullable\n"), { "billing/invoice.mesh.mx": invoice });
     expect(result.diagnostics).toEqual([]);
     expect(entityOf(result, "Line").relationships.map((r) => [r.kind, r.entity])).toEqual([
@@ -122,11 +122,11 @@ entity :Invoice
   });
 });
 
-describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one resolver", () => {
+describe("a reference that does not resolve is mesh_reference_unknown_entity, from the one resolver", () => {
   test("an unknown member names what the file declares and suggests the nearest, at the member", () => {
     const source = line('import * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoce\n");
     expect(brief(build(source).diagnostics)).toEqual([[
-      "MESH_UNKNOWN_ENTITY", "billing.Invoce is not an imported entity: ../billing/invoice.mesh.mx declares `Invoice`. Did you mean billing.Invoice?",
+      "mesh_reference_unknown_entity", "billing.Invoce is not an imported entity: ../billing/invoice.mesh.mx declares `Invoice`. Did you mean billing.Invoice?",
       7, source.split("\n")[6]!.indexOf("Invoce"), "write `billing.Invoice`",
     ]]);
     // A member nothing like it still names what the file declares.
@@ -137,7 +137,7 @@ describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one
   test("an unknown name is suggested the qualified references of the file too", () => {
     const result = build(line('import * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n    belongs-to :other entity=bililng.Invoice\n"));
     expect(brief(result.diagnostics).map((d) => [d[0], d[1], d[2], d[3]])).toEqual([
-      ["MESH_UNKNOWN_ENTITY", "bililng.Invoice is not an imported entity: no import of this file is named bililng. Did you mean billing.Invoice?", 8, 29],
+      ["mesh_reference_unknown_entity", "bililng.Invoice is not an imported entity: no import of this file is named bililng. Did you mean billing.Invoice?", 8, 29],
     ]);
     expect(brief(build(line('import * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=Invoice\n")).diagnostics).map((d) => d[1]))
       .toEqual(["Invoice is not an imported entity. Did you mean billing.Invoice?"]);
@@ -145,13 +145,13 @@ describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one
 
   test("a namespace alias alone names a file, not an entity", () => {
     expect(brief(build(line('import * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing\n")).diagnostics).map((d) => [d[0], d[1], d[4]])).toEqual([[
-      "MESH_UNKNOWN_ENTITY", "billing is a namespace import of ../billing/invoice.mesh.mx, not an entity: name the entity it declares, `billing.Invoice`", "write `billing.Invoice`",
+      "mesh_reference_unknown_entity", "billing is a namespace import of ../billing/invoice.mesh.mx, not an entity: name the entity it declares, `billing.Invoice`", "write `billing.Invoice`",
     ]]);
   });
 
   test("a member of a named import is not a reference: the named import is the entity itself", () => {
     expect(brief(build(line('import { Invoice } from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=Invoice.Invoice\n")).diagnostics).map((d) => [d[0], d[1], d[4]])).toEqual([[
-      "MESH_UNKNOWN_ENTITY",
+      "mesh_reference_unknown_entity",
       'Invoice.Invoice is not an imported entity: Invoice is imported by name, as the entity itself; a member access reads a namespace import (`import * as invoice from "../billing/invoice.mesh.mx"`)',
       "write `Invoice`",
     ]]);
@@ -160,32 +160,32 @@ describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one
   test("a namespace of a file that is not an entity file is no entity, in a member or alone", () => {
     const helper = "export const isStaff = (actor: { staff?: boolean }) => actor.staff === true;\n";
     const member = onDisk({ "ledger/rules.ts": helper, "billing/invoice.mesh.mx": INVOICE, "ledger/line.mesh.mx": line('import * as rules from "./rules"', "    belongs-to :invoice entity=rules.Invoice\n") });
-    expect(brief(member.diagnostics).map((d) => [d[0], d[1]])).toEqual([["MESH_UNKNOWN_ENTITY", "rules.Invoice is not an imported entity: rules is a namespace import of ./rules, which is not an entity file"]]);
+    expect(brief(member.diagnostics).map((d) => [d[0], d[1]])).toEqual([["mesh_reference_unknown_entity", "rules.Invoice is not an imported entity: rules is a namespace import of ./rules, which is not an entity file"]]);
     const alone = onDisk({ "ledger/rules.ts": helper, "billing/invoice.mesh.mx": INVOICE, "ledger/line.mesh.mx": line('import * as rules from "./rules"', "    belongs-to :invoice entity=rules\n") });
-    expect(brief(alone.diagnostics).map((d) => [d[0], d[1]])).toEqual([["MESH_UNKNOWN_ENTITY", "rules is a namespace import of ./rules, not an entity: name an entity that an entity file declares"]]);
+    expect(brief(alone.diagnostics).map((d) => [d[0], d[1]])).toEqual([["mesh_reference_unknown_entity", "rules is a namespace import of ./rules, not an entity: name an entity that an entity file declares"]]);
   });
 
   test("a namespace import of a file the project does not have is the import's error alone", () => {
     expect(brief(build(line('import * as billing from "../billing/missing.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n")).diagnostics).map((d) => [d[0], d[2]]))
-      .toEqual([["MESH_UNKNOWN_IMPORT", 1]]);
+      .toEqual([["mesh_reference_unknown_import", 1]]);
   });
 
-  test("entity= takes an identifier or one member of one; anything else is MESH_ENTITY_REFERENCE", () => {
+  test("entity= takes an identifier or one member of one; anything else is mesh_option_entity_reference", () => {
     for (const written of ["billing.Invoice.Line", "billing?.Invoice", 'billing["Invoice"]', "billing.Invoice()", "billing[0]", "getInvoice()", "&billing.Invoice", ":billing"]) {
       const result = build(line('import * as billing from "../billing/invoice.mesh.mx"', `    belongs-to :invoice entity=${written}\n`));
-      expect(result.diagnostics.map((d) => d.code), written).toEqual(["MESH_ENTITY_REFERENCE"]);
+      expect(result.diagnostics.map((d) => d.code), written).toEqual(["mesh_option_entity_reference"]);
     }
   });
 
   // A member lowers to the forward `self.list`, shaped like `billing.Invoice`: core sets no mark on it (MX 0.1.0-alpha.34),
   // so the contract tells it apart by identity and refuses it, and the stand-in `self` never reaches a message.
-  test("a member (`entity=&list`, `&a.b`) is MESH_ENTITY_REFERENCE from the contract, in belongs-to, has-many and has-one", () => {
+  test("a member (`entity=&list`, `&a.b`) is mesh_option_entity_reference from the contract, in belongs-to, has-many and has-one", () => {
     for (const kind of ["belongs-to", "has-many", "has-one"])
       for (const written of ["&list", "&list.owner"]) {
         const relationship = `    ${kind} :other entity=${written}`;
         const result = build(line("", `${relationship}\n`));
         expect(brief(result.diagnostics).map((d) => d.slice(0, 4)), `${kind} ${written}`).toEqual([[
-          "MESH_ENTITY_REFERENCE",
+          "mesh_option_entity_reference",
           `\`${kind}\`: entity must be an imported identifier (\`List\`) or a member of a namespace import (\`billing.Invoice\`)`,
           7, relationship.indexOf("entity="),
         ]]);
@@ -195,7 +195,7 @@ describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one
 
   // MX lowers a wrapped value to the bare one and keeps the value as written in the option's `valueSpan` (MX 0.1.0-alpha.28,
   // IR version 5): a reference is written bare, so a wrapper is refused at the value as written, in every reference position.
-  test("a wrapped reference is MESH_ENTITY_REFERENCE at the value as written, in belongs-to, has-many and has-one", () => {
+  test("a wrapped reference is mesh_option_entity_reference at the value as written, in belongs-to, has-many and has-one", () => {
     const imports = 'import * as billing from "../billing/invoice.mesh.mx"\nimport { Customer } from "../billing/customer.mesh.mx"';
     const wrapped = [
       "(Customer)", "Customer!", "Customer as any", "Customer satisfies object", "<any>Customer",
@@ -208,21 +208,21 @@ describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one
         const relationship = `    ${kind} :other entity=${written}`;
         const result = build(line(imports, `${relationship}\n`));
         expect(brief(result.diagnostics).map((d) => [d[0], d[2], d[3]]), `${kind} ${written}`)
-          .toEqual([["MESH_ENTITY_REFERENCE", 8, relationship.indexOf("entity=") + "entity=".length]]);
+          .toEqual([["mesh_option_entity_reference", 8, relationship.indexOf("entity=") + "entity=".length]]);
         expect(result.diagnostics[0]!.message, `${kind} ${written}`).toContain("entity must be the reference alone");
       }
   });
 
   // One mistake, one error: a wrapped value that is no reference either gets the not-a-reference error alone, at the
   // option, since that one says what to write.
-  test("a wrapped value that is not a reference is one MESH_ENTITY_REFERENCE, the not-a-reference one", () => {
+  test("a wrapped value that is not a reference is one mesh_option_entity_reference, the not-a-reference one", () => {
     const imports = 'import * as billing from "../billing/invoice.mesh.mx"';
     for (const kind of ["belongs-to", "has-many", "has-one"])
       for (const written of ["(getList())", "(billing?.Invoice)"]) {
         const relationship = `    ${kind} :other entity=${written}`;
         const result = build(line(imports, `${relationship}\n`));
         expect(brief(result.diagnostics).map((d) => [d[0], d[2], d[3]]), `${kind} ${written}`)
-          .toEqual([["MESH_ENTITY_REFERENCE", 7, relationship.indexOf("entity=")]]);
+          .toEqual([["mesh_option_entity_reference", 7, relationship.indexOf("entity=")]]);
         expect(result.diagnostics[0]!.message, `${kind} ${written}`).toContain("entity must be an imported identifier");
       }
   });
@@ -266,18 +266,18 @@ describe("a reference that does not resolve is MESH_UNKNOWN_ENTITY, from the one
 
 describe("namespace import forms", () => {
   test("a type-only namespace import is refused; a default one with it keeps both bindings in the fix", () => {
-    expect(brief(build(line('import type * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n")).diagnostics).filter((d) => d[0] === "MESH_IMPORT_FORM")).toEqual([[
-      "MESH_IMPORT_FORM", "import the entity by name or as a namespace, not as a type: `import { List } from …` or `import * as billing from …`", 1, 0,
+    expect(brief(build(line('import type * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n")).diagnostics).filter((d) => d[0] === "mesh_reference_import_form")).toEqual([[
+      "mesh_reference_import_form", "import the entity by name or as a namespace, not as a type: `import { List } from …` or `import * as billing from …`", 1, 0,
       'write `import * as billing from "../billing/invoice.mesh.mx"`, the entity that file declares',
     ]]);
-    expect(brief(build(line('import Invoice, * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n")).diagnostics).filter((d) => d[0] === "MESH_IMPORT_FORM").map((d) => d[4])).toEqual([
+    expect(brief(build(line('import Invoice, * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n")).diagnostics).filter((d) => d[0] === "mesh_reference_import_form").map((d) => d[4])).toEqual([
       'write `import { Invoice } from "../billing/invoice.mesh.mx"` and `import * as billing from "../billing/invoice.mesh.mx"`, the entity that file declares',
     ]);
   });
 
   test("an alias another import binds is a duplicate, as TypeScript refuses it", () => {
     const result = build(line('import { Invoice } from "../billing/invoice.mesh.mx"\nimport * as Invoice from "../billing/customer.mesh.mx"', "    belongs-to :invoice entity=Invoice\n"));
-    expect(brief(result.diagnostics).map((d) => [d[0], d[1], d[2], d[3]])).toEqual([["MESH_DUPLICATE_IMPORT", "Duplicate import identifier Invoice", 2, 12]]);
+    expect(brief(result.diagnostics).map((d) => [d[0], d[1], d[2], d[3]])).toEqual([["mesh_reference_duplicate_import", "Duplicate import identifier Invoice", 2, 12]]);
   });
 
   // The second binding binds nothing, and a use of the name, whichever binding it means, says nothing the duplicate does not.
@@ -286,7 +286,7 @@ describe("namespace import forms", () => {
     ["the named import first, the name alone", 'import { Invoice } from "../billing/invoice.mesh.mx"\nimport * as Invoice from "../billing/customer.mesh.mx"', "Invoice"],
     ["the namespace first, the name alone", 'import * as Invoice from "../billing/customer.mesh.mx"\nimport { Invoice } from "../billing/invoice.mesh.mx"', "Invoice"],
     ["the namespace first, an unknown member", 'import * as Invoice from "../billing/customer.mesh.mx"\nimport { Invoice } from "../billing/invoice.mesh.mx"', "Invoice.Custmer"],
-  ])("a duplicate name reports MESH_DUPLICATE_IMPORT alone: %s", (_, imports, reference) => {
+  ])("a duplicate name reports mesh_reference_duplicate_import alone: %s", (_, imports, reference) => {
     const withUses = line(`import { Mesh } from "meshfw"\n${imports}`, `    belongs-to :invoice entity=${reference}\n`, `  actions auto=[:read]
     update :touch
       do
@@ -295,7 +295,7 @@ describe("namespace import forms", () => {
           void ${reference}
         }
 `);
-    expect(brief(build(withUses).diagnostics).map((d) => [d[0], d[2]])).toEqual([["MESH_DUPLICATE_IMPORT", 3]]);
+    expect(brief(build(withUses).diagnostics).map((d) => [d[0], d[2]])).toEqual([["mesh_reference_duplicate_import", 3]]);
   });
 
   test("a check on a duplicate binding's name runs once, on the binding that keeps the name", () => {
@@ -304,11 +304,11 @@ describe("namespace import forms", () => {
       "b.helpers.ts": "export const $one = 2\n",
       "line.mesh.mx": line('import { $one } from "./a.helpers"\nimport { $one } from "./b.helpers"', "    belongs-to :line entity=Line nullable\n"),
     });
-    expect(brief(result.diagnostics).map((d) => [d[0], d[2]])).toEqual([["MESH_HELPER_NAME", 1], ["MESH_DUPLICATE_IMPORT", 2]]);
+    expect(brief(result.diagnostics).map((d) => [d[0], d[2]])).toEqual([["mesh_name_helper", 1], ["mesh_reference_duplicate_import", 2]]);
   });
 
   test("the second binding reaches no function: a helper namespace that keeps the name is no entity there", () => {
-    // Were the entity file's binding to reach the functions too, the call would be an entity's action, MESH_POLICY_ACTS.
+    // Were the entity file's binding to reach the functions too, the call would be an entity's action, mesh_policy_acts.
     const result = onDisk({
       "billing/invoice.mesh.mx": INVOICE,
       "ledger/line.helpers.ts": "export const isStaff = (context: unknown) => context !== null\n",
@@ -319,15 +319,15 @@ describe("namespace import forms", () => {
       authorize-if=({ context }) => Invoice.isStaff(context)
 `),
     });
-    expect(brief(result.diagnostics).map((d) => [d[0], d[2]])).toEqual([["MESH_DUPLICATE_IMPORT", 2]]);
+    expect(brief(result.diagnostics).map((d) => [d[0], d[2]])).toEqual([["mesh_reference_duplicate_import", 2]]);
   });
 
   test("an alias generated code could take is refused, as a named import's is", () => {
-    expect(build(line('import * as $billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=$billing.Invoice\n")).diagnostics.map((d) => d.code)).toEqual(["MESH_HELPER_NAME"]);
+    expect(build(line('import * as $billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=$billing.Invoice\n")).diagnostics.map((d) => d.code)).toEqual(["mesh_name_helper"]);
   });
 
   test('"meshfw" stays a named import of `Mesh` alone', () => {
-    expect(build(line('import * as M from "meshfw"', "    belongs-to :invoice entity=Line\n")).diagnostics.map((d) => [d.code, d.hint])).toEqual([["MESH_IMPORT_FORM", 'write `import { Mesh } from "meshfw"`']]);
+    expect(build(line('import * as M from "meshfw"', "    belongs-to :invoice entity=Line\n")).diagnostics.map((d) => [d.code, d.hint])).toEqual([["mesh_reference_import_form", 'write `import { Mesh } from "meshfw"`']]);
   });
 });
 
@@ -350,7 +350,7 @@ describe("functions name an entity through a namespace import as through a named
     expect(stepOf(result).plain).toMatchObject({ entities: ["billing"], acts: true });
   });
 
-  test("a call through the namespace acts whatever the member syntax: no spelling escapes MESH_POLICY_ACTS or MESH_COMPUTED_COMPOSES", () => {
+  test("a call through the namespace acts whatever the member syntax: no spelling escapes mesh_policy_acts or mesh_model_computed_composes", () => {
     const withRules = (call: string, around = (c: string) => c) => line('import * as billing from "../billing/invoice.mesh.mx"', "    belongs-to :invoice entity=billing.Invoice\n", `  computed
     integer :opened() {
       void ${around(`${call}({ amount: 7 }, {})`)}
@@ -364,10 +364,10 @@ describe("functions name an entity through a namespace import as through a named
 `);
     for (const call of ["billing?.Invoice.open", 'billing["Invoice"].open', "billing.Invoice?.open", 'billing.Invoice["open"]', "billing.Invoice.open.call"]) {
       const result = build(withRules(call));
-      expect([call, result.diagnostics.map((d) => d.code).sort()]).toEqual([call, ["MESH_COMPUTED_COMPOSES", "MESH_POLICY_ACTS"]]);
+      expect([call, result.diagnostics.map((d) => d.code).sort()]).toEqual([call, ["mesh_model_computed_composes", "mesh_policy_acts"]]);
     }
     // An unknown member written as a string is the same unknown member.
-    expect(build(withRules('billing["Invoce"].open')).diagnostics.map((d) => d.code)).toContain("MESH_UNKNOWN_ENTITY");
+    expect(build(withRules('billing["Invoce"].open')).diagnostics.map((d) => d.code)).toContain("mesh_reference_unknown_entity");
     // A parameter of the alias's name is not the namespace: its calls are its own.
     expect(build(withRules("billing?.Invoice.open", (c) => `[{ Invoice: { open: (..._: unknown[]) => 1 } }].map((billing) => ${c})`)).diagnostics).toEqual([]);
   });
@@ -377,16 +377,16 @@ describe("functions name an entity through a namespace import as through a named
     expect(ok.diagnostics).toEqual([]);
     expect(stepOf(ok).plain).toMatchObject({ why: "run-step", privileged: true, entities: ["billing"] });
     expect(brief(build(withRun("await Mesh.privileged(billing).read({})")).diagnostics).map((d) => [d[0], d[1]])).toEqual([[
-      "MESH_PRIVILEGED_ENTITY",
+      "mesh_expression_privileged_entity",
       "`Mesh.privileged()` takes an entity this file names, its own or an imported one, and `billing` is not one: it is a namespace import, and `billing.Name` names the entity it holds",
     ]]);
   });
 
-  test("an unknown member read in a function is MESH_UNKNOWN_ENTITY at the member, as in entity=", () => {
+  test("an unknown member read in a function is mesh_reference_unknown_entity at the member, as in entity=", () => {
     const source = withRun("await billing.Invoce.open({ amount: 1 }, context)");
     const result = build(source);
     expect(brief(result.diagnostics)).toEqual([[
-      "MESH_UNKNOWN_ENTITY", "billing.Invoce is not an imported entity: ../billing/invoice.mesh.mx declares `Invoice`. Did you mean billing.Invoice?",
+      "mesh_reference_unknown_entity", "billing.Invoce is not an imported entity: ../billing/invoice.mesh.mx declares `Invoice`. Did you mean billing.Invoice?",
       12, source.split("\n")[11]!.indexOf("Invoce"), "write `billing.Invoice`",
     ]]);
     // A parameter of the alias's name hides it: its members are its own.

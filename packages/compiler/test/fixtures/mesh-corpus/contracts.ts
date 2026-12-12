@@ -82,7 +82,7 @@ function references(lists: string[]): NonNullable<CustomTag["analyze"]> {
         const n = node(a);
         if (n?.type !== "ArrayExpression" || !n.elements?.every(isMember))
           ctx.fail(
-            `MESH_MEMBER_REFERENCE: \`${key}\` requires a list of member references`,
+            `mesh_option_member_reference: \`${key}\` requires a list of member references`,
             a.loc,
           );
       }
@@ -104,7 +104,7 @@ const options = (type: string) => ({
 });
 const steps = children("set", "when", "load", "run");
 const body = { validate: {}, do: {} };
-// The `member` child MX lowers a tagless `&name` line to (`MESH_SYNTAX`). An
+// The `member` child MX lowers a tagless `&name` line to (`mesh_syntax_invalid`). An
 // inline wildcard contract, so no `member` tag is authorable at large; under
 // input/set the builder still refuses an authored `member name="x"`.
 const memberLine = (attributes: Record<string, CustomTagAttribute>) => ({
@@ -237,13 +237,13 @@ for (const type of ATTRIBUTE_TYPES)
         const match = get(call, "match");
         if (match && node(match)?.type !== "RegExpLiteral")
           ctx.fail(
-            "MESH_ATTRIBUTE_RULE: match must be a regular expression",
+            "mesh_model_attribute_rule: match must be a regular expression",
             match.loc,
           );
         const values = get(call, "values");
         if (values && node(values)?.type !== "ArrayExpression")
           ctx.fail(
-            "MESH_ENUM_VALUES: values must be a list of atoms",
+            "mesh_option_enum_values: values must be a list of atoms",
             values.loc,
           );
       }
@@ -262,7 +262,7 @@ for (const kind of ["belongs-to", "has-many", "has-one"])
         const a = get(call, "entity");
         if (node(a)?.type !== "Identifier")
           ctx.fail(
-            "MESH_ENTITY_REFERENCE: entity must be an imported identifier",
+            "mesh_option_entity_reference: entity must be an imported identifier",
             a?.loc,
           );
       }
@@ -296,7 +296,7 @@ for (const contract of Object.values(contracts)) {
     for (const call of calls) {
       if (call.params.length || call.var)
         ctx.fail(
-          "MESH_SYNTAX: tag parameters and variable bindings are not entity declarations",
+          "mesh_syntax_invalid: tag parameters and variable bindings are not entity declarations",
           call.loc,
         );
       for (const [key, declaration] of Object.entries(
@@ -306,7 +306,7 @@ for (const contract of Object.values(contracts)) {
         if (!a) continue;
         if (a.kind === "bound")
           ctx.fail(
-            "MESH_SYNTAX: bound attributes are not entity declarations",
+            "mesh_syntax_invalid: bound attributes are not entity declarations",
             a.loc,
           );
         const n = node(a);
@@ -317,7 +317,7 @@ for (const contract of Object.values(contracts)) {
           )
         )
           ctx.fail(
-            `MESH_EXPRESSION: ${key} must be a function as written`,
+            `mesh_option_expression: ${key} must be a function as written`,
             a.loc,
           );
         if (
@@ -325,14 +325,14 @@ for (const contract of Object.values(contracts)) {
           declaration.type === "atom" &&
           !(a.kind === "static" && a.atom)
         )
-          ctx.fail("MESH_NAME: a declaration needs one atom name", a.loc);
+          ctx.fail("mesh_name_invalid: a declaration needs one atom name", a.loc);
         if (["auto", "types", "values"].includes(key)) {
           if (n?.type !== "ArrayExpression")
-            ctx.fail(`MESH_ATOM_LIST: ${key} must be a list of atoms`, a.loc);
+            ctx.fail(`mesh_option_atom_list: ${key} must be a list of atoms`, a.loc);
           const names = n?.elements?.map((e) => e?.value) ?? [];
           if (!names.length || new Set(names).size !== names.length)
             ctx.fail(
-              `MESH_ATOM_LIST: ${key} must be non-empty with no repeated values`,
+              `mesh_option_atom_list: ${key} must be non-empty with no repeated values`,
               a.loc,
             );
         }
@@ -341,7 +341,7 @@ for (const contract of Object.values(contracts)) {
           a.kind === "static" &&
           !a.value.trim()
         )
-          ctx.fail(`MESH_TEXT: ${key} cannot be empty`, a.loc);
+          ctx.fail(`mesh_option_text: ${key} cannot be empty`, a.loc);
       }
     }
     analyze?.(calls, ctx);

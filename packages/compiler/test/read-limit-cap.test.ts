@@ -30,8 +30,8 @@ describe("the contract", () => {
   test.each([
     ['max-limit="100"', "`actions`: option `max-limit` must be number, got string"],
     ["max-limit=10 * 10", "`actions`: option `max-limit` must be a literal"],
-  ])("%s is MESH_OPTION_VALUE", (option, message) => {
-    expect(problems(entity(`  actions auto=[:read] ${option}`))).toEqual([["MESH_OPTION_VALUE", message, 5, 23]]);
+  ])("%s is mesh_option_value", (option, message) => {
+    expect(problems(entity(`  actions auto=[:read] ${option}`))).toEqual([["mesh_option_value", message, 5, 23]]);
   });
 });
 
@@ -55,21 +55,21 @@ describe("the model", () => {
     expect(todoOf(entity(`  actions ${options}\n${reads}`.trimEnd())).maxLimit?.max).toBe(max);
   });
 
-  test.each(["-1", "0", "1.5"])("max-limit=%s is MESH_OPTION_VALUE at the option's name", (value) => {
+  test.each(["-1", "0", "1.5"])("max-limit=%s is mesh_option_value at the option's name", (value) => {
     expect(problems(entity(`  actions auto=[:read] max-limit=${value}`))).toEqual([
-      ["MESH_OPTION_VALUE", "max-limit must be a whole number of at least 1", 5, 23],
+      ["mesh_option_value", "max-limit must be a whole number of at least 1", 5, 23],
     ]);
   });
 
-  test("an entity with no read is MESH_OPTION_VALUE at the option's name", () => {
+  test("an entity with no read is mesh_option_value at the option's name", () => {
     expect(problems(entity("  actions auto=[:create] max-limit=50"))).toEqual([
-      ["MESH_OPTION_VALUE", "max-limit caps the limit of this entity's reads, and it has none: add :read to auto= or write a read line, or remove max-limit", 5, 25],
+      ["mesh_option_value", "max-limit caps the limit of this entity's reads, and it has none: add :read to auto= or write a read line, or remove max-limit", 5, 25],
     ]);
   });
 
   test("a value that is refused reports only the value: no second error for the missing read", () => {
     expect(problems(entity("  actions auto=[:create] max-limit=0")).map(([code, message]) => [code, message])).toEqual([
-      ["MESH_OPTION_VALUE", "max-limit must be a whole number of at least 1"],
+      ["mesh_option_value", "max-limit must be a whole number of at least 1"],
     ]);
   });
 });

@@ -28,7 +28,7 @@ const byShape: AtomTest = (value) => typeof value === "object" && value !== null
  * a nested concept recursively, a json field anything but an atom), and needs `concepts` to see them; without it, or for
  * a concept the build has not, the literal does not fit. With `isAtom`, an atom and an object literal are told apart
  * by what the author wrote: an enum field takes only an atom, a concept only an object, and a json field no atom at any
- * depth (as a `json` member, `MESH_SET_VALUE`).
+ * depth (as a `json` member, `mesh_model_set_value`).
  */
 export function literalFits(value: Literal | Atom, field: LiteralField, concepts?: ConceptResolver, isAtom?: AtomTest): boolean {
   if (value === null) return field.nullable;

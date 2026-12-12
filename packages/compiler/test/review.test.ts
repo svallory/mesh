@@ -36,7 +36,7 @@ test.each([
   });
   expect(result.document).toBeNull();
   expect(result.diagnostics[0]).toMatchObject({
-    code: "MESH_ENTITY_PATH",
+    code: "mesh_config_entity_path",
     position: { file: "mesh.config.ts" },
   });
 });
@@ -128,11 +128,11 @@ test("missing root and removed entity file are diagnosed", async () => {
   const loaded = await loadConfig(root);
   await rm(resolve(root, "domain/todo.mesh.mx"));
   expect((await loadProject(loaded.config!)).diagnostics[0]?.code).toBe(
-    "MESH_ENTITY_READ",
+    "mesh_config_entity_read",
   );
   expect(
     (await loadConfig(resolve(root, "missing"))).diagnostics[0]?.code,
-  ).toBe("MESH_CONFIG_ROOT");
+  ).toBe("mesh_config_root");
 });
 test.each([
   String.raw`Cannot open \\server\share\secret.txt`,
@@ -145,7 +145,7 @@ test.each([
     `throw new TypeError(${JSON.stringify(message)})`,
   );
   expect((await loadConfig(root)).diagnostics[0]).toMatchObject({
-    code: "MESH_CONFIG_LOAD",
+    code: "mesh_config_load",
     message: `Cannot load mesh.config.ts: TypeError: ${message}`,
     position: { file: "mesh.config.ts" },
   });
@@ -164,7 +164,7 @@ test("imports cannot escape physically or lexically", async () => {
       files: [{ file: "domain/todo.mesh.mx", source }],
     });
     expect(result.diagnostics.map((d) => d.code)).toContain(
-      "MESH_UNKNOWN_IMPORT",
+      "mesh_reference_unknown_import",
     );
   }
 });

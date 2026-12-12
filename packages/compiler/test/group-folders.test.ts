@@ -58,7 +58,7 @@ test("the same entity name across a group is a duplicate", () => {
     [`${D}/tasks/_x/task.mesh.mx`]: entity("Task"),
   });
   expect(result.diagnostics).toHaveLength(1);
-  expect(result.diagnostics[0]).toMatchObject({ code: "MESH_DUPLICATE_ENTITY" });
+  expect(result.diagnostics[0]).toMatchObject({ code: "mesh_name_duplicate_entity" });
   expect(result.diagnostics[0]!.message).toContain("Duplicate entity tasks.Task;");
   expect(result.diagnostics[0]!.message).toContain(`${D}/tasks/task.mesh.mx`);
 });
@@ -68,14 +68,14 @@ test("the same name in a submodule and its parent is not a duplicate", () => {
 test("two groups in the root module collide at the root", () => {
   const result = build({ [`${D}/_a/t.mesh.mx`]: entity("T"), [`${D}/_b/t.mesh.mx`]: entity("T") });
   expect(result.diagnostics).toHaveLength(1);
-  expect(result.diagnostics[0]).toMatchObject({ severity: "error", code: "MESH_DUPLICATE_ENTITY" });
+  expect(result.diagnostics[0]).toMatchObject({ severity: "error", code: "mesh_name_duplicate_entity" });
   expect(result.diagnostics[0]!.message).toContain("Duplicate entity T;");
   expect(result.diagnostics[0]!.message).toContain(`${D}/_a/t.mesh.mx`);
 });
 test("a segment that is only an underscore is an error with a clear message", () => {
   const result = build({ [`${D}/tasks/_/a.mesh.mx`]: entity("A") });
   expect(result.diagnostics).toHaveLength(1);
-  expect(result.diagnostics[0]).toMatchObject({ code: "MESH_GROUP_NAME" });
+  expect(result.diagnostics[0]).toMatchObject({ code: "mesh_name_group" });
   expect(result.diagnostics[0]!.message).toContain('"_"');
   expect(result.diagnostics[0]!.position.file).toBe(`${D}/tasks/_/a.mesh.mx`);
 });
@@ -163,12 +163,12 @@ test("a file imported by a kept file but ignored is reported with its own code, 
     "src/domain/b.mesh.mx": entity("B"),
   });
   const built = await loadProject((await loadConfig(root)).config!);
-  const issue = built.diagnostics.find((d) => d.code === "MESH_IGNORED_IMPORT")!;
+  const issue = built.diagnostics.find((d) => d.code === "mesh_reference_ignored_import")!;
   expect(issue).toBeDefined();
   expect(issue.message).toContain("src/domain/a.mesh.mx");
   expect(issue.message).toContain("./b.mesh.mx");
   expect(issue.message).toContain('"**/b.mesh.mx"');
-  expect(built.diagnostics.some((d) => d.code === "MESH_UNKNOWN_ENTITY")).toBe(false);
+  expect(built.diagnostics.some((d) => d.code === "mesh_reference_unknown_entity")).toBe(false);
 });
 test("list-form domain: an ignored file does not move the domain root of kept files", async () => {
   const root = await project(
@@ -186,7 +186,7 @@ test("an ignore pattern that matches nothing is a warning naming the pattern, no
   const loaded = await loadConfig(root);
   expect(loaded.config).not.toBeNull();
   expect(loaded.diagnostics).toHaveLength(1);
-  expect(loaded.diagnostics[0]).toMatchObject({ severity: "warning", code: "MESH_IGNORE_UNUSED" });
+  expect(loaded.diagnostics[0]).toMatchObject({ severity: "warning", code: "mesh_config_ignore_unused" });
   expect(loaded.diagnostics[0]!.message).toContain('"src/legacy"');
   expect(loaded.config!.entityFiles).toEqual([resolve(root, "src/domain/a.mesh.mx")]);
 });

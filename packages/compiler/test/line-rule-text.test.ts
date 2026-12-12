@@ -1,5 +1,5 @@
 // `message="..."` and `code="..."` on a line that carries a line rule (`min`, `max`, `match`): the contract that takes
-// them, the model fields `ruleMessage`/`ruleCode`, `MESH_ATTRIBUTE_RULE` on a line with no rule, and the generated
+// them, the model fields `ruleMessage`/`ruleCode`, `mesh_model_attribute_rule` on a line with no rule, and the generated
 // validator that reports the line's own text instead of Mesh's standard one (the small-language design, C7 to C10).
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -29,14 +29,14 @@ const attributeOf = (line: string) => build({ "todo/todo.mesh.mx": entity(line) 
 
 describe("the contract: message= and code= are text, on the types that take a line rule", () => {
   test.each([
-    ["a function", 'string :title min=1 message=() => "x"', "MESH_OPTION_VALUE", "`string`: option `message` must be a literal", 25],
-    ["a number", "string :title min=1 code=42", "MESH_OPTION_VALUE", "`string`: option `code` must be string, got number", 25],
-    ["an atom", "string :title min=1 message=:short", "MESH_OPTION_VALUE", "`string`: option `message` must be string, got atom", 25],
-    ["blank text", 'string :title min=1 message=""', "MESH_TEXT", "`string`: message cannot be empty", 24],
-    ["blank code", 'integer :n min=0 code=""', "MESH_TEXT", "`integer`: code cannot be empty", 21],
-    ["on a boolean", 'boolean :done message="x"', "MESH_UNKNOWN_OPTION", "`boolean`: unknown option `message`", 18],
-    ["on an enum", 'enum :state values=[:a, :b] code="x"', "MESH_UNKNOWN_OPTION", "`enum`: unknown option `code`", 32],
-    ["on a uuid", 'uuid :other message="x"', "MESH_UNKNOWN_OPTION", "`uuid`: unknown option `message`", 16],
+    ["a function", 'string :title min=1 message=() => "x"', "mesh_option_value", "`string`: option `message` must be a literal", 25],
+    ["a number", "string :title min=1 code=42", "mesh_option_value", "`string`: option `code` must be string, got number", 25],
+    ["an atom", "string :title min=1 message=:short", "mesh_option_value", "`string`: option `message` must be string, got atom", 25],
+    ["blank text", 'string :title min=1 message=""', "mesh_option_text", "`string`: message cannot be empty", 24],
+    ["blank code", 'integer :n min=0 code=""', "mesh_option_text", "`integer`: code cannot be empty", 21],
+    ["on a boolean", 'boolean :done message="x"', "mesh_option_unknown", "`boolean`: unknown option `message`", 18],
+    ["on an enum", 'enum :state values=[:a, :b] code="x"', "mesh_option_unknown", "`enum`: unknown option `code`", 32],
+    ["on a uuid", 'uuid :other message="x"', "mesh_option_unknown", "`uuid`: unknown option `message`", 16],
   ])("%s is refused by MX", (_name, line, code, message) => {
     const found = errorsOf(line);
     expect(found.map(([c, m]) => [c, m])).toEqual([[code, message]]);
@@ -100,9 +100,9 @@ entity :Invoice
   });
 });
 
-describe("MESH_ATTRIBUTE_RULE: message= or code= on a line with no rule, at the option's name", () => {
+describe("mesh_model_attribute_rule: message= or code= on a line with no rule, at the option's name", () => {
   const rule = (key: "message" | "code", line: number, column: number) => [
-    "MESH_ATTRIBUTE_RULE", `${key} sets what min, max and match report, and this line has none of them`, line, column,
+    "mesh_model_attribute_rule", `${key} sets what min, max and match report, and this line has none of them`, line, column,
   ];
   test("message= alone, code= alone, both, and an integer with no bound", () => {
     expect(errorsOf('string :title message="x"')).toEqual([rule("message", 4, 18)]);
@@ -112,7 +112,7 @@ describe("MESH_ATTRIBUTE_RULE: message= or code= on a line with no rule, at the 
   });
 
   test("the fix names the option", () => {
-    const found = build({ "todo/todo.mesh.mx": entity('string :title code="x"') }).diagnostics.find((d) => d.code === "MESH_ATTRIBUTE_RULE");
+    const found = build({ "todo/todo.mesh.mx": entity('string :title code="x"') }).diagnostics.find((d) => d.code === "mesh_model_attribute_rule");
     expect(found?.hint).toBe("add the rule, or remove code");
   });
 
@@ -137,7 +137,7 @@ describe("MESH_ATTRIBUTE_RULE: message= or code= on a line with no rule, at the 
     expect(brief(result.diagnostics)).toEqual([rule("code", 7, 18)]);
   });
 
-  test("a computed line refuses them through MESH_COMPUTED_OPTIONS", () => {
+  test("a computed line refuses them through mesh_option_computed", () => {
     const result = build({ "todo/todo.mesh.mx": `entity :Todo
   attributes
     uuid :id primary-key
@@ -146,7 +146,7 @@ describe("MESH_ATTRIBUTE_RULE: message= or code= on a line with no rule, at the 
     string :label message="m" value=() => &title
   actions auto=[:read]
 ` });
-    expect(brief(result.diagnostics).map(([code]) => code)).toEqual(["MESH_COMPUTED_OPTIONS"]);
+    expect(brief(result.diagnostics).map(([code]) => code)).toEqual(["mesh_option_computed"]);
   });
 
   test("a check line's own code= and message= are unchanged", () => {

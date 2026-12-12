@@ -273,19 +273,19 @@ describe("actions view", () => {
 });
 
 describe("build errors", () => {
-  test("MESH_EMIT_UNFILLABLE names the action and the attribute, at the attribute", () => {
+  test("mesh_emit_unfillable names the action and the attribute, at the attribute", () => {
     const source = article.replace("        &title\n        &body\n        &views\n", "        &body\n");
     const error = emitErrorOf(() => viewOf("Article", inputOf(documentOf({ "blog/author.mesh.mx": author, "blog/article.mesh.mx": source }))));
     expect(error.diagnostic).toEqual({
       severity: "error",
-      code: "MESH_EMIT_UNFILLABLE",
+      code: "mesh_emit_unfillable",
       message: "Create action :create of blog.Article cannot fill `title`: it is not accepted, has no default and is not nullable",
       position: expect.objectContaining({ file: "blog/article.mesh.mx", line: 6 }),
       hint: "Accept &title in the action's input, give it a default, make it nullable or fill it with a `set` step",
     });
   });
 
-  test("MESH_EMIT_UNFILLABLE for a required belongs-to that is not accepted", () => {
+  test("mesh_emit_unfillable for a required belongs-to that is not accepted", () => {
     const source = article.replace("        &author\n      do", "      do");
     const error = emitErrorOf(() => viewOf("Article", inputOf(documentOf({ "blog/author.mesh.mx": author, "blog/article.mesh.mx": source }))));
     expect(error.diagnostic.message).toBe("Create action :create of blog.Article cannot fill `authorId`: it is not accepted, has no default and is not nullable");
@@ -328,7 +328,7 @@ describe("build errors", () => {
   });
 });
 
-describe("a read's filter that does not translate is an error (MESH_EXPR_NOT_SQL)", () => {
+describe("a read's filter that does not translate is an error (mesh_expression_not_sql)", () => {
   // A filter runs as SQL, so one Mesh does not translate is an error, whatever made the filter plain: a block body and a
   // helper given the record draw no diagnostic anywhere else.
   const fix = "rewrite it as one expression with comparisons, `&&`, `||`, `!`, `??`, `?.`, `%.now`, `%.today` and the list methods some, every, find and filter to have Mesh translate it; a helper may be called, but neither awaited nor given the record";
@@ -380,7 +380,7 @@ ${actions}    create :add
         const built = build(`    read :shown filter=${filter}\n`);
         expect(built.diagnostics, filter).toEqual([{
           severity: "error",
-          code: "MESH_EXPR_NOT_SQL",
+          code: "mesh_expression_not_sql",
           message: warning(reason),
           position: expect.objectContaining({ file: "shop/item.mesh.mx", offset: built.source.indexOf(at) }),
           hint: fix,
@@ -395,8 +395,8 @@ ${actions}    create :add
     await withHelpers((build) => {
       const built = build(`    read :shown\n      filter=${block}\n    read :sized filter=() => &m > 1\n    read :listed\n      filter=() => [1, 2].includes(&n)\n`);
       expect(built.diagnostics.map((d) => [d.severity, d.code, d.message, d.position.offset])).toEqual([
-        ["error", "MESH_EXPR_NOT_SQL", warning("a block body of 2 statements"), built.source.indexOf(block)],
-        ["error", "MESH_EXPR_NOT_SQL", warning("a method call", "listed"), built.source.indexOf("[1, 2].includes(&n)")],
+        ["error", "mesh_expression_not_sql", warning("a block body of 2 statements"), built.source.indexOf(block)],
+        ["error", "mesh_expression_not_sql", warning("a method call", "listed"), built.source.indexOf("[1, 2].includes(&n)")],
       ]);
     });
   });
@@ -420,12 +420,12 @@ ${actions}    create :add
       const said = (filter: string) => build(`    read :shown filter=${filter}\n`).diagnostics.map((d) => `${d.severity}:${d.code}:${d.message}`);
       // A differing operator beside the plain construct draws the warning of the expression pass, and the error.
       expect(said("() => big(&n) && &m > 1")).toEqual([
-        "warning:MESH_EXPR_PLAIN:this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of a call to big, which is given the record",
-        `error:MESH_EXPR_NOT_SQL:${warning("a call to big, which is given the record")}`,
+        "warning:mesh_expression_plain:this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of a call to big, which is given the record",
+        `error:mesh_expression_not_sql:${warning("a call to big, which is given the record")}`,
       ]);
       expect(said('() => &title + "x" === "ax"')).toEqual([
-        "warning:MESH_EXPR_PLAIN:this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of arithmetic on values that are not numbers",
-        `error:MESH_EXPR_NOT_SQL:${warning("arithmetic on values that are not numbers")}`,
+        "warning:mesh_expression_plain:this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of arithmetic on values that are not numbers",
+        `error:mesh_expression_not_sql:${warning("arithmetic on values that are not numbers")}`,
       ]);
       // An error inside the filter stands alone.
       const refused = build("    read :shown filter=() => [1, 2].includes(&nope)\n").diagnostics;

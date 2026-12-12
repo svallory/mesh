@@ -5,7 +5,7 @@
 // parameter, which would have handed a wrong value to code that type-checks. The fixture (`fixtures/internal-names/domain/
 // shop`) holds each case in a computed field, a check whose arrow is plain code, and the steps of one action. The project is
 // built by the real `mesh` command on the SQLite adapter, type-checked by tsc under the strictest flags and run on SQLite in
-// memory. Two calls of `%.now` the review found escaping MESH_TRANSACTION_CALL (a tagged template, a sequence callee)
+// memory. Two calls of `%.now` the review found escaping mesh_expression_transaction_call (a tagged template, a sequence callee)
 // fail the build instead of tsc.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFile, readdir, writeFile } from "node:fs/promises";
@@ -105,7 +105,7 @@ describe("&name, %.now and %.today in plain code read Mesh's own names, which no
     }
   }, 30_000);
 
-  test("a tagged template and a sequence callee call %.now: the build reports MESH_TRANSACTION_CALL instead of tsc failing", async () => {
+  test("a tagged template and a sequence callee call %.now: the build reports mesh_expression_transaction_call instead of tsc failing", async () => {
     const broken = await project();
     // An update action whose two steps call `%.now`, one as a template's tag and one through a sequence.
     const file = join(broken, "domain/shop/item.mesh.mx");
@@ -116,8 +116,8 @@ describe("&name, %.now and %.today in plain code read Mesh's own names, which no
     // Each at its `%`: line 16 is the tagged template's step and line 17 the sequence's.
     const errors = result.stderr.split("\n").filter((line) => line.startsWith("domain/shop/item.mesh.mx"));
     expect(errors).toEqual([
-      "domain/shop/item.mesh.mx:16:30 error MESH_TRANSACTION_CALL `%.now` is a value, not a function: it is the current transaction's instant",
-      "domain/shop/item.mesh.mx:17:34 error MESH_TRANSACTION_CALL `%.now` is a value, not a function: it is the current transaction's instant",
+      "domain/shop/item.mesh.mx:16:30 error mesh_expression_transaction_call `%.now` is a value, not a function: it is the current transaction's instant",
+      "domain/shop/item.mesh.mx:17:34 error mesh_expression_transaction_call `%.now` is a value, not a function: it is the current transaction's instant",
     ]);
     expect(result.stderr).toContain("fix: write `%.now`, without the template after it\n");
     expect(result.stderr).toEndWith("2 errors, 3 warnings\n");

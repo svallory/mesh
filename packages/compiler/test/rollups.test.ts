@@ -77,9 +77,9 @@ test.each([
 test.each([
   ["sum", "lines.ratio", "a number", "float"], ["sum", "lines.createdAt", "a number", "timestamp"], ["avg", "lines.title", "a number", "string"],
   ["sum", "lines.done", "a number", "boolean"], ["min", "lines.createdAt", "a number, date or datetime", "timestamp"], ["min", "lines.title", "a number, date or datetime", "string"],
-] as const)("%s of %s is MESH_ROLLUP_TYPE", (fn, path, needs, type) => {
+] as const)("%s of %s is mesh_relationship_rollup_type", (fn, path, needs, type) => {
   const { result } = build(fn, path);
-  expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_ROLLUP_TYPE", message: `${fn} needs ${needs}, &${path.split(".")[1]} is :${type}` })]);
+  expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_rollup_type", message: `${fn} needs ${needs}, &${path.split(".")[1]} is :${type}` })]);
 });
 
 // One belongs-to hop is one table (`select id, max(units) from lines where id in (...) group by id`): no join, so it
@@ -135,37 +135,37 @@ describe("a later has-many on the path whose target has several belongs-to back"
     { file: "billing/invoice.mesh.mx", source: build("sum", path, relationship).source },
     { file: "billing/line.mesh.mx", source: lineSource },
   ] });
-  test("is MESH_INVERSE_REQUIRED at the rollup, naming the entity it is declared on", () => {
+  test("is mesh_relationship_inverse_required at the rollup, naming the entity it is declared on", () => {
     const twoBack = line.replace("    belongs-to :parent entity=Line\n", "    belongs-to :parent entity=Line\n    belongs-to :mentor entity=Line nullable\n");
     const result = builtWith(twoBack);
     const atRollup = result.diagnostics.filter((d) => d.position.file === "billing/invoice.mesh.mx");
     expect(atRollup).toEqual([{
       severity: "error",
-      code: "MESH_INVERSE_REQUIRED",
+      code: "mesh_relationship_inverse_required",
       message: "sum :value reads has-many :children of billing.Line, which cannot be loaded: billing.Line has 2 belongs-to back to billing.Line (:parent, :mentor) and has-many :children does not say which it follows",
       position: expect.objectContaining({ line: 9 }),
       hint: "Choose one: `inverse=:parent`",
     }]);
     // The declaration's own error stays where it is.
-    expect(result.diagnostics.filter((d) => d.position.file === "billing/line.mesh.mx").map((d) => d.code)).toEqual(["MESH_INVERSE_REQUIRED"]);
+    expect(result.diagnostics.filter((d) => d.position.file === "billing/line.mesh.mx").map((d) => d.code)).toEqual(["mesh_relationship_inverse_required"]);
     // Chosen, it builds.
     expect(builtWith(twoBack.replace("has-many :children entity=Line", "has-many :children entity=Line inverse=:parent")).diagnostics).toEqual([]);
   });
-  test("one belongs-to back builds; none is the declaration's MESH_NO_INVERSE alone", () => {
+  test("one belongs-to back builds; none is the declaration's mesh_relationship_no_inverse alone", () => {
     expect(builtWith(line).diagnostics).toEqual([]);
     const none = builtWith(line.replace("has-many :children entity=Line", "has-many :children entity=Invoice"), "lines.children.amount", "has-many :lines entity=Line");
-    expect(none.diagnostics.map((d) => [d.code, d.position.file])).toEqual([["MESH_NO_INVERSE", "billing/line.mesh.mx"]]);
+    expect(none.diagnostics.map((d) => [d.code, d.position.file])).toEqual([["mesh_relationship_no_inverse", "billing/line.mesh.mx"]]);
   });
 });
 
-test("a rollup over a relationship that nothing points back at is the one MESH_NO_INVERSE, at the has-many line", () => {
+test("a rollup over a relationship that nothing points back at is the one mesh_relationship_no_inverse, at the has-many line", () => {
   const source = `import { Line } from "./line.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :lines entity=Line\n  computed\n    count :lineCount of=&lines\n`;
   const result = buildModel({ root: "/project", files: [
     { file: "billing/invoice.mesh.mx", source },
     { file: "billing/line.mesh.mx", source: "entity :Line\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n" },
   ] });
   expect(result.diagnostics).toEqual([expect.objectContaining({
-    code: "MESH_NO_INVERSE",
+    code: "mesh_relationship_no_inverse",
     message: "has-many :lines of billing.Invoice needs a belongs-to back, and billing.Line has none to billing.Invoice: add `belongs-to :invoice entity=Invoice` to billing.Line",
     position: expect.objectContaining({ line: 6 }),
   })]);
@@ -174,82 +174,82 @@ test("a rollup over a relationship that nothing points back at is the one MESH_N
     { file: "billing/invoice.mesh.mx", source: source.replace('  computed\n    count :lineCount of=&lines\n', "") },
     { file: "billing/line.mesh.mx", source: "entity :Line\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n" },
   ] });
-  expect(unused.diagnostics.map((d) => d.code)).toEqual(["MESH_NO_INVERSE"]);
+  expect(unused.diagnostics.map((d) => d.code)).toEqual(["mesh_relationship_no_inverse"]);
 });
 
 test.each([
   [
     "count",
     "amount",
-    "MESH_ROLLUP_PATH",
+    "mesh_relationship_rollup_path",
     "&amount is an attribute, not a relationship",
   ],
   [
     "sum",
     "amount.units",
-    "MESH_ROLLUP_PATH",
+    "mesh_relationship_rollup_path",
     "&amount is an attribute, not a relationship",
   ],
   [
     "sum",
     "lines",
-    "MESH_ROLLUP_PATH",
+    "mesh_relationship_rollup_path",
     "&lines is a relationship, not an attribute",
   ],
   [
     "sum",
     "lines.title",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "sum needs a number, &title is :string",
   ],
   [
     "sum",
     "lines.ratio",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "sum needs a number, &ratio is :float",
   ],
   [
     "avg",
     "lines.dueOn",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "avg needs a number, &dueOn is :date",
   ],
   [
     "min",
     "lines.done",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "min needs a number, date or datetime, &done is :boolean",
   ],
   // A timestamp is not an operand of min or max (integer, decimal, date and datetime are), even though it is stored like a datetime.
   [
     "max",
     "lines.createdAt",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "max needs a number, date or datetime, &createdAt is :timestamp",
   ],
-  // The type is checked before what is built: a min over a timestamp is the type error, not MESH_NOT_IMPLEMENTED.
+  // The type is checked before what is built: a min over a timestamp is the type error, not mesh_action_not_implemented.
   [
     "min",
     "lines.createdAt",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "min needs a number, date or datetime, &createdAt is :timestamp",
   ],
   [
     "max",
     "lines.ratio",
-    "MESH_ROLLUP_TYPE",
+    "mesh_relationship_rollup_type",
     "max needs a number, date or datetime, &ratio is :float",
   ],
   [
     "count",
     "linnes",
-    "MESH_UNKNOWN_MEMBER",
+    "mesh_reference_unknown_member",
     "&linnes is not a member of billing.Invoice. Did you mean &lines?",
   ],
   [
     "sum",
     "lines.amunt",
-    "MESH_UNKNOWN_MEMBER",
+    "mesh_reference_unknown_member",
     "&amunt is not a member of billing.Line. Did you mean &amount?",
   ],
 ] as const)("rejects %s of %s with %s", (fn, path, code, message) => {
@@ -317,17 +317,17 @@ test.each([
   expect(result.document).toBeNull();
   expect(result.diagnostics).toHaveLength(1);
   expect(result.diagnostics[0]).toMatchObject({
-    code: "MESH_ROLLUP_PATH_STRING",
+    code: "mesh_relationship_rollup_path_string",
     message: expect.stringContaining(`write ${fix}`),
     position: { file: "billing/invoice.mesh.mx", line: 8 },
   });
 });
 
 test.each([
-  ["a computed index", "&lines[0]", "MESH_ROLLUP_PATH"],
-  ["a call", "&lines.amount()", "MESH_ROLLUP_PATH"],
-  ["a plain name", "lines", "MESH_ROLLUP_PATH"],
-  ["an atom", ":lines", "MESH_ROLLUP_PATH"],
+  ["a computed index", "&lines[0]", "mesh_relationship_rollup_path"],
+  ["a call", "&lines.amount()", "mesh_relationship_rollup_path"],
+  ["a plain name", "lines", "mesh_relationship_rollup_path"],
+  ["an atom", ":lines", "mesh_relationship_rollup_path"],
 ] as const)("of= with %s is not a member reference: %s", (_, written, code) => {
   const source = `import { Line } from "./line.mesh.mx"\nentity :Invoice\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :lines entity=Line\n  computed\n    max :value of=${written}\n  actions auto=[:read]\n`;
   const result = buildModel({ root: "/project", files: [
@@ -381,8 +381,8 @@ test("the entity a rollup reads needs a read like any relationship's target: the
   expect(result.document).toBeNull();
   // Invoice's has-many reaches Line, and so does Line's own belongs-to; Invoice has its auto read.
   expect(result.diagnostics.map((d) => [d.code, d.position.file, d.position.line, d.message])).toEqual([
-    ["MESH_ON_LOAD", "billing/invoice.mesh.mx", 7, "has-many :lines of billing.Invoice reaches billing.Line, which has neither `on:load=` nor an auto read, so Mesh has no read to load it with"],
-    ["MESH_ON_LOAD", "billing/line.mesh.mx", 15, "belongs-to :parent of billing.Line reaches billing.Line, which has neither `on:load=` nor an auto read, so Mesh has no read to load it with"],
+    ["mesh_action_on_load", "billing/invoice.mesh.mx", 7, "has-many :lines of billing.Invoice reaches billing.Line, which has neither `on:load=` nor an auto read, so Mesh has no read to load it with"],
+    ["mesh_action_on_load", "billing/line.mesh.mx", 15, "belongs-to :parent of billing.Line reaches billing.Line, which has neither `on:load=` nor an auto read, so Mesh has no read to load it with"],
   ]);
 });
 
@@ -451,7 +451,7 @@ entity :Invoice
   });
   test("a create's check that compares it is warned as a member nothing has filled", () => {
     const { result } = entityOf(invoice("max :value of=&lines.units", undefined, "\n      validate\n        check :rated that=() => &value > 3 code=\"low\" message=\"low\""));
-    expect(result.diagnostics.map((d) => d.code)).toContain("MESH_VALIDATE_UNFILLED");
+    expect(result.diagnostics.map((d) => d.code)).toContain("mesh_check_unfilled");
   });
 });
 
@@ -463,7 +463,7 @@ test("a rollup whose path crosses into a file that did not build names the entit
   ] });
   expect(result.document).toBeNull();
   expect(result.diagnostics.map((d) => [d.code, d.position.file, d.position.line, d.message])).toEqual([
-    ["MESH_UNKNOWN_ENTITY", "billing/invoice.mesh.mx", 9, "Imported entity Line is not in the model"],
-    ["MESH_UNKNOWN_TAG", "billing/line.mesh.mx", 7, "`mystery` is not a known tag in the `mesh` dialect"],
+    ["mesh_reference_unknown_entity", "billing/invoice.mesh.mx", 9, "Imported entity Line is not in the model"],
+    ["mesh_tag_unknown", "billing/line.mesh.mx", 7, "`mystery` is not a known tag in the `mesh` dialect"],
   ]);
 });

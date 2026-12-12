@@ -42,7 +42,7 @@ describe("the inverse suggested for a missing belongs-to", () => {
     const owner = bare(name, 'import { Visit } from "./visit.mesh.mx"\n', "    has-many :visits entity=Visit\n");
     const result = build({ "web/owner.mesh.mx": owner, "web/visit.mesh.mx": bare("Visit") });
     expect(messages(result)).toEqual([[
-      "MESH_NO_INVERSE",
+      "mesh_relationship_no_inverse",
       `has-many :visits of web.${name} needs a belongs-to back, and web.Visit has none to web.${name}: add \`belongs-to :${back} entity=${name}\` to web.Visit`,
       `Add \`belongs-to :${back} entity=${name}\` to web.Visit`,
     ]]);
@@ -60,7 +60,7 @@ describe("the inverse suggested for a missing belongs-to", () => {
     const owner = bare("URL", 'import { Visit } from "./visit.mesh.mx"\n', "    has-many :visits entity=Visit\n");
     const visit = bare("Visit", 'import { URL } from "./url.mesh.mx"\n', "    belongs-to :referrer entity=URL nullable\n    belongs-to :uRL entity=URL\n");
     const result = build({ "web/url.mesh.mx": owner, "web/visit.mesh.mx": visit });
-    expect(result.diagnostics.map((d) => d.code)).toEqual(["MESH_INVERSE_REQUIRED"]);
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["mesh_relationship_inverse_required"]);
   });
 
   test("a has-many through a link with no belongs-to to the far entity HTTPRequest suggests :httpRequest", () => {
@@ -68,7 +68,7 @@ describe("the inverse suggested for a missing belongs-to", () => {
     const hit = bare("Hit", 'import { URL } from "./url.mesh.mx"\n', "    belongs-to :url entity=URL\n");
     const result = build({ "web/url.mesh.mx": owner, "web/hit.mesh.mx": hit, "web/http-request.mesh.mx": bare("HTTPRequest") });
     expect(messages(result)).toEqual([[
-      "MESH_NO_INVERSE",
+      "mesh_relationship_no_inverse",
       "has-many :requests of web.URL goes through web.Hit, which has no belongs-to to web.HTTPRequest: add `belongs-to :httpRequest entity=HTTPRequest` to web.Hit",
       "Add `belongs-to :httpRequest entity=HTTPRequest` to web.Hit",
     ]]);
@@ -77,8 +77,8 @@ describe("the inverse suggested for a missing belongs-to", () => {
   test("an aggregate part with no belongs-to to its root URL suggests :url", () => {
     const aggregate = 'import { URL } from "./url.mesh.mx"\nimport { Visit } from "./visit.mesh.mx"\naggregate :URLAggregate\n  root entity=URL\n  entities\n    Visit\n';
     const result = build({ "web/url.mesh.mx": bare("URL"), "web/visit.mesh.mx": bare("Visit"), "web/url-aggregate.mesh.mx": aggregate });
-    expect(messages(result).filter(([code]) => code === "MESH_AGGREGATE_PART")).toEqual([[
-      "MESH_AGGREGATE_PART",
+    expect(messages(result).filter(([code]) => code === "mesh_aggregate_part")).toEqual([[
+      "mesh_aggregate_part",
       "web.Visit has no belongs-to to web.URL, the root of web.URLAggregate",
       "add `belongs-to :url entity=URL` to web.Visit",
     ]]);
@@ -116,7 +116,7 @@ describe("the namespace a member-access hint suggests", () => {
     const visit = bare("Visit", 'import { URL } from "./url.mesh.mx"\n', "    belongs-to :url entity=URL.URL\n");
     const result = build({ "web/url.mesh.mx": bare("URL"), "web/visit.mesh.mx": visit });
     expect(messages(result)).toEqual([[
-      "MESH_UNKNOWN_ENTITY",
+      "mesh_reference_unknown_entity",
       'URL.URL is not an imported entity: URL is imported by name, as the entity itself; a member access reads a namespace import (`import * as url from "./url.mesh.mx"`)',
       "write `URL`",
     ]]);

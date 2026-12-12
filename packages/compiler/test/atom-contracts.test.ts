@@ -19,7 +19,7 @@ const MESH: LowerSourceOptions = { dialect: SYNTAX_DIALECT };
 /**
  * The matrix below sets a `node`'s `id` with MX's `#id` shorthand (`<node#a/>`), as the data was recorded. Mesh's dialect has no
  * tag shorthands since MX 0.1.0-alpha.28 (`tagShorthands: false`, `src/front-end/syntax/mesh.ts`), where `<node#a/>` is
- * `MESH_NO_TAG_SHORTHAND`. The cases check the contract hooks, not the line head, so they run with the shorthands on and the
+ * `mesh_parse_no_tag_shorthand`. The cases check the contract hooks, not the line head, so they run with the shorthands on and the
  * recorded data stays as it was; `id="a"` under Mesh's own table declares the same (the last test of the block).
  */
 const SHORTHANDS: LowerSourceOptions = {
@@ -70,12 +70,12 @@ describe("the dialect's contract checks", () => {
     expect([d?.line, d?.column]).toEqual([2, 6]);
   });
 
-  test("under Mesh's own table `id=` declares as the shorthand did, and the shorthand is MESH_NO_TAG_SHORTHAND", () => {
+  test("under Mesh's own table `id=` declares as the shorthand did, and the shorthand is mesh_parse_no_tag_shorthand", () => {
     const [d] = diagnosticsOf('<node id="a"/>\n<node id="a"/>', vocab, MESH);
     expect(d?.message).toBe("`a` is already declared as `node` at 1:10");
     expect([d?.line, d?.column]).toEqual([2, 9]);
     expect(diagnosticsOf('<node id="a"/><link to=:a/>', vocab, MESH)).toEqual([]);
-    expect(diagnosticsOf("<node#a/>", vocab, MESH).map((x) => [x.code, x.line, x.column])).toEqual([["MESH_NO_TAG_SHORTHAND", 1, 5]]);
+    expect(diagnosticsOf("<node#a/>", vocab, MESH).map((x) => [x.code, x.line, x.column])).toEqual([["mesh_parse_no_tag_shorthand", 1, 5]]);
   });
 });
 
@@ -135,7 +135,7 @@ describe("an entity file through the dialect", () => {
     const tags = { other: {}, box: { attributes: { a: { type: "string", values: ["a"] } } } } as unknown as Record<string, CustomTag>;
     const expected = {
       severity: "error" as const,
-      code: "MESH_SYNTAX",
+      code: "mesh_syntax_invalid",
       message: 'Invalid "a" attribute declaration of tag "box": `values` requires `type: "mesh:Atom"` (or `type: "array"` with `items: "mesh:Atom"`)',
       line: 1,
       column: 0,
@@ -167,13 +167,13 @@ describe("a dialect's own contract key", () => {
           // The unit view hands a whole-value atom over as the `mesh:Atom` node itself.
           const value = on && !("spread" in on) ? on.value : null;
           if (value?.type === "mesh:Atom" && call.contract.attributes?.on?.unique) {
-            unit.fail(`\`:${(value as unknown as { name: string }).name}\` is not unique`, { at: value.span, code: "MESH_UNIQUE" });
+            unit.fail(`\`:${(value as unknown as { name: string }).name}\` is not unique`, { at: value.span, code: "mesh_option_unique" });
           }
         }
       },
     };
     expect(diagnosticsOf(source, tags, { dialect: extended })).toEqual([
-      { severity: "error", message: "`:title` is not unique", line: 2, column: 11, offset: source.indexOf(":title"), code: "MESH_UNIQUE" },
+      { severity: "error", message: "`:title` is not unique", line: 2, column: 11, offset: source.indexOf(":title"), code: "mesh_option_unique" },
     ]);
     expect(seen).toEqual([["index", "many"]]);
   });
@@ -185,7 +185,7 @@ describe("the atom attribute type after core dropped it", () => {
     const tags = { entity: { attributes: { name: { type: "atom" } } } } as unknown as Record<string, CustomTag>;
     const found = diagnosticsOf("entity :Todo\n", tags, MESH);
     // Handed per call, the contract is renamed to Mesh's code; inside `Dialect.contracts` it stops the dialect (`MX_INVALID_DIALECT_CONTRACT`).
-    expect(found.map((each) => each.code)).toEqual(["MESH_INVALID_CONTRACT"]);
+    expect(found.map((each) => each.code)).toEqual(["mesh_project_invalid_contract"]);
     expect(found[0]?.message).toContain('`type: "atom"` was removed');
     expect(found[0]?.message).toContain("mesh:Atom");
   });

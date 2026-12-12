@@ -37,7 +37,7 @@ export interface CheckSpec {
 /**
  * The scope the checks get: the action's scope without `before`. There `self` is already the record
  * before the input, so `before` would only repeat it. The build reports a check that names `before` as
- * `MESH_VALIDATE_BEFORE`; one that hands the rest of its scope to a helper (`({ context, ...rest }) => helper(rest)`)
+ * `mesh_check_before`; one that hands the rest of its scope to a helper (`({ context, ...rest }) => helper(rest)`)
  * passes the build, and finds nothing there rather than a value the rule forbids. The copy reads the action's one
  * instant (`now`), as `rescope` does, so a check and a step of the same action see the same time.
  */

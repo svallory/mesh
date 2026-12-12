@@ -571,13 +571,13 @@ describe("before is gone from validate", () => {
     } finally { await world.db.close(); }
   });
 
-  test("a check that reads before is a build error with MESH_VALIDATE_BEFORE, and says what to write instead", () => {
+  test("a check that reads before is a build error with mesh_check_before, and says what to write instead", () => {
     const source = note.replace("check :draftOnly that=() => &state === :draft code=\"note.live\" message=\"only a draft can be published\"",
       "check :draftOnly that=({ before }) => before.state === :draft code=\"note.live\" message=\"only a draft can be published\"");
     expect(source).not.toBe(note);
     const built = buildModel({ root: dir, domainRoot: join(dir, "src/domain"), files: Object.entries({ person, note: source }).map(([name, text]) => ({ file: `src/domain/${name}.mesh.mx`, source: text })) });
     const errors = built.diagnostics.filter((d) => d.severity === "error");
-    expect(errors.map((d) => d.code)).toEqual(["MESH_VALIDATE_BEFORE"]);
+    expect(errors.map((d) => d.code)).toEqual(["mesh_check_before"]);
     expect(errors[0]!.message).toContain("`before` is gone from `validate`");
     expect(errors[0]!.message).toContain("the caller's values are `input.x`");
   });

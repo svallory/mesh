@@ -83,14 +83,14 @@ describe("v4 contracts", () => {
   ])("rejects old options or invalid shapes %s", (suffix) =>
     expect(parse(keyed + suffix).diagnostics.length).toBeGreaterThan(0),
   );
-  // A function option given anything but a function as written (`errors.md`, MESH_EXPRESSION), on three tags.
+  // A function option given anything but a function as written (`errors.md`, mesh_option_expression), on three tags.
   test.each([
     ["  actions\n    read :read filter=someFunction\n", [5, 15, "`read`: filter must be a function as written"]],
     ['  actions\n    create :create\n      validate\n        check :ok that=foo code="bad" message="bad"\n', [7, 18, "`check`: that must be a function as written"]],
     ["  policies\n    policy :p types=[:read] authorize-if=nope\n", [5, 28, "`policy`: authorize-if must be a function as written"]],
-  ] as const)("a function option that is no function is MESH_EXPRESSION: %j", (suffix, [line, column, message]) => {
+  ] as const)("a function option that is no function is mesh_option_expression: %j", (suffix, [line, column, message]) => {
     const { diagnostics } = buildModel({ root: "/p", files: [{ file: "todo/todo.mesh.mx", source: keyed + suffix }] });
-    expect(diagnostics.map((d) => [d.code, d.position.line, d.position.column, d.message])).toEqual([["MESH_EXPRESSION", line, column, message]]);
+    expect(diagnostics.map((d) => [d.code, d.position.line, d.position.column, d.message])).toEqual([["mesh_option_expression", line, column, message]]);
   });
   test("the legal neighbours stay legal: each of those options written as a function", () => {
     for (const suffix of [
@@ -103,7 +103,7 @@ describe("v4 contracts", () => {
   test("a single atom in a list slot is refused with the list spelling (MX alpha.33: list slots are arrays of `mesh:Atom`)", () => {
     const result = parse(`${keyed}  actions auto=:read\n`);
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([
-      ["MESH_OPTION_VALUE", "`actions`: option `auto` must be array, got atom; write it as a list: `[:read]`"],
+      ["mesh_option_value", "`actions`: option `auto` must be array, got atom; write it as a list: `[:read]`"],
     ]);
   });
   // old-relationship's message and position, read from the fixture file: value-row.test.ts ("a claimed default value ends
@@ -113,34 +113,34 @@ describe("v4 contracts", () => {
       f.endsWith(".mesh.mx"),
     );
     const expected: Record<string, readonly [string, number, number]> = {
-      "primary-keys": ["MESH_PRIMARY_KEY", 1, 0],
-      let: ["MESH_NOT_IN_ENTITY_FILE", 1, 0],
-      "unknown-root": ["MESH_UNKNOWN_TAG", 1, 0],
-      "primary-key-boolean": ["MESH_UNKNOWN_OPTION", 3, 16],
-      "duplicate-member": ["MESH_DUPLICATE_MEMBER", 4, 4],
-      "enum-values": ["MESH_ENUM_VALUES", 4, 4],
-      "member-options": ["MESH_PARSE_INVALID_CHARACTER", 7, 12],
-      "unknown-member": ["MESH_UNKNOWN_MEMBER", 7, 8],
-      "old-arguments": ["MESH_UNKNOWN_TAG", 6, 6],
-      "unknown-option": ["MESH_UNKNOWN_OPTION", 1, 13],
-      "member-assignment": ["MESH_UNKNOWN_OPTION", 7, 8],
-      "member-assign-expression": ["MESH_MEMBER_ASSIGN", 6, 33],
-      "duplicate-set": ["MESH_DUPLICATE_SET", 10, 10],
-      "check-that": ["MESH_MISSING_OPTION", 7, 8],
-      "atom-sort": ["MESH_UNKNOWN_OPTION", 7, 12],
-      "has-many-nullable": ["MESH_UNKNOWN_OPTION", 5, 32],
-      "old-accept": ["MESH_UNKNOWN_OPTION", 5, 19],
-      "unknown-entity": ["MESH_UNKNOWN_ENTITY", 5, 28],
-      const: ["MESH_STRUCTURAL_CONSTRUCT", 1, 0],
-      "old-module": ["MESH_UNKNOWN_OPTION", 1, 13],
-      "old-relationship": ["MESH_UNKNOWN_OPTION", 5, 14],
-      "atom-input": ["MESH_UNSPACED_NAME", 7, 8],
-      "read-input-member": ["MESH_READ_INPUT_MEMBER", 7, 8],
-      "unknown-import": ["MESH_UNKNOWN_IMPORT", 1, 0],
-      "duplicate-input": ["MESH_DUPLICATE_INPUT", 8, 8],
-      if: ["MESH_STRUCTURAL_CONSTRUCT", 1, 0],
-      "check-code-atom": ["MESH_OPTION_VALUE", 7, 39],
-      for: ["MESH_PARSE_MISSING_END_TAG", 1, 0],
+      "primary-keys": ["mesh_model_primary_key", 1, 0],
+      let: ["mesh_tag_not_in_entity_file", 1, 0],
+      "unknown-root": ["mesh_tag_unknown", 1, 0],
+      "primary-key-boolean": ["mesh_option_unknown", 3, 16],
+      "duplicate-member": ["mesh_name_duplicate_member", 4, 4],
+      "enum-values": ["mesh_option_enum_values", 4, 4],
+      "member-options": ["mesh_parse_invalid_character", 7, 12],
+      "unknown-member": ["mesh_reference_unknown_member", 7, 8],
+      "old-arguments": ["mesh_tag_unknown", 6, 6],
+      "unknown-option": ["mesh_option_unknown", 1, 13],
+      "member-assignment": ["mesh_option_unknown", 7, 8],
+      "member-assign-expression": ["mesh_expression_member_assign", 6, 33],
+      "duplicate-set": ["mesh_name_duplicate_set", 10, 10],
+      "check-that": ["mesh_option_missing", 7, 8],
+      "atom-sort": ["mesh_option_unknown", 7, 12],
+      "has-many-nullable": ["mesh_option_unknown", 5, 32],
+      "old-accept": ["mesh_option_unknown", 5, 19],
+      "unknown-entity": ["mesh_reference_unknown_entity", 5, 28],
+      const: ["mesh_tag_structural_construct", 1, 0],
+      "old-module": ["mesh_option_unknown", 1, 13],
+      "old-relationship": ["mesh_option_unknown", 5, 14],
+      "atom-input": ["mesh_syntax_unspaced_name", 7, 8],
+      "read-input-member": ["mesh_action_read_input_member", 7, 8],
+      "unknown-import": ["mesh_reference_unknown_import", 1, 0],
+      "duplicate-input": ["mesh_name_duplicate_input", 8, 8],
+      if: ["mesh_tag_structural_construct", 1, 0],
+      "check-code-atom": ["mesh_option_value", 7, 39],
+      for: ["mesh_parse_missing_end_tag", 1, 0],
     };
     expect(files.map((name) => name.replace(".mesh.mx", "")).sort()).toEqual(
       Object.keys(expected).sort(),
@@ -156,7 +156,7 @@ describe("v4 contracts", () => {
         file,
       ).toEqual([...expected[file.replace(".mesh.mx", "")]!]);
       for (const d of result.diagnostics) {
-        expect(d.code).toMatch(/^(MESH|MX)_/);
+        expect(d.code).toMatch(/^(mesh|MX)_/);
         expect(d.position.line).toBeGreaterThan(0);
         expect(d.position.offset).toBeGreaterThanOrEqual(0);
       }
@@ -210,7 +210,7 @@ test(
           "    string :title\n  actions\n    read :custom filter=() => &titel !== null\n",
       ).diagnostics[0],
     ).toMatchObject({
-      code: "MESH_UNKNOWN_MEMBER",
+      code: "mesh_reference_unknown_member",
       message: "&titel is not a member of todo.Todo. Did you mean &title?",
     });
   },
@@ -222,7 +222,7 @@ test(
       build(
         keyed + "  actions on:load=&custom\n    update :custom\n",
       ).diagnostics.map((d) => d.code),
-    ).toContain("MESH_ON_LOAD");
+    ).toContain("mesh_action_on_load");
   },
 );
 // A read writes nothing, so it has no step to run and no write for a check to guard: its contract leaves `validate` and
@@ -233,14 +233,14 @@ describe("a read takes no validate and no do", () => {
   const read = (body: string) =>
     build(`${keyed}    integer :n\n  actions\n    read :open\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
   const refused = (child: string, line = 7) =>
-    [line, 6, "error", "MESH_TAG_NOT_ALLOWED", `\`read\`: \`${child}\` is not allowed here; allowed children: \`input\`, \`filter\`, \`sort\``, null];
+    [line, 6, "error", "mesh_tag_not_allowed", `\`read\`: \`${child}\` is not allowed here; allowed children: \`input\`, \`filter\`, \`sort\``, null];
   test.each([
     ["a validate with a check", `      validate\n${CHECK}`, "validate"],
     ["an empty validate", "      validate\n", "validate"],
     ["a do with a step", `      do\n${RUN}`, "do"],
     ["an empty do", "      do\n", "do"],
     ["a do under the read's own input and filter", `      do\n${RUN}      input\n        integer :m\n      filter=({ self, input }) => self.n > input.m\n`, "do"],
-  ])("%s is MESH_TAG_NOT_ALLOWED at its own line", (_, body, child) => {
+  ])("%s is mesh_tag_not_allowed at its own line", (_, body, child) => {
     expect(read(body)).toEqual([refused(child)]);
   });
   test("a read with both is refused at the one written first: MX stops at the first child a tag does not take", () => {
@@ -262,12 +262,12 @@ describe("always types= cannot list :read", () => {
   const always = (line: string, body = BODY) =>
     build(`${keyed}    integer :n\n  actions auto=[:read]\n    update :change\n    read :all\n${line}\n${body}`).diagnostics.map((d) => [d.position.line, d.position.column, d.severity, d.code, d.message, d.hint]);
   const refused = (column: number) =>
-    [8, column, "error", "MESH_OPTION_VALUE", "`always`: `types=` lists `:read`, and a read runs neither `validate` nor `do`, so an always block never applies to it; remove `:read`", null];
+    [8, column, "error", "mesh_option_value", "`always`: `types=` lists `:read`, and a read runs neither `validate` nor `do`, so an always block never applies to it; remove `:read`", null];
   test("at the :read atom, alone or among the other types, wherever it is in the list", () => {
     expect(always("    always types=[:read]")).toEqual([refused(18)]);
     expect(always("    always types=[:read, :update]")).toEqual([refused(18)]);
     expect(always("    always types=[:create, :read, :destroy]")).toEqual([refused(27)]);
-    expect(always("    always types=[\n      :update,\n      :read\n    ]").map((d) => [d[0], d[1], d[3]])).toEqual([[10, 6, "MESH_OPTION_VALUE"]]);
+    expect(always("    always types=[\n      :update,\n      :read\n    ]").map((d) => [d[0], d[1], d[3]])).toEqual([[10, 6, "mesh_option_value"]]);
   });
   test("with no validate and no do too: the rule is about the scope, not about what the block holds", () => {
     expect(always("    always types=[:read]", "")).toEqual([refused(18)]);
@@ -313,7 +313,7 @@ describe("vocabulary-mapping section 3 Contract coverage", () => {
       for (const file of [...project.files, ...("surfaces" in project ? project.surfaces?.files ?? [] : [])]) expect(parse(file.source).diagnostics).toEqual([]);
       // The docs sample for `run` calls `audit`, a helper it does not import: a free variable, by design (M4). The one for
       // `policy.actions` covers named actions only, so the relationship the project adds to it loads nothing (R2-N2).
-      expect(buildModel(project).diagnostics.filter((d) => !(d.code === "MESH_EXPR_FREE_VARIABLE" && example.includes("audit(")) && !(d.code === "MESH_LOAD_NO_POLICY" && cell === "policy.actions") && !(d.code === "MESH_COMMAND_UNANSWERED" && (tag === "command" || tag === "commands")) && !(d.code === "MESH_JSON_NULLABLE" && cell === "json.nullable") && !(d.code === "MESH_NOT_IMPLEMENTED" && /^(sum|avg|min)\b/.test(example)))).toEqual([]);
+      expect(buildModel(project).diagnostics.filter((d) => !(d.code === "mesh_expression_free_variable" && example.includes("audit(")) && !(d.code === "mesh_policy_load_uncovered" && cell === "policy.actions") && !(d.code === "mesh_command_unanswered" && (tag === "command" || tag === "commands")) && !(d.code === "mesh_model_json_nullable" && cell === "json.nullable") && !(d.code === "mesh_action_not_implemented" && /^(sum|avg|min)\b/.test(example)))).toEqual([]);
     };
     test(`${cell} example parses and builds`, check);
   }

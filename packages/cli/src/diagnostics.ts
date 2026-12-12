@@ -11,7 +11,7 @@ export function sortDiagnostics(diagnostics: readonly Diagnostic[]): Diagnostic[
 }
 
 export function diagnostic(file: string, message: string): Diagnostic {
-  return { severity: "error", code: "MESH_CLI", message,
+  return { severity: "error", code: "mesh_cli_failed", message,
     position: { file, line: 1, column: 0, offset: 0 }, hint: null };
 }
 

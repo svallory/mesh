@@ -148,36 +148,36 @@ describe("a concept member's column (ADR-0092)", () => {
   });
 });
 
-describe("MESH_SCHEMA_* build errors", () => {
+describe("mesh_schema_* build errors", () => {
   test.each([
     ['entity :Post table="po`sts"\n  attributes\n    uuid :id primary-key\n', "po`sts"],
     ['entity :Post table="po\\u0001sts"\n  attributes\n    uuid :id primary-key\n', "po\u0001sts"],
-  ])("MESH_SCHEMA_IDENTIFIER: an unsafe table name is refused at the entity tag (%#)", (source, name) => {
+  ])("mesh_schema_identifier: an unsafe table name is refused at the entity tag (%#)", (source, name) => {
     const error = emitError(() => schemaView(input({ "blog/post.mesh.mx": source })));
     expect(error.diagnostic).toEqual({
-      severity: "error", code: "MESH_SCHEMA_IDENTIFIER",
+      severity: "error", code: "mesh_schema_identifier",
       message: `"${name}" cannot be used as a SQLite table name: it contains a character that the schema tools cannot quote safely (backtick or control character)`,
       position: { file: "src/domain/blog/post.mesh.mx", line: 1, column: 0, offset: 0 },
       hint: "Remove backticks and ASCII control characters from the table name",
     });
   });
 
-  test("MESH_SCHEMA_IDENTIFIER: an unsafe column name is refused at the attribute", () => {
+  test("mesh_schema_identifier: an unsafe column name is refused at the attribute", () => {
     // MX names are identifiers, so this only guards a model built by other means.
     const document = input({ "user.mesh.mx": user }).document;
     const entity = structuredClone(document.entities[0]!);
     entity.attributes[1]!.name = "sc`ore";
     const error = emitError(() => schemaView({ document: { entities: [entity] }, config }));
-    expect(error.diagnostic).toMatchObject({ code: "MESH_SCHEMA_IDENTIFIER", position: { file: "src/domain/user.mesh.mx", line: 4, column: 4 } });
+    expect(error.diagnostic).toMatchObject({ code: "mesh_schema_identifier", position: { file: "src/domain/user.mesh.mx", line: 4, column: 4 } });
   });
 
-  test("MESH_SCHEMA_DUPLICATE_TABLE: two entities on one table, compared without ASCII case", () => {
+  test("mesh_schema_duplicate_table: two entities on one table, compared without ASCII case", () => {
     const error = emitError(() => schemaView(input({
       "a/post.mesh.mx": 'entity :Post table="posts"\n  attributes\n    uuid :id primary-key\n',
       "b/note.mesh.mx": 'entity :Note table="POSTS"\n  attributes\n    uuid :id primary-key\n',
     })));
     expect(error.diagnostic).toEqual({
-      severity: "error", code: "MESH_SCHEMA_DUPLICATE_TABLE",
+      severity: "error", code: "mesh_schema_duplicate_table",
       message: 'Entities b.Note (src/domain/b/note.mesh.mx) and a.Post (src/domain/a/post.mesh.mx) both use the SQLite table "posts"',
       position: { file: "src/domain/a/post.mesh.mx", line: 1, column: 0, offset: 0 },
       hint: 'Set table="..." on one of the two entities',
@@ -201,12 +201,12 @@ describe("MESH_SCHEMA_* build errors", () => {
     expect(view.tables.map((table) => table.key)).toEqual(["blog_posts", "sales_posts"]);
   });
 
-  test("MESH_SCHEMA_DUPLICATE_COLUMN: names that differ only in ASCII case", () => {
+  test("mesh_schema_duplicate_column: names that differ only in ASCII case", () => {
     const error = emitError(() => schemaView(input({
       "post.mesh.mx": "entity :Post\n  attributes\n    uuid :id primary-key\n    string :title\n    string :Title\n",
     })));
     expect(error.diagnostic).toEqual({
-      severity: "error", code: "MESH_SCHEMA_DUPLICATE_COLUMN",
+      severity: "error", code: "mesh_schema_duplicate_column",
       message: '"title" and "Title" in entity Post are the same SQLite column: SQLite compares column names without ASCII letter case',
       position: { file: "src/domain/post.mesh.mx", line: 5, column: 4, offset: expect.any(Number) },
       hint: "Rename one so the names differ by more than letter case",
@@ -323,15 +323,15 @@ describe("the multi-process core tables", () => {
     expect(schemaView(withBus(plain, MULTI)).tables.map((table) => table.entity)).toEqual(["Account"]);
   });
 
-  test("an entity whose table is mesh_delivery_process is MESH_SCHEMA_DUPLICATE_TABLE only in a project whose bus declares multi-process", () => {
+  test("an entity whose table is mesh_delivery_process is mesh_schema_duplicate_table only in a project whose bus declares multi-process", () => {
     const clash = "entity :Proc table=\"mesh_delivery_process\"\n  attributes\n    uuid :id primary-key\n";
     const emit = input({ "proc.mesh.mx": clash, "paid.mesh.mx": event });
     const error = emitError(() => schemaView(withBus(emit, MULTI)));
-    expect(error.diagnostic).toMatchObject({ code: "MESH_SCHEMA_DUPLICATE_TABLE", message: expect.stringContaining("once the project's bus declares multi-process") });
+    expect(error.diagnostic).toMatchObject({ code: "mesh_schema_duplicate_table", message: expect.stringContaining("once the project's bus declares multi-process") });
     expect(schemaView(withBus(emit, ["ordered-delivery", "replay", "subscribe"])).tables.map((table) => table.entity)).toContain("Proc");
     expect(schemaView(withBus(emit, undefined)).tables.map((table) => table.entity)).toContain("Proc");
     // the letter case is SQLite's, as for the outbox's tables
     const upper = input({ "proc.mesh.mx": clash.replace("mesh_delivery_process", "MESH_DELIVERY_PROCESS"), "paid.mesh.mx": event });
-    expect(emitError(() => schemaView(withBus(upper, MULTI))).diagnostic.code).toBe("MESH_SCHEMA_DUPLICATE_TABLE");
+    expect(emitError(() => schemaView(withBus(upper, MULTI))).diagnostic.code).toBe("mesh_schema_duplicate_table");
   });
 });

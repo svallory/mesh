@@ -114,13 +114,13 @@ describe("the layout", () => {
     expect(code(files.find((file) => file.path === ".mesh/domain/index.ts")!.contents)).toBe('export * as tasks from "./tasks/index";');
   });
 
-  test("two module folders that differ only in letter case are MESH_EMIT_PATH, naming both index files", async () => {
+  test("two module folders that differ only in letter case are mesh_emit_path, naming both index files", async () => {
     // In the parent's barrel the two namespaces differ in case too, so only the paths can collide.
     const document = documentOf({ "Sales/order.mesh.mx": entity("Order"), "sales/line.mesh.mx": entity("Line") });
     const error = await generateFiles({ document, config: configOf("/project", ".mesh") }).then(() => undefined, (cause: unknown) => cause);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EMIT_PATH",
+      code: "mesh_emit_path",
       message: "Generated path collision: .mesh/domain/sales/index.ts and .mesh/domain/Sales/index.ts differ only in letter case",
       hint: "Rename one of the two module folders so that they differ in more than letter case",
       position: { file: "sales/line.mesh.mx" },
@@ -243,9 +243,9 @@ describe("names in one barrel", () => {
     return (error as EmitError).diagnostic;
   };
 
-  test("two sibling folders whose names normalise alike are MESH_EMIT_NAME naming both folders", async () => {
+  test("two sibling folders whose names normalise alike are mesh_emit_name naming both folders", async () => {
     expect(await failure({ "sales/order-management/a.mesh.mx": entity("A"), "sales/order_management/b.mesh.mx": entity("B") })).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "the folder sales/order-management and the folder sales/order_management would both be exported as order_management from #mesh/domain/sales",
       hint: "Rename one of the two: an entity file, an entity, a service or a folder",
       position: { file: "sales/order_management/b.mesh.mx" },
@@ -257,10 +257,10 @@ describe("names in one barrel", () => {
     ["an event", { "billing/invoice.mesh.mx": entity("Invoice"), "billing/invoice-event.mesh.mx": "event :Invoice\n  uuid :invoiceId\n" }, "entity billing.Invoice and event billing.Invoice", "billing/invoice-event.mesh.mx"],
     ["a command", { "billing/invoice.mesh.mx": entity("Invoice"), "billing/invoice-command.mesh.mx": "command :Invoice\n  uuid :invoiceId\n" }, "entity billing.Invoice and command billing.Invoice", "billing/invoice-command.mesh.mx"],
     ["an event and a command", { "billing/a.mesh.mx": "event :Paid\n  uuid :invoiceId\n", "billing/b.mesh.mx": "command :Paid\n  uuid :invoiceId\n" }, "event billing.Paid and command billing.Paid", "billing/b.mesh.mx"],
-  ] as const)("%s named like another declaration of its module is MESH_EMIT_NAME naming both", async (_, files, both, file) => {
+  ] as const)("%s named like another declaration of its module is mesh_emit_name naming both", async (_, files, both, file) => {
     const name = both.split(".").at(-1);
     expect(await failure(files)).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: `${both} would both be exported as ${name} from #mesh/domain/billing`,
       position: { file },
     });
@@ -271,17 +271,17 @@ describe("names in one barrel", () => {
     await generateFiles({ document: documentOf(files), config: configOf("/project", ".mesh") });
   });
 
-  test("an entity and a subfolder of one name are MESH_EMIT_NAME naming the entity by FQN and the folder by path", async () => {
+  test("an entity and a subfolder of one name are mesh_emit_name naming the entity by FQN and the folder by path", async () => {
     expect(await failure({ "sales/billing.mesh.mx": entity("Billing"), "sales/Billing/invoice.mesh.mx": entity("Invoice") })).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "entity sales.Billing and the folder sales/Billing would both be exported as Billing from #mesh/domain/sales",
       position: { file: "sales/Billing/invoice.mesh.mx" },
     });
   });
 
-  test("a subfolder named like a type of an entity beside it is MESH_EMIT_NAME naming both", async () => {
+  test("a subfolder named like a type of an entity beside it is mesh_emit_name naming both", async () => {
     expect(await failure({ "order.mesh.mx": entity("Order"), "OrderFilter/x.mesh.mx": entity("X") })).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "the type OrderFilter of entity Order and the folder OrderFilter would both be exported as OrderFilter from #mesh/domain",
     });
   });
@@ -368,22 +368,22 @@ describe("names across modules", () => {
     }).then(() => undefined, (cause: unknown) => cause);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "the folder order-management and the folder order_management would both be exported as order_management from #mesh/domain",
     });
   });
 
   // No name is project-wide, no generated file imports under an authored name and generated code reaches every global
   // it uses through `$globals.ts` under a `$` name (an entity named `Promise`, `Partial` or `Date` builds,
-  // index.test.ts), so an entity file reaches MESH_EMIT_NAME in two ways only: two exports of one barrel (above) and a
+  // index.test.ts), so an entity file reaches mesh_emit_name in two ways only: two exports of one barrel (above) and a
   // duplicate generated type (here). An invalid identifier cannot come from an entity file: every name atom is one.
-  test("MESH_EMIT_NAME is left for two exports of one barrel and a duplicate generated type: two actions whose input types are spelled alike name the entity by FQN", async () => {
+  test("mesh_emit_name is left for two exports of one barrel and a duplicate generated type: two actions whose input types are spelled alike name the entity by FQN", async () => {
     const item = "entity :Item\n  attributes\n    uuid :id primary-key\n  actions\n    create :fooBar\n    create :foo_bar\n";
     const error = await generateFiles({ document: documentOf({ "sales/item.mesh.mx": item }), config: configOf("/project", ".mesh") })
       .then(() => undefined, (cause: unknown) => cause);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "Entity sales.Item would generate the type FooBarItemInput twice: for :fooBar and for :foo_bar",
     });
   });
@@ -407,7 +407,7 @@ describe("names across modules", () => {
       expect(actions).toContain(`$castInput(layer, ${validator}, input)`);
     }
     expect(await failure("    create :archive\n    create :archive_\n")).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "Entity sales.Item would generate the type ArchiveItemInput twice: for :archive and for :archive_",
     });
     // A validator always ends in `Schema`, so no action name can give it its input type's name: `:_1st` builds.

@@ -56,7 +56,7 @@ const ruleName = (): CustomTagAttribute => ({ type: "mesh:Atom", required: true,
  * A field parent: a tag whose children are field lines (`attributes`, `event`, `command`, `concept`). It admits a concept
  * use (`Money :total`), whose name no contract can list in advance (a concept is a tag file MX finds by its file name,
  * `concept-file.ts`), so it declares no `children` (ruling D36, OD3). Each field kind's `parents` keeps a misplaced known
- * line an error (`MESH_PARENT_NOT_ALLOWED`), and MX keeps a tagless `&title` one (`MESH_UNKNOWN_TAG`). Every change to one
+ * line an error (`mesh_tag_parent_not_allowed`), and MX keeps a tagless `&title` one (`mesh_tag_unknown`). Every change to one
  * of these contracts builds it through this helper, so `children` stays absent.
  */
 export const fieldParent = (def: CustomTag): CustomTag => {
@@ -170,10 +170,10 @@ function references(lists: string[]): NonNullable<CustomTag["analyze"]> {
         const n = node(a);
         const found = membersOf(a);
         if (n?.type !== "ArrayExpression" || !n.elements?.every((e) => found.has(e)))
-          ctx.report(`\`${key}\` requires a list of member references`, { at: a.loc, code: "MESH_MEMBER_REFERENCE" });
+          ctx.report(`\`${key}\` requires a list of member references`, { at: a.loc, code: "mesh_option_member_reference" });
         // As `types=[]`: an empty list names no action, so what it scopes would cover none.
         else if (!n.elements.length)
-          ctx.report(`\`${key}\` must name at least one action: an empty list covers none`, { at: a.loc, code: "MESH_MEMBER_REFERENCE" });
+          ctx.report(`\`${key}\` must name at least one action: an empty list covers none`, { at: a.loc, code: "mesh_option_member_reference" });
       }
     }
   };
@@ -194,7 +194,7 @@ const options = (type: string) => ({
 });
 const steps = children("set", "when", "load", "run", "publish", "lock", "relate");
 const body = { validate: {}, do: {} };
-/** The action types that take `validate` and `do`. A read writes nothing, so it has no step to run and no write for a check to guard: its contract leaves both out, and either under a read is `MESH_TAG_NOT_ALLOWED`. */
+/** The action types that take `validate` and `do`. A read writes nothing, so it has no step to run and no write for a check to guard: its contract leaves both out, and either under a read is `mesh_tag_not_allowed`. */
 const WRITE_TYPES = ACTION_TYPES.filter((type) => type !== "read");
 // The `member` child MX lowers a tagless `&name` line to (`MESH_DIALECT`). An
 // inline wildcard contract, so no `member` tag is authorable at large; under
@@ -218,12 +218,12 @@ function entityReference(options: readonly string[]): NonNullable<CustomTag["ana
         const a = get(call, option);
         if (!a && option !== "entity") continue;
         if (!isReference(a))
-          ctx.report(`${option} must be an imported identifier (\`List\`) or a member of a namespace import (\`billing.Invoice\`)`, { at: a?.loc, code: "MESH_ENTITY_REFERENCE" });
+          ctx.report(`${option} must be an imported identifier (\`List\`) or a member of a namespace import (\`billing.Invoice\`)`, { at: a?.loc, code: "mesh_option_entity_reference" });
         // a reference is written bare; `(List)`, `List!`, `List as T`, `List satisfies T` and `<T>List` are refused at
         // the value as written (lead, SYN-21). One error per value: a wrapped value that is no reference either (`(getList())`) keeps the
         // error above alone, which says what to write.
         else if (isWrapped(a))
-          ctx.report(`${option} must be the reference alone, with no parentheses, \`!\`, \`as\`, \`satisfies\` or \`<T>\` around it (\`${option}=List\`, \`${option}=billing.Invoice\`)`, { at: a.valueSpan, code: "MESH_ENTITY_REFERENCE" });
+          ctx.report(`${option} must be the reference alone, with no parentheses, \`!\`, \`as\`, \`satisfies\` or \`<T>\` around it (\`${option}=List\`, \`${option}=billing.Invoice\`)`, { at: a.valueSpan, code: "mesh_option_entity_reference" });
       }
     }
   };
@@ -232,8 +232,8 @@ function entityReference(options: readonly string[]): NonNullable<CustomTag["ana
 /**
  * `fields=[:title, :state]` or `fields=:all` on an `expose` line (`notes/spec/other-file-kinds.md`, "Surface files"). MX's
  * contract takes one type per option, so the slot is left open, as `check`'s `message` is, and this hook refuses what is
- * neither: the shape of the list (not a list, empty, repeated) is `MESH_ATOM_LIST` at the option, and an item that is no
- * atom is `MESH_OPTION_VALUE` at the item, in the words `checkAtomSlots` uses for `auto=[read]` (`itemNotAtom`).
+ * neither: the shape of the list (not a list, empty, repeated) is `mesh_option_atom_list` at the option, and an item that is no
+ * atom is `mesh_option_value` at the item, in the words `checkAtomSlots` uses for `auto=[read]` (`itemNotAtom`).
  */
 function exposedFields(calls: readonly TagCall[], ctx: Parameters<NonNullable<CustomTag["analyze"]>>[1]) {
   for (const call of calls) {
@@ -241,12 +241,12 @@ function exposedFields(calls: readonly TagCall[], ctx: Parameters<NonNullable<Cu
     if (!a) continue;
     if (a.kind === "static" && a.node?.type === "mesh:Atom") {
       if (a.value !== "all")
-        ctx.report(`fields takes a list of atoms (\`fields=[:${String(a.value)}]\`) or \`:all\` for every field`, { at: a.loc, code: "MESH_ATOM_LIST" });
+        ctx.report(`fields takes a list of atoms (\`fields=[:${String(a.value)}]\`) or \`:all\` for every field`, { at: a.loc, code: "mesh_option_atom_list" });
       continue;
     }
     const n = node(a);
     if (n?.type !== "ArrayExpression") {
-      ctx.report("fields must be a list of atoms (`fields=[:title, :state]`) or `:all`", { at: a.loc, code: "MESH_ATOM_LIST" });
+      ctx.report("fields must be a list of atoms (`fields=[:title, :state]`) or `:all`", { at: a.loc, code: "mesh_option_atom_list" });
       continue;
     }
     const atoms = atomsOf(a);
@@ -256,12 +256,12 @@ function exposedFields(calls: readonly TagCall[], ctx: Parameters<NonNullable<Cu
       const item = elements[bad] as (Node & { start?: number | null; end?: number | null }) | null | undefined;
       // An empty item (`[:a, , :b]`) has no place of its own: the option is where it is.
       const at = typeof item?.start === "number" && typeof item.end === "number" ? { sourceStart: item.start, sourceEnd: item.end } : a.loc;
-      ctx.report(itemNotAtom("fields", bad, item ?? null), { at, code: "MESH_OPTION_VALUE" });
+      ctx.report(itemNotAtom("fields", bad, item ?? null), { at, code: "mesh_option_value" });
       continue;
     }
     const names = elements.map((e) => String(e!.value));
     if (!names.length || new Set(names).size !== names.length)
-      ctx.report("fields must be non-empty with no repeated values", { at: a.loc, code: "MESH_ATOM_LIST" });
+      ctx.report("fields must be non-empty with no repeated values", { at: a.loc, code: "mesh_option_atom_list" });
   }
 }
 
@@ -292,7 +292,7 @@ const contracts: ContractMap = {
   }),
   // A mixin file's root (`notes/spec/other-file-kinds.md`, "Mixin files"): a block of sections that entities include with
   // `use mixin=Name`, taking only its name. `events` and `commands` are left out of its children on purpose (the spec's
-  // `MESH_TAG_NOT_ALLOWED`), and so is `use` (a mixin includes no mixin).
+  // `mesh_tag_not_allowed`), and so is `use` (a mixin includes no mixin).
   mixin: closed({
     parents: ["#root"],
     attributes: named(),
@@ -335,7 +335,7 @@ const contracts: ContractMap = {
   // An event and a command are files of their own (M6), or declared inline in an owner's section: the line declares one,
   // and its children are field lines, written as attribute lines are (`uuid :invoiceId`). The field kinds are the
   // attribute types, whose contracts list these two as parents (the two are field parents, `fieldParent`); `default`, `unique`, `primary-key`, `on` and `value`
-  // are not options of a field, which the builder reports as `MESH_UNKNOWN_OPTION` (a contract is per tag, so it cannot
+  // are not options of a field, which the builder reports as `mesh_option_unknown` (a contract is per tag, so it cannot
   // tell a field from an attribute).
   event: fieldParent({
     parents: ["#root", "events"],
@@ -374,22 +374,22 @@ const contracts: ContractMap = {
         const preset = get(call, "preset");
         if (preset) {
           if (!isReference(preset))
-            ctx.report("preset must be an imported preset (`preset=MeshRecommended`)", { at: preset.loc, code: "MESH_OPTION_VALUE" });
+            ctx.report("preset must be an imported preset (`preset=MeshRecommended`)", { at: preset.loc, code: "mesh_option_value" });
           else if (isWrapped(preset))
-            ctx.report("preset must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`preset=MeshRecommended`)", { at: preset.valueSpan, code: "MESH_OPTION_VALUE" });
+            ctx.report("preset must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`preset=MeshRecommended`)", { at: preset.valueSpan, code: "mesh_option_value" });
         }
         const mixin = get(call, "mixin");
         if (mixin) {
           if (!isReference(mixin))
-            ctx.report("mixin must be an imported mixin (`mixin=Timestamps`) or a member of a namespace import (`mixin=shared.Audited`)", { at: mixin.loc, code: "MESH_OPTION_VALUE" });
+            ctx.report("mixin must be an imported mixin (`mixin=Timestamps`) or a member of a namespace import (`mixin=shared.Audited`)", { at: mixin.loc, code: "mesh_option_value" });
           else if (isWrapped(mixin))
-            ctx.report("mixin must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`mixin=Timestamps`, `mixin=shared.Audited`)", { at: mixin.valueSpan, code: "MESH_OPTION_VALUE" });
+            ctx.report("mixin must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`mixin=Timestamps`, `mixin=shared.Audited`)", { at: mixin.valueSpan, code: "mesh_option_value" });
         }
       }
     },
   }),
   // `severity :rule level=:error` re-grades a rule; `disable :rule` switches it off. A rule name may hold hyphens
-  // (`:service-touches-one-entity`), and which names are rules is the builder's check (`MESH_UNKNOWN_RULE`), so a
+  // (`:service-touches-one-entity`), and which names are rules is the builder's check (`mesh_architecture_unknown_rule`), so a
   // misspelt or camelCase name gets the nearest rule's name instead of MX's pattern error.
   severity: closed({
     parents: ["architecture"],
@@ -452,7 +452,7 @@ const contracts: ContractMap = {
   }),
   // `uses entity=Task actions=[:complete, :read]` (OD-5): the entity, written as `belongs-to entity=` writes it, and the
   // actions of it the operation may call, by atom. MX's type check refuses a list that is no list (`actions=:read`) and
-  // an item that is no atom (`[&x]`, `["read"]`) as `MESH_OPTION_VALUE`, so only the empty list reaches the hook; a
+  // an item that is no atom (`[&x]`, `["read"]`) as `mesh_option_value`, so only the empty list reaches the hook; a
   // repeated atom is the builder's, at the second one.
   uses: closed({
     parents: ["operation"],
@@ -462,7 +462,7 @@ const contracts: ContractMap = {
       for (const call of calls) {
         const list = get(call, "actions");
         if (list && node(list)?.type === "ArrayExpression" && !node(list)?.elements?.length)
-          ctx.report("actions must list at least one action of the entity, as atoms (`actions=[:complete]`)", { at: list.loc, code: "MESH_ATOM_LIST" });
+          ctx.report("actions must list at least one action of the entity, as atoms (`actions=[:complete]`)", { at: list.loc, code: "mesh_option_atom_list" });
       }
     },
   }),
@@ -499,7 +499,7 @@ const contracts: ContractMap = {
           ? (a.value.nodes ?? []).find((each) => each.type === "mesh:Atom" && (each.forward as Node).value === "read")
           : undefined;
         if (read)
-          ctx.report("`types=` lists `:read`, and a read runs neither `validate` nor `do`, so an always block never applies to it; remove `:read`", { at: read.span, code: "MESH_OPTION_VALUE" });
+          ctx.report("`types=` lists `:read`, and a read runs neither `validate` nor `do`, so an always block never applies to it; remove `:read`", { at: read.span, code: "mesh_option_value" });
       }
     },
   }),
@@ -513,7 +513,7 @@ const contracts: ContractMap = {
   validate: closed({
     parents: [...WRITE_TYPES, "always"],
     // `publish` is no `validate` line: the contract admits it where it is written wrongly, so that the build says why
-    // (`MESH_PUBLISH`, `front-end/build.ts`) instead of calling it an unknown tag. A `when` line nests checks under a condition.
+    // (`mesh_event_publish`, `front-end/build.ts`) instead of calling it an unknown tag. A `when` line nests checks under a condition.
     children: children("check", "when", "publish"),
   }),
   // The entity's named checks: each line declares one, which a `validate` block uses with `check &name`.
@@ -543,10 +543,10 @@ const contracts: ContractMap = {
         if (type === "ArrowFunctionExpression" || type === "FunctionExpression") continue;
         const s = a as { kind: string; value?: unknown; node?: unknown };
         if (s.kind === "static" && typeof s.value === "string" && !s.node) {
-          if (!s.value.trim()) ctx.report("message cannot be empty", { at: a.loc, code: "MESH_TEXT" });
+          if (!s.value.trim()) ctx.report("message cannot be empty", { at: a.loc, code: "mesh_option_text" });
           continue;
         }
-        ctx.report("message is text (`message=\"the order is empty\"`) or a function (`message=({ self }) => ...`)", { at: a.loc, code: "MESH_OPTION_VALUE" });
+        ctx.report("message is text (`message=\"the order is empty\"`) or a function (`message=({ self }) => ...`)", { at: a.loc, code: "mesh_option_value" });
       }
     },
   }),
@@ -580,8 +580,8 @@ const contracts: ContractMap = {
   }),
   // `publish=() => new InvoicePaid({ ... })` raises an event (M6, `notes/spec/events-and-commands.md`, "Publishing"): the
   // function's value is the event's instance. It is a step of `do`, and of a `when` in one; `validate` and a `check` take
-  // it only to refuse it, `MESH_PUBLISH`. The value is untyped here so that a value that is no function is `MESH_PUBLISH`
-  // alone, from the hook below, and not also `MESH_EXPRESSION`.
+  // it only to refuse it, `mesh_event_publish`. The value is untyped here so that a value that is no function is `mesh_event_publish`
+  // alone, from the hook below, and not also `mesh_option_expression`.
   publish: closed({
     parents: ["do", "when", "validate", "check"],
     attributes: { value: { required: true } },
@@ -591,19 +591,19 @@ const contracts: ContractMap = {
         if (!a) continue;
         const type = node(a)?.type;
         if (type !== "ArrowFunctionExpression" && type !== "FunctionExpression")
-          ctx.report("this value is no function: a `publish` raises the event its function returns, as in `publish=() => new InvoicePaid({ ... })`", { at: a.loc, code: "MESH_PUBLISH" });
+          ctx.report("this value is no function: a `publish` raises the event its function returns, as in `publish=() => new InvoicePaid({ ... })`", { at: a.loc, code: "mesh_event_publish" });
       }
     },
   }),
-  // `lock &version`: an optimistic lock (ADR-0100). The member is the whole line; a value after it is MX's `MESH_SYNTAX`,
-  // and `optional` lets a call leave the version out. Under a step `when` the builder refuses it (`MESH_LOCK_STEP`).
+  // `lock &version`: an optimistic lock (ADR-0100). The member is the whole line; a value after it is MX's `mesh_syntax_invalid`,
+  // and `optional` lets a call leave the version out. Under a step `when` the builder refuses it (`mesh_action_lock_step`).
   lock: closed({
     parents: ["do", "when"],
     attributes: { member: member(true), optional: flag() },
   }),
   // `relate &tracks create=:add update=:rename destroy=:remove`: the rows of a has-many from the caller's list (ADR-0100).
   // Each option names an action of the target entity; the builder requires at least one and refuses one under a step
-  // `when` or in an `always` block (`MESH_RELATE_STEP`), and `checkLockRelate` resolves the names.
+  // `when` or in an `always` block (`mesh_action_relate_step`), and `checkLockRelate` resolves the names.
   relate: closed({
     parents: ["do", "when"],
     attributes: { member: member(true), create: atom(), update: atom(), destroy: atom() },
@@ -647,10 +647,10 @@ for (const type of ATTRIBUTE_TYPES)
       for (const call of calls) {
         const match = get(call, "match");
         if (match && node(match)?.type !== "RegExpLiteral")
-          ctx.report("match must be a regular expression", { at: match.loc, code: "MESH_ATTRIBUTE_RULE" });
+          ctx.report("match must be a regular expression", { at: match.loc, code: "mesh_model_attribute_rule" });
         const values = get(call, "values");
         if (values && node(values)?.type !== "ArrayExpression")
-          ctx.report("values must be a list of atoms", { at: values.loc, code: "MESH_ENUM_VALUES" });
+          ctx.report("values must be a list of atoms", { at: values.loc, code: "mesh_option_enum_values" });
       }
     },
   });
@@ -670,32 +670,32 @@ for (const kind of RELATIONSHIP_KINDS)
 /**
  * `on=` answers a command (`notes/spec/events-and-commands.md`, "Answering a command"): the command's imported identifier
  * (`on=PayInvoice`) or a member of a namespace import (`on=billing.PayInvoice`). Every shape that is not that is
- * `MESH_UNKNOWN_COMMAND`, as the spec has it for an `on=` that names anything but an imported command; which import it is
+ * `mesh_reference_unknown_command`, as the spec has it for an `on=` that names anything but an imported command; which import it is
  * and what that file declares is the build's to resolve. A `read` has no `on=`, so MX refuses it there, and the name is
- * optional on the other three (a command names the action), with neither a `MESH_NAME`.
+ * optional on the other three (a command names the action), with neither a `mesh_name_invalid`.
  */
 function answers(calls: readonly TagCall[], ctx: Parameters<NonNullable<CustomTag["analyze"]>>[1]) {
   for (const call of calls) {
     const a = get(call, "on");
     if (!a && !get(call, "name"))
-      ctx.report(`an action needs a name or \`on=\`: write \`${call.name} :name\`, or \`${call.name} on=PayInvoice\` to take the name from the command`, { at: call.loc, code: "MESH_NAME" });
+      ctx.report(`an action needs a name or \`on=\`: write \`${call.name} :name\`, or \`${call.name} on=PayInvoice\` to take the name from the command`, { at: call.loc, code: "mesh_name_invalid" });
     if (!a) continue;
     if (!isReference(a))
-      ctx.report("on must be an imported command (`on=PayInvoice`) or a member of a namespace import (`on=billing.PayInvoice`)", { at: a.loc, code: "MESH_UNKNOWN_COMMAND" });
+      ctx.report("on must be an imported command (`on=PayInvoice`) or a member of a namespace import (`on=billing.PayInvoice`)", { at: a.loc, code: "mesh_reference_unknown_command" });
     else if (isWrapped(a))
-      ctx.report("on must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`on=PayInvoice`, `on=billing.PayInvoice`)", { at: a.valueSpan, code: "MESH_UNKNOWN_COMMAND" });
+      ctx.report("on must be the reference alone, with no parentheses, `!`, `as`, `satisfies` or `<T>` around it (`on=PayInvoice`, `on=billing.PayInvoice`)", { at: a.valueSpan, code: "mesh_reference_unknown_command" });
   }
 }
-/** A read answers no command (`on=` is no option of it), so a read line with no name has nothing to be named after: `MESH_NAME`, as for the other three. */
+/** A read answers no command (`on=` is no option of it), so a read line with no name has nothing to be named after: `mesh_name_invalid`, as for the other three. */
 function namedRead(calls: readonly TagCall[], ctx: Parameters<NonNullable<CustomTag["analyze"]>>[1]) {
   for (const call of calls)
     if (!get(call, "name"))
-      ctx.report("an action needs a name: write `read :name`; `actions auto=[:read]` generates the plain read", { at: call.loc, code: "MESH_NAME" });
+      ctx.report("an action needs a name: write `read :name`; `actions auto=[:read]` generates the plain read", { at: call.loc, code: "mesh_name_invalid" });
 }
 for (const kind of ACTION_TYPES)
   contracts[kind] = closed({
     parents: ["actions"],
-    // The name is optional in every contract so that a line without one is `MESH_NAME` from the hook, not MX's `MESH_MISSING_OPTION`.
+    // The name is optional in every contract so that a line without one is `mesh_name_invalid` from the hook, not MX's `mesh_option_missing`.
     attributes: kind === "read"
       ? { name: atom(), filter: fn() }
       : { name: atom(), on: { type: "expression" } },
@@ -707,9 +707,9 @@ for (const kind of ACTION_TYPES)
   });
 /**
  * A rollup's `filter=` takes exactly one parameter, a plain identifier: the record the path reaches (`(line) => ...`,
- * ruling D33, OD6). Two parameters or more is `MESH_EXPRESSION`, the catalogue's form for a function with a second
- * parameter; no parameter, a pattern (`({ self })`), a rest element or a default value is `MESH_ROLLUP_FILTER`, at the
- * parameter list. That the value is a function as written is the universal check's (`MESH_EXPRESSION`).
+ * ruling D33, OD6). Two parameters or more is `mesh_option_expression`, the catalogue's form for a function with a second
+ * parameter; no parameter, a pattern (`({ self })`), a rest element or a default value is `mesh_relationship_rollup_filter`, at the
+ * parameter list. That the value is a function as written is the universal check's (`mesh_option_expression`).
  */
 function rollupFilterParameter(call: TagCall, ctx: Parameters<NonNullable<CustomTag["analyze"]>>[1]) {
   const a = get(call, "filter");
@@ -719,15 +719,15 @@ function rollupFilterParameter(call: TagCall, ctx: Parameters<NonNullable<Custom
   const spanOf = (from: { start?: number } | undefined, to: { start?: number; end?: number } | undefined) =>
     typeof from?.start === "number" && typeof (to?.end ?? to?.start) === "number" ? { sourceStart: from.start, sourceEnd: (to!.end ?? to!.start)! } : a.loc;
   if (params.length > 1) {
-    ctx.report(`filter takes one parameter, the record the path reaches, and this function has ${params.length}`, { at: spanOf(params[1], params.at(-1)), code: "MESH_EXPRESSION" });
+    ctx.report(`filter takes one parameter, the record the path reaches, and this function has ${params.length}`, { at: spanOf(params[1], params.at(-1)), code: "mesh_option_expression" });
     return;
   }
   const param = params[0];
   if (param?.type !== "Identifier")
-    ctx.report(`filter takes one parameter, the record the path reaches: write filter=(<name>) => ...`, { at: param ? spanOf(param, param) : spanOf(fn, fn.body), code: "MESH_ROLLUP_FILTER" });
+    ctx.report(`filter takes one parameter, the record the path reaches: write filter=(<name>) => ...`, { at: param ? spanOf(param, param) : spanOf(fn, fn.body), code: "mesh_relationship_rollup_filter" });
   // A scope root's name would stand for the record and for the root at once (`&x` is a member of `self`).
   else if (SCOPE_ROOTS.has(param.name!))
-    ctx.report(`filter's parameter is the record the path reaches, and \`${param.name}\` is a scope name: call it after the record, filter=(line) => ...`, { at: spanOf(param, param), code: "MESH_ROLLUP_FILTER" });
+    ctx.report(`filter's parameter is the record the path reaches, and \`${param.name}\` is a scope name: call it after the record, filter=(line) => ...`, { at: spanOf(param, param), code: "mesh_relationship_rollup_filter" });
 }
 /** The scope roots of a function in an entity file (`SCOPE_NAMES` in `expression.ts`, which this file does not import). */
 const SCOPE_ROOTS: ReadonlySet<string> = new Set(["self", "input", "actor", "context", "before"]);
@@ -744,7 +744,7 @@ for (const kind of ROLLUPS)
         if (!a) continue;
         const literal = node(a);
         // An atom is no string: a bare one (`of=:lines`) arrives static with its `mesh:Atom` node; one inside an expression
-        // is one of the expression's `mesh:Atom` nodes, found by its forward (`Expr.nodes`). Either is MESH_ROLLUP_PATH.
+        // is one of the expression's `mesh:Atom` nodes, found by its forward (`Expr.nodes`). Either is mesh_relationship_rollup_path.
         const atom = a.kind === "static"
           ? a.node?.type === "mesh:Atom"
           : (a.kind === "dynamic" || a.kind === "bound") && (a.value.nodes ?? []).some((each) => each.forward === literal);
@@ -753,10 +753,10 @@ for (const kind of ROLLUPS)
           const path = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(written) ? written : undefined;
           ctx.report(
             `of takes a member reference, not a string: ${path ? `write of=&${path}` : "write of=&relationship for a count, of=&relationship.attribute for the others"}`,
-            { at: a.loc, code: "MESH_ROLLUP_PATH_STRING" },
+            { at: a.loc, code: "mesh_relationship_rollup_path_string" },
           );
         } else if (!isMemberPath(node(a), membersOf(a)))
-          ctx.report("of takes a member reference: &relationship for a count, &relationship.attribute for the others", { at: a.loc, code: "MESH_ROLLUP_PATH" });
+          ctx.report("of takes a member reference: &relationship for a count, &relationship.attribute for the others", { at: a.loc, code: "mesh_relationship_rollup_path" });
       }
     },
   });
@@ -786,19 +786,19 @@ function handles(calls: readonly TagCall[], ctx: Parameters<NonNullable<CustomTa
     if (!a) continue; // MX reports the missing required option
     const n = node(a);
     if (n?.type !== "ArrayExpression") {
-      if (!isReference(a)) ctx.report(HANDLES_SHAPE, { at: a.loc, code: "MESH_UNKNOWN_EVENT" });
-      else if (isWrapped(a)) ctx.report(HANDLES_WRAPPED, { at: a.valueSpan, code: "MESH_UNKNOWN_EVENT" });
+      if (!isReference(a)) ctx.report(HANDLES_SHAPE, { at: a.loc, code: "mesh_reference_unknown_event" });
+      else if (isWrapped(a)) ctx.report(HANDLES_WRAPPED, { at: a.valueSpan, code: "mesh_reference_unknown_event" });
       continue;
     }
     // A wrapper around the whole list (`([A])`, `[A] as any`) is MX's to strip, as around one reference: the written value
     // (`valueSpan`) then differs from the lowered one.
     if (isWrapped(a)) {
-      ctx.report(HANDLES_WRAPPED, { at: a.valueSpan, code: "MESH_UNKNOWN_EVENT" });
+      ctx.report(HANDLES_WRAPPED, { at: a.valueSpan, code: "mesh_reference_unknown_event" });
       continue;
     }
     const items = (n.elements ?? []) as (Item | null)[];
     if (items.length === 0) {
-      ctx.report("on must list at least one event: `on=[InvoicePaid]`", { at: a.loc, code: "MESH_UNKNOWN_EVENT" });
+      ctx.report("on must list at least one event: `on=[InvoicePaid]`", { at: a.loc, code: "mesh_reference_unknown_event" });
       continue;
     }
     const members = membersOf(a);
@@ -807,7 +807,7 @@ function handles(calls: readonly TagCall[], ctx: Parameters<NonNullable<CustomTa
     // A hole (`[A, , B]`) has no node, and is no reference.
     const bad = items.find((item) => !item || !isReferenceNode(item, members));
     if (bad !== undefined) {
-      ctx.report(HANDLES_SHAPE, { at: spanOf(bad), code: "MESH_UNKNOWN_EVENT" });
+      ctx.report(HANDLES_SHAPE, { at: spanOf(bad), code: "mesh_reference_unknown_event" });
       continue;
     }
     const value = (a as Extract<Attr, { kind: "dynamic" }>).value;
@@ -833,8 +833,8 @@ function handles(calls: readonly TagCall[], ctx: Parameters<NonNullable<CustomTa
       // Before the first item there is no comma; between two there is one; after the last there is at most one.
       const wrappedBefore = index > 0 && head.trim() !== "";
       const wrappedAfter = index === 0 ? gap.trim() !== "" : index < list.length ? comma === -1 || tail.trim() !== "" : tail.trim() !== "";
-      if (wrappedBefore) { ctx.report(HANDLES_WRAPPED, { at: spanOf(list[index - 1]), code: "MESH_UNKNOWN_EVENT" }); break; }
-      if (wrappedAfter) { ctx.report(HANDLES_WRAPPED, { at: spanOf(list[Math.min(index, list.length - 1)]), code: "MESH_UNKNOWN_EVENT" }); break; }
+      if (wrappedBefore) { ctx.report(HANDLES_WRAPPED, { at: spanOf(list[index - 1]), code: "mesh_reference_unknown_event" }); break; }
+      if (wrappedAfter) { ctx.report(HANDLES_WRAPPED, { at: spanOf(list[Math.min(index, list.length - 1)]), code: "mesh_reference_unknown_event" }); break; }
     }
   }
 }
@@ -842,7 +842,7 @@ for (const kind of ["process", "listen"] as const)
   contracts[kind] = closed({
     parents: ["handlers"],
     attributes: {
-      // Required: a line with no name is MX's `MESH_MISSING_OPTION`, as for every declaration but an action (errors.md §12).
+      // Required: a line with no name is MX's `mesh_option_missing`, as for every declaration but an action (errors.md §12).
       name: atom(true),
       // One event reference or a list of them: `handles` checks the shape, the builder resolves each.
       on: { type: "expression", required: true },
@@ -869,7 +869,7 @@ export const SYNTAX_MESSAGES = Object.freeze({
 // Every check reports through `ctx.report` (MX 0.1.0-alpha.38, `@unstable`), which does not end the hook, so a file
 // shows every bad line of a tag, not only the first (`ctx.fail` throws). One error per option: once an option is
 // reported, the next option is checked. The tag's own hook then sees each call without the options reported here, so it
-// does not report the same option again in other words (`values=x`: `MESH_ATOM_LIST` here, `MESH_ENUM_VALUES` there),
+// does not report the same option again in other words (`values=x`: `mesh_option_atom_list` here, `mesh_option_enum_values` there),
 // and still checks the line's other options (`string :b value=x match=y` reports both). Two exceptions: a call with tag
 // parameters or a variable binding is not handed on at all, since none of its options is a declaration; and a reported
 // `name=` stays on the call, since the hooks only test that a name is present (`answers`, `namedRead`) and would
@@ -880,7 +880,7 @@ for (const contract of Object.values(contracts)) {
     const clean: TagCall[] = [];
     for (const call of calls) {
       if (call.params.length || call.var) {
-        ctx.report(SYNTAX_MESSAGES.params, { at: call.loc, code: "MESH_SYNTAX" });
+        ctx.report(SYNTAX_MESSAGES.params, { at: call.loc, code: "mesh_syntax_invalid" });
         continue;
       }
       const reported = new Set<Attr>();
@@ -890,7 +890,7 @@ for (const contract of Object.values(contracts)) {
         const a = get(call, key);
         if (!a) continue;
         if (a.kind === "bound") {
-          ctx.report(SYNTAX_MESSAGES.bound, { at: a.loc, code: "MESH_SYNTAX" });
+          ctx.report(SYNTAX_MESSAGES.bound, { at: a.loc, code: "mesh_syntax_invalid" });
           reported.add(a);
           continue;
         }
@@ -901,7 +901,7 @@ for (const contract of Object.values(contracts)) {
             n?.type ?? "",
           )
         ) {
-          ctx.report(`${key} must be a function as written`, { at: a.loc, code: "MESH_EXPRESSION" });
+          ctx.report(`${key} must be a function as written`, { at: a.loc, code: "mesh_option_expression" });
           reported.add(a);
           continue;
         }
@@ -910,13 +910,13 @@ for (const contract of Object.values(contracts)) {
           declaration.type === "mesh:Atom" &&
           !(a.kind === "static" && a.node?.type === "mesh:Atom")
         ) {
-          ctx.report(SYNTAX_MESSAGES.name, { at: a.loc, code: "MESH_NAME" });
+          ctx.report(SYNTAX_MESSAGES.name, { at: a.loc, code: "mesh_name_invalid" });
           reported.add(a);
           continue;
         }
         if (["auto", "types", "values"].includes(key)) {
           if (n?.type !== "ArrayExpression") {
-            ctx.report(`${key} must be a list of atoms`, { at: a.loc, code: "MESH_ATOM_LIST" });
+            ctx.report(`${key} must be a list of atoms`, { at: a.loc, code: "mesh_option_atom_list" });
             reported.add(a);
             continue;
           }
@@ -926,7 +926,7 @@ for (const contract of Object.values(contracts)) {
           const atoms = atomsOf(a);
           const names = (n.elements ?? []).flatMap((e) => (e && atoms.has(e) && typeof e.value === "string" ? [e.value] : []));
           if (!n.elements?.length || new Set(names).size !== names.length) {
-            ctx.report(`${key} must be non-empty with no repeated values`, { at: a.loc, code: "MESH_ATOM_LIST" });
+            ctx.report(`${key} must be non-empty with no repeated values`, { at: a.loc, code: "mesh_option_atom_list" });
             reported.add(a);
             continue;
           }
@@ -936,7 +936,7 @@ for (const contract of Object.values(contracts)) {
           a.kind === "static" &&
           !a.value.trim()
         ) {
-          ctx.report(`${key} cannot be empty`, { at: a.loc, code: "MESH_TEXT" });
+          ctx.report(`${key} cannot be empty`, { at: a.loc, code: "mesh_option_text" });
           reported.add(a);
         }
       }

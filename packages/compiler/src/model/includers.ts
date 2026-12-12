@@ -33,7 +33,7 @@ export function includerTagger(diagnostics: readonly Diagnostic[]): (entity?: { 
 }
 
 /** A code whose message names its entity already: reported per includer, never prefixed. */
-const NAMES_ITS_ENTITY: ReadonlySet<string> = new Set(["MESH_UNKNOWN_MEMBER"]);
+const NAMES_ITS_ENTITY: ReadonlySet<string> = new Set(["mesh_reference_unknown_member"]);
 
 const listed = (names: readonly string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 

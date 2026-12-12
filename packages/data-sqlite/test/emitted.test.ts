@@ -75,7 +75,7 @@ export const ownerMatches: Equal<typeof tables.owners.$inferSelect, Owner> = tru
 export const strict: Equal<typeof tables.samples.$inferSelect, Omit<Sample, "dueOn"> & { dueOn: string }> = false;
 export const map: Equal<keyof typeof tables, "owners" | "samples"> = true;
 `);
-  // Owner has the auto read a relationship load needs (`MESH_ON_LOAD`), so the generated files reach `@meshfw/runtime`,
+  // Owner has the auto read a relationship load needs (`mesh_action_on_load`), so the generated files reach `@meshfw/runtime`,
   // whose sources import with `.ts`.
   const tsc = join(import.meta.dir, "../../../node_modules/.bin/tsc");
   const result = Bun.spawnSync([tsc, "--ignoreConfig", "--noEmit", "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck", "--allowImportingTsExtensions",

@@ -16,7 +16,7 @@ export const declarationsGenerator: Generator<DeclarationView> = {
     const paths = new Set<string>();
     return declarationsOf(input.document).map((declaration) => {
       const path = `${outputPrefix(input.config)}/${declarationPath(declaration)}.ts`;
-      if (paths.has(path.toLowerCase())) throw emitError("MESH_EMIT_PATH", `Generated path collision: ${path}`, declaration.position);
+      if (paths.has(path.toLowerCase())) throw emitError("mesh_emit_path", `Generated path collision: ${path}`, declaration.position);
       paths.add(path.toLowerCase());
       return { path, view: declarationView(declaration, input.document) };
     });

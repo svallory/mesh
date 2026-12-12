@@ -74,7 +74,7 @@ test("an adapter generator writing a core path is the existing ownership error",
   await expect(generateFiles({ config, document: document! }, build)).rejects.toThrow('Emitters "model-json" and "clashing" both write ".mesh/model.json"');
 });
 
-test("an adapter generator producing a path that is not project-relative is MESH_EMIT_PATH at mesh.config.ts; a project-relative one is kept", async () => {
+test("an adapter generator producing a path that is not project-relative is mesh_emit_path at mesh.config.ts; a project-relative one is kept", async () => {
   const config = await project("fake-mesh-adapter/build");
   const { document } = await loadProject(config);
   const producing = (path: string) => ({ generators: [{ ...fakeGenerator, name: "rogue", views: () => [{ path, view: { names: [] } }] }] });
@@ -83,7 +83,7 @@ test("an adapter generator producing a path that is not project-relative is MESH
     expect(error, path).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic, path).toEqual({
       severity: "error",
-      code: "MESH_EMIT_PATH",
+      code: "mesh_emit_path",
       message: `Emitter "rogue" produced the path "${path}", which is not a project-relative path`,
       position: at,
       hint: "Report this emitter bug: a generated path must be relative to the project root",
@@ -110,10 +110,10 @@ test.each([
   ["@acme/mesh-data/build", false, "@acme/mesh-data"],
   // Installed, but this version has no such export.
   ["fake-mesh-adapter/missing-build", true, "fake-mesh-adapter"],
-] as const)("MESH_ADAPTER_BUILD: %s cannot be resolved (installed: %s); the message names both causes", async (specifier, install, pkg) => {
+] as const)("mesh_config_adapter_build: %s cannot be resolved (installed: %s); the message names both causes", async (specifier, install, pkg) => {
   const config = await project(specifier, install);
   expect(await loadAdapterBuild(config)).toEqual({ build: null, diagnostics: [{
-    severity: "error", code: "MESH_ADAPTER_BUILD", message: unresolved(specifier, pkg), position: at,
+    severity: "error", code: "mesh_config_adapter_build", message: unresolved(specifier, pkg), position: at,
     hint: "Install the package of the data adapter that mesh.config.ts names, in a version that has this build entry",
   }] });
 });
@@ -122,12 +122,12 @@ test.each([
   ["fake-mesh-adapter/no-default", "has no default export of an AdapterBuild object"],
   ["fake-mesh-adapter/not-generators", "default export has no `generators` array"],
   ["fake-mesh-adapter/throws", "cannot be loaded: Error: adapter exploded"],
-])("MESH_ADAPTER_BUILD: %s is not a valid build half", async (specifier, problem) => {
+])("mesh_config_adapter_build: %s is not a valid build half", async (specifier, problem) => {
   const config = await project(specifier);
   const { build, diagnostics } = await loadAdapterBuild(config);
   expect(build).toBeNull();
   expect(diagnostics).toHaveLength(1);
-  expect(diagnostics[0]).toMatchObject({ code: "MESH_ADAPTER_BUILD", position: at, message: `the data adapter's build entry "${specifier}" ${problem}` });
+  expect(diagnostics[0]).toMatchObject({ code: "mesh_config_adapter_build", position: at, message: `the data adapter's build entry "${specifier}" ${problem}` });
 });
 
 const V = "views() { return []; }";
@@ -146,7 +146,7 @@ test.each([
   ['{ generators: [], commands: { "db push": "push" } }', 'command "db push" is not a function'],
   ...RESERVED_COMMAND_WORDS.map((word) => [`{ generators: [], commands: { "${word} all": async () => 0 } }`, `command "${word} all" starts with "${word}", which the mesh command reserves`]),
   ['{ generators: [], commands: { "migrate": async () => 0 } }', 'command "migrate" starts with "migrate", which the mesh command reserves'],
-])("MESH_ADAPTER_BUILD: shape %s", async (shape, problem) => {
+])("mesh_config_adapter_build: shape %s", async (shape, problem) => {
   const config = await project("./adapter.ts", false);
   await writeFile(resolve(config.root, "adapter.ts"), `export default ${shape};\n`);
   const { diagnostics } = await loadAdapterBuild(config);

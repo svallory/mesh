@@ -68,7 +68,7 @@ export function isPathSegment(value: string): boolean {
 export function pathSegment(name: Spanned<string>): string {
   if (!isPathSegment(name.value)) {
     throw emitError(
-      "MESH_EMIT_PATH",
+      "mesh_emit_path",
       `Name "${name.value}" cannot be used in a generated file path`,
       name.position,
       "Use one name for the generated file: no `/` or `\\`, no NUL, no line break, and not `.` or `..`",

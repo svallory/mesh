@@ -45,61 +45,61 @@ describe("the lock line's syntax (MX)", () => {
     expect(codes("lock &version optional")).toEqual([]);
   });
   test.each([
-    ["a value after the member", "lock &version=1", "MESH_SYNTAX"],
-    ["two members", "lock &version &body", "MESH_SYNTAX"],
-    ["an atom", "lock :version", "MESH_UNKNOWN_OPTION"],
-    ["a string, the old spelling", 'lock="version"', "MESH_UNKNOWN_OPTION"],
-    ["no member", "lock", "MESH_MISSING_OPTION"],
-    ["an unknown member", "lock &nope", "MESH_UNKNOWN_MEMBER"],
+    ["a value after the member", "lock &version=1", "mesh_syntax_invalid"],
+    ["two members", "lock &version &body", "mesh_syntax_invalid"],
+    ["an atom", "lock :version", "mesh_option_unknown"],
+    ["a string, the old spelling", 'lock="version"', "mesh_option_unknown"],
+    ["no member", "lock", "mesh_option_missing"],
+    ["an unknown member", "lock &nope", "mesh_reference_unknown_member"],
   ])("%s is %s", (_, step, code) => {
     expect(codes(step).map(([c]) => c)).toEqual([code]);
   });
-  test("under `validate` it is MESH_TAG_NOT_ALLOWED", () => {
-    expect(built("    update :edit\n      validate\n        lock &version\n").diagnostics.map((d) => d.code)).toEqual(["MESH_TAG_NOT_ALLOWED"]);
+  test("under `validate` it is mesh_tag_not_allowed", () => {
+    expect(built("    update :edit\n      validate\n        lock &version\n").diagnostics.map((d) => d.code)).toEqual(["mesh_tag_not_allowed"]);
   });
-  test("under a `validate` `when` and under a `check` it is MESH_TAG_NOT_ALLOWED", () => {
-    expect(built("    update :edit\n      validate\n        when=() => true\n          lock &version\n").diagnostics.map((d) => d.code)).toEqual(["MESH_TAG_NOT_ALLOWED"]);
-    expect(built('    update :edit\n      validate\n        check :fresh that=() => true code="f" message="f"\n          lock &version\n').diagnostics.map((d) => d.code)).toEqual(["MESH_TAG_NOT_ALLOWED"]);
+  test("under a `validate` `when` and under a `check` it is mesh_tag_not_allowed", () => {
+    expect(built("    update :edit\n      validate\n        when=() => true\n          lock &version\n").diagnostics.map((d) => d.code)).toEqual(["mesh_tag_not_allowed"]);
+    expect(built('    update :edit\n      validate\n        check :fresh that=() => true code="f" message="f"\n          lock &version\n').diagnostics.map((d) => d.code)).toEqual(["mesh_tag_not_allowed"]);
   });
   test("`optional` stays a command field's option everywhere else", () => {
-    expect(built("    update :edit\n      input\n        integer :n optional\n").diagnostics.map((d) => d.code)).toEqual(["MESH_UNKNOWN_OPTION"]);
+    expect(built("    update :edit\n      input\n        integer :n optional\n").diagnostics.map((d) => d.code)).toEqual(["mesh_option_unknown"]);
   });
 });
 
-describe("MESH_LOCK_STEP", () => {
+describe("mesh_action_lock_step", () => {
   test("a lock in a create's own `do`", () => {
     expect(found(built("    create :make\n      do\n        lock &version\n").diagnostics)).toEqual([
-      ["MESH_LOCK_STEP", 15, 8, "create :make of Note has a `lock` step, and a create has no stored version to compare: a lock guards an update or a destroy"],
+      ["mesh_action_lock_step", 15, 8, "create :make of Note has a `lock` step, and a create has no stored version to compare: a lock guards an update or a destroy"],
     ]);
   });
   test("a lock under a step `when`, which is dropped", () => {
     const result = built("    update :edit\n      do\n        when=() => true\n          lock &version\n");
     expect(found(result.diagnostics)).toEqual([
-      ["MESH_LOCK_STEP", 16, 10, "a `lock` step under `when` would guard some calls and not others: it is written directly under `do`"],
+      ["mesh_action_lock_step", 16, 10, "a `lock` step under `when` would guard some calls and not others: it is written directly under `do`"],
     ]);
   });
   test("a lock in an `always` block with no scope, reported once at its line", () => {
     expect(found(built("    always\n      do\n        lock &version\n    update :edit\n    update :other\n").diagnostics)).toEqual([
-      ["MESH_LOCK_STEP", 15, 8, "the `always` block at line 13 has no `types=` or `actions=`, so it covers every action, and has a `lock` step, and a lock guards only an update or a destroy"],
+      ["mesh_action_lock_step", 15, 8, "the `always` block at line 13 has no `types=` or `actions=`, so it covers every action, and has a `lock` step, and a lock guards only an update or a destroy"],
     ]);
   });
   test("a lock in an `always` block whose scope covers a create, by type or by name (the auto create too)", () => {
     expect(found(built("    always types=[:create, :update]\n      do\n        lock &version\n    update :edit\n").diagnostics)).toEqual([
-      ["MESH_LOCK_STEP", 15, 8, "the `always` block at line 13 covers create :create of Note, and has a `lock` step, and a lock guards only an update or a destroy"],
+      ["mesh_action_lock_step", 15, 8, "the `always` block at line 13 covers create :create of Note, and has a `lock` step, and a lock guards only an update or a destroy"],
     ]);
     expect(built("    always actions=[&make, &edit]\n      do\n        lock &version\n    create :make\n    update :edit\n").diagnostics.map((d) => [d.code, d.message])).toEqual([
-      ["MESH_LOCK_STEP", "the `always` block at line 13 covers create :make of Note, and has a `lock` step, and a lock guards only an update or a destroy"],
+      ["mesh_action_lock_step", "the `always` block at line 13 covers create :make of Note, and has a `lock` step, and a lock guards only an update or a destroy"],
     ]);
   });
   test("two locks reaching one action: at the later line, naming the block", () => {
     expect(found(built("    always types=[:update]\n      do\n        lock &version\n    update :edit\n      do\n        lock &version\n").diagnostics)).toEqual([
-      ["MESH_LOCK_STEP", 18, 8, "update :edit of Note has two `lock` steps (line 15 through the `always` block at line 13 and line 18): an action compares one version"],
+      ["mesh_action_lock_step", 18, 8, "update :edit of Note has two `lock` steps (line 15 through the `always` block at line 13 and line 18): an action compares one version"],
     ]);
-    expect(found(built("    update :edit\n      do\n        lock &version\n        lock &version\n").diagnostics).map(([code, l]) => [code, l])).toEqual([["MESH_LOCK_STEP", 16]]);
+    expect(found(built("    update :edit\n      do\n        lock &version\n        lock &version\n").diagnostics).map(([code, l]) => [code, l])).toEqual([["mesh_action_lock_step", 16]]);
   });
 });
 
-describe("MESH_LOCK_MEMBER", () => {
+describe("mesh_action_lock_member", () => {
   test.each([
     ["a string attribute", "body", "a string attribute"],
     ["a nullable integer", "maybe", "a nullable integer attribute"],
@@ -108,26 +108,26 @@ describe("MESH_LOCK_MEMBER", () => {
     ["a computed field", "twice", "a computed field"],
   ])("the member is %s", (_, member, what) => {
     expect(found(built(`    update :edit\n      do\n        lock &${member}\n`).diagnostics)).toEqual([
-      ["MESH_LOCK_MEMBER", 15, 13, `\`lock &${member}\`: &${member} is ${what} of Note, and a lock counts versions in a required integer attribute`],
+      ["mesh_action_lock_member", 15, 13, `\`lock &${member}\`: &${member} is ${what} of Note, and a lock counts versions in a required integer attribute`],
     ]);
   });
   test("the member as an input of the locked action", () => {
     expect(found(built("    update :edit\n      input\n        &version\n      do\n        lock &version\n").diagnostics)).toEqual([
-      ["MESH_LOCK_MEMBER", 15, 8, "&version is an input of update :edit of Note, and `lock &version` (line 17) owns it: the caller sends `expectedVersion`, and the lock writes &version"],
+      ["mesh_action_lock_member", 15, 8, "&version is an input of update :edit of Note, and `lock &version` (line 17) owns it: the caller sends `expectedVersion`, and the lock writes &version"],
     ]);
   });
   test("a `set` of the member in the action, under a `when` too, and in a block that reaches it", () => {
     expect(found(built("    update :edit\n      do\n        lock &version\n        when=() => true\n          set\n            &version=2\n").diagnostics)).toEqual([
-      ["MESH_LOCK_MEMBER", 18, 12, "`set &version` in update :edit of Note writes the version that `lock &version` (line 15) owns: the lock adds 1 on every write"],
+      ["mesh_action_lock_member", 18, 12, "`set &version` in update :edit of Note writes the version that `lock &version` (line 15) owns: the lock adds 1 on every write"],
     ]);
-    expect(found(built("    always types=[:update]\n      do\n        set\n          &version=() => &version + 1\n    update :edit\n      do\n        lock &version\n").diagnostics).map(([code, l]) => [code, l])).toEqual([["MESH_LOCK_MEMBER", 16]]);
+    expect(found(built("    always types=[:update]\n      do\n        set\n          &version=() => &version + 1\n    update :edit\n      do\n        lock &version\n").diagnostics).map(([code, l]) => [code, l])).toEqual([["mesh_action_lock_member", 16]]);
   });
 });
 
-describe("MESH_DUPLICATE_INPUT", () => {
+describe("mesh_name_duplicate_input", () => {
   test("an authored input named like the field the lock adds", () => {
     expect(found(built("    update :edit\n      input\n        integer :expectedVersion nullable\n      do\n        lock &version\n").diagnostics)).toEqual([
-      ["MESH_DUPLICATE_INPUT", 15, 8, "Input expectedVersion conflicts with the one `lock &version` (line 17) adds"],
+      ["mesh_name_duplicate_input", 15, 8, "Input expectedVersion conflicts with the one `lock &version` (line 17) adds"],
     ]);
     expect(built("    update :edit\n      input\n        integer :expectedVersion nullable\n      do\n        lock &version\n").diagnostics.map((d) => d.hint)).toEqual(["rename the argument"]);
   });
@@ -135,7 +135,7 @@ describe("MESH_DUPLICATE_INPUT", () => {
     const source = note("    update :edit\n      input\n        &expectedVersion\n      do\n        lock &version\n").replace("    integer :maybe nullable\n", "    integer :maybe nullable\n    integer :expectedVersion nullable\n");
     const diagnostics = buildModel({ root: "/p", files: [{ file: "note.mesh.mx", source }, { file: "line.mesh.mx", source: line }] }).diagnostics;
     expect(diagnostics.map((d) => [d.code, d.position.line, d.message, d.hint])).toEqual([
-      ["MESH_DUPLICATE_INPUT", 16, "Input expectedVersion conflicts with the one `lock &version` (line 18) adds", "remove `&expectedVersion` from `input`, or rename the attribute"],
+      ["mesh_name_duplicate_input", 16, "Input expectedVersion conflicts with the one `lock &version` (line 18) adds", "remove `&expectedVersion` from `input`, or rename the attribute"],
     ]);
   });
 });
@@ -189,11 +189,11 @@ describe("legal neighbours", () => {
   test("a check reading input.expectedVersion is typed integer on a locked action", () => {
     clean("    update :edit\n      validate\n        check :positive that=({ input }) => input.expectedVersion > 0 code=\"p\" message=\"p\"\n      do\n        lock &version\n");
   });
-  test("a publish written before the lock is no MESH_PUBLISH_BEFORE_WRITE", () => {
+  test("a publish written before the lock is no mesh_event_publish_before_write", () => {
     clean("    update :edit\n      do\n        publish=() => new Edited({ id: &id })\n        lock &version\n", 'import { Edited } from "./edited.mesh.mx"\n',
       [{ file: "edited.mesh.mx", source: "event :Edited\n  uuid :id\n" }]);
   });
-  test("a named check reading input.expectedVersion: no MESH_CHECK_INPUT for a locked update, the error for an unlocked one", () => {
+  test("a named check reading input.expectedVersion: no mesh_check_input for a locked update, the error for an unlocked one", () => {
     const actions = (lockEdit: boolean) => `    update :edit
       validate
         check &fresh
@@ -203,21 +203,21 @@ ${lockEdit ? "      do\n        lock &version\n" : ""}`;
       { file: "line.mesh.mx", source: line },
     ] }).diagnostics.map((d) => d.code);
     expect(withChecks(actions(true))).toEqual([]);
-    expect(withChecks(actions(false))).toEqual(["MESH_CHECK_INPUT"]);
+    expect(withChecks(actions(false))).toEqual(["mesh_check_input"]);
   });
 });
 
-describe("a command answering a locked action (MESH_COMMAND_INPUT)", () => {
+describe("a command answering a locked action (mesh_command_input)", () => {
   const answered = (fields: string, optional = false) => {
     const command = { file: "edit-note.mesh.mx", source: `command :EditNote\n  uuid :id\n${fields}` };
     return built(`    update on=EditNote\n      do\n        lock &version${optional ? " optional" : ""}\n`, 'import { EditNote } from "./edit-note.mesh.mx"\n', [command]).diagnostics.map((d) => [d.code, d.message]);
   };
   test("without expectedVersion it is refused, with it it builds, and an optional lock needs none", () => {
-    expect(answered("")).toEqual([["MESH_COMMAND_INPUT", expect.stringContaining("`expectedVersion`, which `lock &version` adds")]]);
+    expect(answered("")).toEqual([["mesh_command_input", expect.stringContaining("`expectedVersion`, which `lock &version` adds")]]);
     expect(answered("  integer :expectedVersion\n")).toEqual([]);
-    expect(answered("  integer :expectedVersion nullable\n").map(([code]) => code)).toEqual(["MESH_COMMAND_INPUT"]);
-    expect(answered("  integer :expectedVersion optional\n").map(([code]) => code)).toEqual(["MESH_COMMAND_INPUT"]);
-    expect(answered("  string :expectedVersion\n").map(([code]) => code)).toEqual(["MESH_COMMAND_INPUT"]);
+    expect(answered("  integer :expectedVersion nullable\n").map(([code]) => code)).toEqual(["mesh_command_input"]);
+    expect(answered("  integer :expectedVersion optional\n").map(([code]) => code)).toEqual(["mesh_command_input"]);
+    expect(answered("  string :expectedVersion\n").map(([code]) => code)).toEqual(["mesh_command_input"]);
     expect(answered("", true)).toEqual([]);
   });
 });

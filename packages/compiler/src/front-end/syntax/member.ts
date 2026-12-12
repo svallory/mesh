@@ -12,7 +12,7 @@
  * - in an attribute list (after a kind, `sort asc &dueOn`), a static
  *   attribute `member` carrying the `mesh:Member` node on `Attr.node`, placed
  *   once per tag (a second is refused at the later one, `MX_INVALID_TRIGGER_USE`,
- *   Mesh's `MESH_SYNTAX`); a value after it, `&dueOn=1` or `&dueOn(x) { … }`,
+ *   Mesh's `mesh_syntax_invalid`); a value after it, `&dueOn=1` or `&dueOn(x) { … }`,
  *   is refused at the member;
  * - on a tagless line, a `member` child tag with a static `name` and, for
  *   `&amount=expr`, a dynamic `value`. The tag carries `trigger`
@@ -92,7 +92,7 @@ export function lowerMember(text: string, span: SourceSpan, ctx: TriggerContext)
   switch (ctx.position) {
     case "attribute":
       // After a kind (`sort asc &dueOn`) a member names a field.
-      if (ctx.valueForm !== null) ctx.fail(`\`${text}\` is a member reference and takes no value`, { code: "MESH_SYNTAX" });
+      if (ctx.valueForm !== null) ctx.fail(`\`${text}\` is a member reference and takes no value`, { code: "mesh_syntax_invalid" });
       return ctx.attribute("member", { type: "mesh:Member", name, span }, { once: SECOND_MEMBER });
     case "line":
       return ctx.child("member", [
@@ -101,7 +101,7 @@ export function lowerMember(text: string, span: SourceSpan, ctx: TriggerContext)
       ]);
     default:
       // The `{ call }` row is in no other list; in an expression the node row claims `&name`.
-      return ctx.fail(`\`${text}\` is not allowed here`, { code: "MESH_SYNTAX" });
+      return ctx.fail(`\`${text}\` is not allowed here`, { code: "mesh_syntax_invalid" });
   }
 }
 
@@ -136,7 +136,7 @@ export function checkMemberSlots(unit: LoweredUnit): void {
       const [only, ...rest] = expression.nodes ?? [];
       if (only?.type === "mesh:Member" && rest.length === 0 && only.forward === unwrapped(expression.node)) continue;
       unit.fail(`${tagLabel(call.tag)}: option ${attr.label} must be member, got expression`, {
-        code: "MESH_OPTION_VALUE",
+        code: "mesh_option_value",
         ...(expression.span ? { at: expression.span } : {}),
       });
     }

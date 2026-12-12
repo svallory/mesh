@@ -88,23 +88,23 @@ describe("the contract", () => {
     ["(l = 1) => true", "`count`: filter takes one parameter, the record the path reaches: write filter=(<name>) => ..."],
     ["(self) => self.units > 1", "`count`: filter's parameter is the record the path reaches, and `self` is a scope name: call it after the record, filter=(line) => ..."],
     ["(input) => input.units > 1", "`count`: filter's parameter is the record the path reaches, and `input` is a scope name: call it after the record, filter=(line) => ..."],
-  ])("filter=%s is MESH_ROLLUP_FILTER at the parameter list", (fn, message) => {
+  ])("filter=%s is mesh_relationship_rollup_filter at the parameter list", (fn, message) => {
     const source = `count :n of=&lines filter=${fn}`;
     const { diagnostics } = build(source);
-    expect(codes(diagnostics)).toEqual([["MESH_ROLLUP_FILTER", message]]);
+    expect(codes(diagnostics)).toEqual([["mesh_relationship_rollup_filter", message]]);
     // At the parameters (or the empty list), not the line.
     const text = invoice(source);
     expect(diagnostics[0]!.position.offset).toBeGreaterThan(text.indexOf("filter="));
     expect(diagnostics[0]!.position.offset).toBeLessThan(text.indexOf("=>", text.indexOf("filter=")));
   });
 
-  test("two parameters is MESH_EXPRESSION, as a function with a second parameter is anywhere; a string is MESH_OPTION_VALUE, as on a read", () => {
+  test("two parameters is mesh_option_expression, as a function with a second parameter is anywhere; a string is mesh_option_value, as on a read", () => {
     expect(codes(build("count :n of=&lines filter=(a, b) => true").diagnostics))
-      .toEqual([["MESH_EXPRESSION", "`count`: filter takes one parameter, the record the path reaches, and this function has 2"]]);
+      .toEqual([["mesh_option_expression", "`count`: filter takes one parameter, the record the path reaches, and this function has 2"]]);
     // A string is refused as on a read's `filter=`: the option's type is a function.
-    expect(codes(build('count :n of=&lines filter="x"').diagnostics)).toEqual([["MESH_OPTION_VALUE", "`count`: option `filter` must be function, got string"]]);
+    expect(codes(build('count :n of=&lines filter="x"').diagnostics)).toEqual([["mesh_option_value", "`count`: option `filter` must be function, got string"]]);
     const read = buildModel({ root: "/project", files: [{ file: "t.mesh.mx", source: 'entity :T\n  attributes\n    uuid :id primary-key\n  actions\n    read :x filter="x"\n' }] });
-    expect(read.diagnostics.map((d) => d.code)).toEqual(["MESH_OPTION_VALUE"]);
+    expect(read.diagnostics.map((d) => d.code)).toEqual(["mesh_option_value"]);
   });
 });
 
@@ -168,45 +168,45 @@ describe("what the filter may read", () => {
     ["(line) => line.invoice.limit > 1", "the filter of count :n reads line.invoice, a relationship of billing.Line; it reads only stored columns of line"],
     ["(line) => line.big === true", "the filter of count :n reads line.big, a computed field of billing.Line; it reads only stored columns of line"],
     ["(line) => line.product?.active === true", "the filter of count :n reads line.product, a relationship of billing.Line; it reads only stored columns of line"],
-  ])("filter=%s is MESH_ROLLUP_FILTER", (fn, message) => {
+  ])("filter=%s is mesh_relationship_rollup_filter", (fn, message) => {
     const diagnostics = errors(build(`count :n of=&lines filter=${fn}`).diagnostics);
-    expect(diagnostics.map((d) => [d.code, d.message, d.hint])).toEqual([["MESH_ROLLUP_FILTER", message, fix]]);
+    expect(diagnostics.map((d) => [d.code, d.message, d.hint])).toEqual([["mesh_relationship_rollup_filter", message, fix]]);
   });
 
-  test("a nullable relationship read without ?. is MESH_ROLLUP_FILTER too, beside the type pass's own error", () => {
+  test("a nullable relationship read without ?. is mesh_relationship_rollup_filter too, beside the type pass's own error", () => {
     const diagnostics = errors(build("count :n of=&lines filter=(line) => line.product.active").diagnostics);
-    expect(diagnostics.map((d) => d.code)).toEqual(["MESH_EXPR_NULLABLE_ACCESS", "MESH_ROLLUP_FILTER"]);
+    expect(diagnostics.map((d) => d.code)).toEqual(["mesh_expression_nullable_access", "mesh_relationship_rollup_filter"]);
   });
 
-  test("a helper call is MESH_ROLLUP_FILTER at the call", () => {
+  test("a helper call is mesh_relationship_rollup_filter at the call", () => {
     const root = mkdtempSync(join(tmpdir(), "mesh-rollup-filter-"));
     roots.push(root);
     writeFileSync(join(root, "open.ts"), "export const isOpen = (state: string | null): boolean => state === \"open\";\nexport const most = (): number => 3;\n");
     const imports = 'import { isOpen, most } from "../open"\n';
     // Handed the record, the call leaves the function plain; handed nothing, it is a call in the tree: both are the filter's error.
     const handed = errors(build("count :n of=&lines filter=(line) => isOpen(line.state)", imports, root).diagnostics);
-    expect(handed.map((d) => [d.code, d.message])).toEqual([["MESH_ROLLUP_FILTER", "the filter of count :n calls isOpen; it reads only line and fixed values"]]);
+    expect(handed.map((d) => [d.code, d.message])).toEqual([["mesh_relationship_rollup_filter", "the filter of count :n calls isOpen; it reads only line and fixed values"]]);
     const fixed = errors(build("count :n of=&lines filter=(line) => line.units > most()", imports, root).diagnostics);
-    expect(fixed.map((d) => [d.code, d.message])).toEqual([["MESH_ROLLUP_FILTER", "the filter of count :n calls most; it reads only line and fixed values"]]);
+    expect(fixed.map((d) => [d.code, d.message])).toEqual([["mesh_relationship_rollup_filter", "the filter of count :n calls most; it reads only line and fixed values"]]);
   });
 
-  test("a name the record does not have is MESH_UNKNOWN_MEMBER", () => {
+  test("a name the record does not have is mesh_reference_unknown_member", () => {
     const diagnostics = errors(build("count :n of=&lines filter=(line) => line.colour === 1").diagnostics);
-    expect(diagnostics.map((d) => [d.code, d.message])).toEqual([["MESH_UNKNOWN_MEMBER", "line.colour: `colour` is not a member of billing.Line"]]);
+    expect(diagnostics.map((d) => [d.code, d.message])).toEqual([["mesh_reference_unknown_member", "line.colour: `colour` is not a member of billing.Line"]]);
   });
 
   test("an atom that is no value of the enum is the type pass's error, as anywhere", () => {
-    expect(errors(build("count :n of=&lines filter=(line) => line.state === :lost").diagnostics).map((d) => d.code)).toEqual(["MESH_EXPR_UNKNOWN_ATOM"]);
+    expect(errors(build("count :n of=&lines filter=(line) => line.state === :lost").diagnostics).map((d) => d.code)).toEqual(["mesh_expression_unknown_atom"]);
   });
 
-  test("a json column compared is MESH_FILTER_TYPE", () => {
+  test("a json column compared is mesh_action_filter_type", () => {
     expect(codes(errors(build("count :n of=&lines filter=(line) => line.data === null").diagnostics)))
-      .toEqual([["MESH_FILTER_TYPE", "line.data is :json, which a filter cannot use: the database does not look inside it"]]);
+      .toEqual([["mesh_action_filter_type", "line.data is :json, which a filter cannot use: the database does not look inside it"]]);
   });
 
-  test("a filter Mesh does not translate is MESH_EXPR_NOT_SQL: it runs only as SQL", () => {
+  test("a filter Mesh does not translate is mesh_expression_not_sql: it runs only as SQL", () => {
     const diagnostics = errors(build("count :n of=&lines filter=(line) => { return line.units > 1 }").diagnostics);
-    expect(diagnostics.map((d) => d.code)).toEqual(["MESH_EXPR_NOT_SQL"]);
+    expect(diagnostics.map((d) => d.code)).toEqual(["mesh_expression_not_sql"]);
     expect(diagnostics[0]!.message).toStartWith("the filter of count :n of billing.Invoice must run as SQL, and Mesh does not translate it (");
   });
 
@@ -220,7 +220,7 @@ describe("the data adapter", () => {
   test("a filter runs as SQL, so it needs conditions; a filter-less rollup does not", () => {
     const { document } = build("count :n of=&lines filter=(line) => line.units > 1\n    count :all of=&lines");
     expect(codes(capabilityDiagnostics(document!, adapter(["aggregates"])))).toEqual([[
-      "MESH_CAPABILITY",
+      "mesh_config_capability",
       'the filter of count :n of billing.Invoice runs as SQL, and the data adapter "fake" does not declare the conditions capability, so it would ignore the condition',
     ]]);
     expect(capabilityDiagnostics(document!, adapter(["aggregates", "conditions"]))).toEqual([]);

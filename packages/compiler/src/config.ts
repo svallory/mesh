@@ -52,7 +52,7 @@ function manifestProblem(adapter: DataAdapter): string | null {
   catch (cause) { return `The data adapter "${adapter.name}" declares invalid capabilities: ${cause instanceof FrameworkError ? cause.message : String(cause)}`; }
 }
 
-/** The fix every `MESH_CONFIG_LOAD` for `#mesh` gives (spec, Events and commands, "Configuration and the events module"). */
+/** The fix every `mesh_config_load` for `#mesh` gives (spec, Events and commands, "Configuration and the events module"). */
 const MESH_IMPORT_FIX = "Import it inside the function that uses it: `const { tables } = await import(\"#mesh\")`. A type-only import (`import type`) is fine.";
 /** The message of a config that loads `#mesh` while it loads, naming the specifier. */
 const meshImportMessage = (specifier: string) =>
@@ -83,18 +83,18 @@ function meshSpecifierOf(relativePath: string): string {
 export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
   const diagnostics: Diagnostic[] = [];
   const start = positionAt("", "mesh.config.ts", 0);
-  if (foreignAbsolute(projectRoot)) return { config: null, diagnostics: [error("MESH_CONFIG_ROOT", "Project root must be a host-compatible path", start, "Use a project directory on this host")] };
+  if (foreignAbsolute(projectRoot)) return { config: null, diagnostics: [error("mesh_config_root", "Project root must be a host-compatible path", start, "Use a project directory on this host")] };
   const root = resolve(normalizePath(projectRoot));
   let canonicalRoot: string;
   try { canonicalRoot = await realpath(root); }
   catch (cause) {
-    return { config: null, diagnostics: [error("MESH_CONFIG_ROOT", `Cannot resolve project root (${errorCode(cause) ?? "UNKNOWN"})`, start, "Use an existing project directory")] };
+    return { config: null, diagnostics: [error("mesh_config_root", `Cannot resolve project root (${errorCode(cause) ?? "UNKNOWN"})`, start, "Use an existing project directory")] };
   }
   const configFile = resolve(root, "mesh.config.ts");
   let source: string;
   try { source = await readFile(configFile, "utf8"); }
   catch (cause) {
-    return { config: null, diagnostics: [error("MESH_CONFIG_READ", `Cannot read mesh.config.ts (${errorCode(cause) ?? "UNKNOWN"})`, start, "Create mesh.config.ts with domain, output and data")] };
+    return { config: null, diagnostics: [error("mesh_config_read", `Cannot read mesh.config.ts (${errorCode(cause) ?? "UNKNOWN"})`, start, "Create mesh.config.ts with domain, output and data")] };
   }
   // Best-effort key positions: executable config may compute fields dynamically.
   // Regex keys are escaped, never interpreted as user-supplied pattern syntax.
@@ -102,7 +102,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     const match = new RegExp(`(?:^|[\\s,{])(?:["']?)(${field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})(?:["']?)\\s*:`).exec(source);
     return positionAt(source, "mesh.config.ts", match ? match.index + match[0].indexOf(field) : 0);
   };
-  const fail = (field: string, message: string, fix = `Fix the ${field} field in mesh.config.ts`) => diagnostics.push(error("MESH_CONFIG", message, at(field), fix));
+  const fail = (field: string, message: string, fix = `Fix the ${field} field in mesh.config.ts`) => diagnostics.push(error("mesh_config_invalid", message, at(field), fix));
   let value: unknown;
   // The modules loaded before the config: whatever the import adds is what the config loaded (`require.cache` lists the
   // ES modules `import()` loads on Bun; `test/config-load.test.ts` pins it). A module already loaded in this process
@@ -120,8 +120,8 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     // config loading the code the build is about to generate: said so, never "Cannot find package", which reads as a
     // missing dependency.
     const specifier = meshSpecifierIn(cause, detail);
-    if (specifier) return { config: null, diagnostics: [error("MESH_CONFIG_LOAD", meshImportMessage(specifier), start, MESH_IMPORT_FIX)] };
-    return { config: null, diagnostics: [error("MESH_CONFIG_LOAD", `Cannot load mesh.config.ts: ${detail}`, start, "Fix the error in mesh.config.ts, or in the file it imports that threw it")] };
+    if (specifier) return { config: null, diagnostics: [error("mesh_config_load", meshImportMessage(specifier), start, MESH_IMPORT_FIX)] };
+    return { config: null, diagnostics: [error("mesh_config_load", `Cannot load mesh.config.ts: ${detail}`, start, "Fix the error in mesh.config.ts, or in the file it imports that threw it")] };
   }
   const loadedNow = Object.keys(require.cache).filter((key) => !loadedBefore.has(key));
   if (!record(value)) {
@@ -182,7 +182,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
       try { outputIsLink = (await lstat(output)).isSymbolicLink(); }
       catch (cause) { if (errorCode(cause) !== "ENOENT") throw cause; }
       if (outputIsLink) {
-        diagnostics.push(error("MESH_OUTPUT_SYMLINK",
+        diagnostics.push(error("mesh_emit_output_symlink",
           "Symlink in the output tree; delete or move it and rebuild using real files and directories",
           positionAt("", projectPath(root, output), 0)));
       } else {
@@ -193,7 +193,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
           const generated = loadedNow.find((key) => inside(output, key) || inside(canonicalOutput, key));
           if (generated !== undefined) {
             const relativePath = relative(inside(output, generated) ? output : canonicalOutput, generated);
-            diagnostics.push(error("MESH_CONFIG_LOAD", meshImportMessage(meshSpecifierOf(relativePath)), start, MESH_IMPORT_FIX));
+            diagnostics.push(error("mesh_config_load", meshImportMessage(meshSpecifierOf(relativePath)), start, MESH_IMPORT_FIX));
           }
         }
       }
@@ -275,7 +275,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     files = files.filter(kept);
     surfaceFiles = surfaceFiles.filter(kept);
     for (const p of patterns) if (!used.has(p.glob))
-      diagnostics.push({ ...error("MESH_IGNORE_UNUSED", `\`ignore\` pattern ${JSON.stringify(p.glob)} matches no entity file; check it for a typo (patterns match files, such as "src/legacy/**")`, at("ignore"), "Fix or remove the pattern in mesh.config.ts"), severity: "warning" });
+      diagnostics.push({ ...error("mesh_config_ignore_unused", `\`ignore\` pattern ${JSON.stringify(p.glob)} matches no entity file; check it for a typo (patterns match files, such as "src/legacy/**")`, at("ignore"), "Fix or remove the pattern in mesh.config.ts"), severity: "warning" });
     if (before > 0 && files.length === 0) fail("ignore", "Configuration field `ignore` excludes every entity file");
   }
   if (Array.isArray(domain) && files.length) {
@@ -308,7 +308,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
 
 /**
  * The `typescript` key: absent (or `undefined`) gives `DEFAULT_TARGET`; else an object whose only field, `target`, names one
- * of `ES_TARGETS` in any case (`"es2024"`), returned in Mesh's spelling. Anything else is `MESH_CONFIG`.
+ * of `ES_TARGETS` in any case (`"es2024"`), returned in Mesh's spelling. Anything else is `mesh_config_invalid`.
  */
 function typeScriptTarget(value: unknown, fail: (field: string, message: string, fix?: string) => void): EsTarget {
   if (value === undefined) return DEFAULT_TARGET;
@@ -375,23 +375,23 @@ export async function loadProject(config: ResolvedConfig): Promise<BuildResult> 
   let canonicalRoot: string;
   try { canonicalRoot = await realpath(config.root); }
   catch (cause) {
-    return { document: null, diagnostics: [error("MESH_CONFIG_ROOT", `Cannot resolve project root (${errorCode(cause) ?? "UNKNOWN"})`, positionAt("", "mesh.config.ts", 0), "Use an existing project directory")] };
+    return { document: null, diagnostics: [error("mesh_config_root", `Cannot resolve project root (${errorCode(cause) ?? "UNKNOWN"})`, positionAt("", "mesh.config.ts", 0), "Use an existing project directory")] };
   }
   // A surface file is read exactly as an entity file is; only the wording names what it is.
   const read = async (list: readonly string[], into: { file: string; source: string }[], noun: "Entity" | "Surface", restore: string) => {
     for (const file of list) {
       const path = resolveEntityFile(config.root, file);
       if (!path) {
-        diagnostics.push(error("MESH_ENTITY_PATH", `${noun} file path must resolve inside the project`, positionAt("", "mesh.config.ts", 0), `Use a${noun === "Entity" ? "n entity" : " surface"} file path inside the project`));
+        diagnostics.push(error("mesh_config_entity_path", `${noun} file path must resolve inside the project`, positionAt("", "mesh.config.ts", 0), `Use a${noun === "Entity" ? "n entity" : " surface"} file path inside the project`));
         continue;
       }
       try {
         if (!inside(canonicalRoot, await realpath(path.absolute))) {
-          diagnostics.push(error("MESH_ENTITY_PATH", `${noun} file "${path.file}" resolves outside the project`, positionAt("", path.file, 0), `Use a${noun === "Entity" ? "n entity" : " surface"} file path inside the project`));
+          diagnostics.push(error("mesh_config_entity_path", `${noun} file "${path.file}" resolves outside the project`, positionAt("", path.file, 0), `Use a${noun === "Entity" ? "n entity" : " surface"} file path inside the project`));
           continue;
         }
         into.push({ file: path.absolute, source: await readFile(path.absolute, "utf8") });
-      } catch (cause) { diagnostics.push(error("MESH_ENTITY_READ", `Cannot read ${noun.toLowerCase()} file "${path.file}" (${errorCode(cause) ?? "UNKNOWN"})`, positionAt("", path.file, 0), restore)); }
+      } catch (cause) { diagnostics.push(error("mesh_config_entity_read", `Cannot read ${noun.toLowerCase()} file "${path.file}" (${errorCode(cause) ?? "UNKNOWN"})`, positionAt("", path.file, 0), restore)); }
     }
   };
   await read(config.entityFiles, files, "Entity", "Restore the entity file or fix the domain list");

@@ -14,7 +14,7 @@ const entityOf = (byFile: ReadonlyMap<string, Entity>, aggregate: Aggregate, ref
  * "Aggregate files"). A part line that names the root, or an entity an earlier line names, is an error at the line and is
  * dropped from the parts. Then each part's link to the root: `prop=:name` must name a `belongs-to` of the part that points
  * at the root; without it the part's only `belongs-to` to the root is the link, and `part.prop` is set to it. No link, or
- * two with no `prop=`, is `MESH_AGGREGATE_PART` (rulings D35 OD2, OD3). The wording follows `MESH_INVERSE_*`
+ * two with no `prop=`, is `mesh_aggregate_part` (rulings D35 OD2, OD3). The wording follows `mesh_relationship_inverse_*`
  * (`front-end/relationships.ts`). A root or a part that resolved to no entity was reported where it is written and is
  * skipped; a `belongs-to` of the part whose entity is unknown has its own error, and no link error is added on top of it.
  * `nearestName` gives the suggestion for a misspelt `prop=` (the front end's, which `model/` may not import).
@@ -39,11 +39,11 @@ export function resolveAggregates(
         continue;
       }
       if (entity === root) {
-        fail("MESH_AGGREGATE_PART", `${entity.fqn} is the root of ${aggregate.fqn}, so it is not one of its parts`, part.position, "remove the line");
+        fail("mesh_aggregate_part", `${entity.fqn} is the root of ${aggregate.fqn}, so it is not one of its parts`, part.position, "remove the line");
         continue;
       }
       if (seen.has(entity)) {
-        fail("MESH_DUPLICATE_MEMBER", `${entity.fqn} is listed twice in the entities of ${aggregate.fqn}`, part.position, "remove one");
+        fail("mesh_name_duplicate_member", `${entity.fqn} is listed twice in the entities of ${aggregate.fqn}`, part.position, "remove one");
         continue;
       }
       seen.add(entity);
@@ -61,12 +61,12 @@ export function resolveAggregates(
         const named = entity.relationships.find((relation) => relation.name === authored);
         if (!named || named.kind !== "belongs-to") {
           const suggestion = nearestName(authored, names);
-          fail("MESH_AGGREGATE_PART", `prop=:${authored} names no belongs-to of ${entity.fqn}.${suggestion ? ` Did you mean prop=:${suggestion}?` : known}`, position,
+          fail("mesh_aggregate_part", `prop=:${authored} names no belongs-to of ${entity.fqn}.${suggestion ? ` Did you mean prop=:${suggestion}?` : known}`, position,
             null, didYouMean(position, `:${authored}`, [suggestion && `:${suggestion}`]));
           delete part.prop;
         } else if (targetOf(named) !== root) {
           // A belongs-to whose own entity is unknown is reported where it is written.
-          if (targetOf(named)) fail("MESH_AGGREGATE_PART", `prop=:${authored} is a belongs-to of ${entity.fqn} that points at ${targetOf(named)!.fqn}, not at ${root.fqn}.${known}`, position);
+          if (targetOf(named)) fail("mesh_aggregate_part", `prop=:${authored} is a belongs-to of ${entity.fqn} that points at ${targetOf(named)!.fqn}, not at ${root.fqn}.${known}`, position);
           delete part.prop;
         }
         continue;
@@ -78,11 +78,11 @@ export function resolveAggregates(
       if (candidates.length === 0) {
         if (belongsTo.some((relation) => !targetOf(relation))) continue;
         const back = camelNameOf(root.name);
-        fail("MESH_AGGREGATE_PART", `${entity.fqn} has no belongs-to to ${root.fqn}, the root of ${aggregate.fqn}`, part.position,
+        fail("mesh_aggregate_part", `${entity.fqn} has no belongs-to to ${root.fqn}, the root of ${aggregate.fqn}`, part.position,
           `add \`belongs-to :${back} entity=${root.name}\` to ${entity.fqn}`);
         continue;
       }
-      fail("MESH_AGGREGATE_PART", `${entity.fqn} could be tied to ${root.fqn} by any of its ${candidates.length} belongs-to (${list})`, part.position,
+      fail("mesh_aggregate_part", `${entity.fqn} could be tied to ${root.fqn} by any of its ${candidates.length} belongs-to (${list})`, part.position,
         `choose one: prop=:${names[0]}`);
     }
     aggregate.parts = parts;

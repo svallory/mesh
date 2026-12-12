@@ -98,7 +98,7 @@ export function newerTypeError(types: ReadonlySet<string>, candidates: readonly 
   const name = candidates.find((candidate) => types.has(candidate));
   if (name === undefined) return undefined;
   const { message, fix } = lib.newerGlobal(name, newerTypes(lib).get(name)!, "type");
-  return emitError("MESH_EXPR_FREE_VARIABLE", message, position, fix);
+  return emitError("mesh_expression_free_variable", message, position, fix);
 }
 /**
  * The global values of the project's type files (`library-values.ts`, generated from the TypeScript library's

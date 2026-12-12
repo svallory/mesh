@@ -116,7 +116,7 @@ export function computeNeeds(document: ModelDocument, diagnostics: Diagnostic[])
         if (!reported.has(cycle.join(">")) && !cycle.some((member) => reported.has(`in:${member}`))) {
           cycle.forEach((member) => reported.add(`in:${member}`));
           reported.add(cycle.join(">"));
-          diagnostics.push(error("MESH_COMPUTED_CYCLE", `Computed fields read each other: ${cycle.map((member) => `&${member}`).join(" reads ")}`, head.position));
+          diagnostics.push(error("mesh_model_computed_cycle", `Computed fields read each other: ${cycle.map((member) => `&${member}`).join(" reads ")}`, head.position));
         }
         return;
       }

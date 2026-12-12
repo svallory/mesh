@@ -1,7 +1,7 @@
 // Surface files in the model (`notes/architecture/surfaces-design.md`, PR 1, sections 2, 5 and 6; ruling D41): the
 // files of the configured surfaces folder, built into `ModelDocument.surfaces` by `buildSurface` (`front-end/build.ts`)
 // and checked against the built entities by `resolveSurfaces` (`model/surfaces.ts`), the place rules
-// (`MESH_SURFACE_PATH`), the import rules (R4, R5, OD5) and a project without surfaces, whose document is unchanged.
+// (`mesh_surface_path`), the import rules (R4, R5, OD5) and a project without surfaces, whose document is unchanged.
 import { describe, expect, test } from "bun:test";
 import type { Diagnostic, EventDeclaration, Surface } from "@meshfw/model";
 import { resolveSurfaces } from "../src/model/surfaces.ts";
@@ -187,16 +187,16 @@ describe("fields= and action lines against the entity", () => {
     ["has-many", ":steps", "has-many", "work.Step"],
     ["has-one", ":brief", "has-one", "work.Brief"],
     ["has-many through", ":tags", "has-many", "work.Tag"],
-  ])("a %s is refused at the item (MESH_OPTION_VALUE)", (_, field, kind, target) => {
+  ])("a %s is refused at the item (mesh_option_value)", (_, field, kind, target) => {
     expect(errors(build(admin(`  expose :tasks entity=Task fields=[:id, ${field}]\n`)))).toEqual([
-      [ADMIN_FILE, 3, 41, "MESH_OPTION_VALUE", `${field} is a ${kind} of work.Task, and a related record does not leave through a surface: expose ${target} on a line of its own`, null],
+      [ADMIN_FILE, 3, 41, "mesh_option_value", `${field} is a ${kind} of work.Task, and a related record does not leave through a surface: expose ${target} on a line of its own`, null],
     ]);
   });
   test("an unknown field suggests the nearest; a key column suggests its belongs-to", () => {
     expect(errors(build(admin("  expose :tasks entity=Task fields=[:titel, :ownerId, :all]\n")))).toEqual([
-      [ADMIN_FILE, 3, 36, "MESH_UNKNOWN_MEMBER", ":titel is not a field of work.Task: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :title, :state, :notes, :owner, :summary, :stepCount). Did you mean :title?", null],
-      [ADMIN_FILE, 3, 44, "MESH_UNKNOWN_MEMBER", ":ownerId is not a field of work.Task: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :title, :state, :notes, :owner, :summary, :stepCount). Did you mean :owner?", null],
-      [ADMIN_FILE, 3, 54, "MESH_UNKNOWN_MEMBER", ":all is not a field of work.Task: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :title, :state, :notes, :owner, :summary, :stepCount).", null],
+      [ADMIN_FILE, 3, 36, "mesh_reference_unknown_member", ":titel is not a field of work.Task: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :title, :state, :notes, :owner, :summary, :stepCount). Did you mean :title?", null],
+      [ADMIN_FILE, 3, 44, "mesh_reference_unknown_member", ":ownerId is not a field of work.Task: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :title, :state, :notes, :owner, :summary, :stepCount). Did you mean :owner?", null],
+      [ADMIN_FILE, 3, 54, "mesh_reference_unknown_member", ":all is not a field of work.Task: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :title, :state, :notes, :owner, :summary, :stepCount).", null],
     ]);
   });
   test("a key column suggests its belongs-to even where the nearest name ties", () => {
@@ -216,21 +216,21 @@ entity :Note
     const domain = { ...DOMAIN, "src/domain/work/note.mesh.mx": note };
     const surface = admin("  expose :notes entity=Note fields=[:ownerId]\n", 'import { Note } from "../../domain/work/note.mesh.mx"\n');
     expect(errors(build(surface, domain))).toEqual([
-      [ADMIN_FILE, 3, 36, "MESH_UNKNOWN_MEMBER", ":ownerId is not a field of work.Note: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :ownerAt, :owner). Did you mean :owner?", null],
+      [ADMIN_FILE, 3, 36, "mesh_reference_unknown_member", ":ownerId is not a field of work.Note: `fields=` names the entity's attributes, belongs-to relationships and computed fields (:id, :ownerAt, :owner). Did you mean :owner?", null],
     ]);
   });
   test("an auto action, a named read and a command-answering action are actions; an action not generated is not", () => {
     expect(errors(build(admin("  expose :tasks entity=Task\n    action :read\n    action :create\n    action :open\n    action :completeTask\n")))).toEqual([]);
     expect(errors(build(admin("  expose :tasks entity=Task\n    action :destroy\n    action :complet\n")))).toEqual([
-      [ADMIN_FILE, 4, 4, "MESH_UNKNOWN_ACTION", ":destroy is not an action of work.Task: an `action` line names one of the entity's own actions (:complete, :open, :completeTask, :read, :create).", null],
-      [ADMIN_FILE, 5, 4, "MESH_UNKNOWN_ACTION", ":complet is not an action of work.Task: an `action` line names one of the entity's own actions (:complete, :open, :completeTask, :read, :create). Did you mean :complete?", null],
+      [ADMIN_FILE, 4, 4, "mesh_reference_unknown_action", ":destroy is not an action of work.Task: an `action` line names one of the entity's own actions (:complete, :open, :completeTask, :read, :create).", null],
+      [ADMIN_FILE, 5, 4, "mesh_reference_unknown_action", ":complet is not an action of work.Task: an `action` line names one of the entity's own actions (:complete, :open, :completeTask, :read, :create). Did you mean :complete?", null],
     ]);
   });
   test("duplicates in one surface (OD4)", () => {
     expect(errors(build(admin("  expose :tasks entity=Task\n    action :read\n    action :read\n  expose :tasks entity=work.Task\n  expose :users entity=User\n", `${IMPORT}import * as work from "../../domain/work/task.mesh.mx"\nimport { User } from "../../domain/people/user.mesh.mx"\n`)))).toEqual([
-      [ADMIN_FILE, 7, 4, "MESH_DUPLICATE_MEMBER", "Duplicate action :read in expose :tasks", null],
-      [ADMIN_FILE, 8, 2, "MESH_DUPLICATE_MEMBER", "Duplicate expose :tasks in surface admin", null],
-      [ADMIN_FILE, 8, 2, "MESH_DUPLICATE_MEMBER", "work.Task is already exposed as :tasks at line 5: a surface exposes an entity once", null],
+      [ADMIN_FILE, 7, 4, "mesh_name_duplicate_member", "Duplicate action :read in expose :tasks", null],
+      [ADMIN_FILE, 8, 2, "mesh_name_duplicate_member", "Duplicate expose :tasks in surface admin", null],
+      [ADMIN_FILE, 8, 2, "mesh_name_duplicate_member", "work.Task is already exposed as :tasks at line 5: a surface exposes an entity once", null],
     ]);
   });
   test("two surfaces may expose one entity under one name", () => {
@@ -239,67 +239,67 @@ entity :Note
   test("entity= naming an event or a command is no entity", () => {
     const imports = 'import { TaskCompleted } from "../../domain/work/task-completed.mesh.mx"\nimport { CompleteTask } from "../../domain/work/complete-task.mesh.mx"\n';
     expect(errors(build(admin("  expose :a entity=TaskCompleted\n  expose :b entity=CompleteTask\n", imports)))).toEqual([
-      [ADMIN_FILE, 4, 19, "MESH_UNKNOWN_ENTITY", "TaskCompleted is not an imported entity.", null],
-      [ADMIN_FILE, 5, 19, "MESH_UNKNOWN_ENTITY", "CompleteTask is not an imported entity.", null],
+      [ADMIN_FILE, 4, 19, "mesh_reference_unknown_entity", "TaskCompleted is not an imported entity.", null],
+      [ADMIN_FILE, 5, 19, "mesh_reference_unknown_entity", "CompleteTask is not an imported entity.", null],
     ]);
   });
   test("an unknown entity name suggests the import; an unresolved import reports once", () => {
     expect(errors(build(admin("  expose :tasks entity=Taks\n")))).toEqual([
-      [ADMIN_FILE, 3, 23, "MESH_UNKNOWN_ENTITY", "Taks is not an imported entity. Did you mean Task?", null],
+      [ADMIN_FILE, 3, 23, "mesh_reference_unknown_entity", "Taks is not an imported entity. Did you mean Task?", null],
     ]);
     expect(errors(build(admin("  expose :tasks entity=Task fields=[:nope]\n    action :nope\n", 'import { Task } from "../../domain/work/missing.mesh.mx"\n')))).toEqual([
-      [ADMIN_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", 'Cannot resolve import "../../domain/work/missing.mesh.mx" inside the project', null],
+      [ADMIN_FILE, 1, 0, "mesh_reference_unknown_import", 'Cannot resolve import "../../domain/work/missing.mesh.mx" inside the project', null],
     ]);
   });
 });
 
 describe("names, places and roots", () => {
-  test("__proto__ as a surface or an exposed name (MESH_NAME)", () => {
+  test("__proto__ as a surface or an exposed name (mesh_name_invalid)", () => {
     expect(errors(build({ "src/surfaces/__proto__/admin.mesh.mx": `${IMPORT}surface :__proto__\n  expose :__proto__ entity=Task\n` }))).toEqual([
-      ["src/surfaces/__proto__/admin.mesh.mx", 2, 0, "MESH_NAME", ":__proto__ cannot be a surface name: __proto__ sets an object's prototype instead of adding a property. Choose another name.", null],
-      ["src/surfaces/__proto__/admin.mesh.mx", 3, 2, "MESH_NAME", ":__proto__ cannot be an exposed name: __proto__ sets an object's prototype instead of adding a property. Choose another name.", null],
+      ["src/surfaces/__proto__/admin.mesh.mx", 2, 0, "mesh_name_invalid", ":__proto__ cannot be a surface name: __proto__ sets an object's prototype instead of adding a property. Choose another name.", null],
+      ["src/surfaces/__proto__/admin.mesh.mx", 3, 2, "mesh_name_invalid", ":__proto__ cannot be an exposed name: __proto__ sets an object's prototype instead of adding a property. Choose another name.", null],
     ]);
   });
   test("a surface file in a folder of another name, or directly in the surfaces root (OD2)", () => {
     expect(errors(build({ "src/surfaces/console/admin.mesh.mx": ADMIN, "src/surfaces/loose.mesh.mx": ADMIN.replace(":admin", ":loose") }))).toEqual([
-      ["src/surfaces/console/admin.mesh.mx", 3, 0, "MESH_SURFACE_PATH", "Surface :admin is declared in `src/surfaces/console/admin.mesh.mx`; a surface file lives in the folder named after its surface, `src/surfaces/admin/`", "move the file to `src/surfaces/admin/`, or rename the surface `:console`"],
-      ["src/surfaces/loose.mesh.mx", 3, 0, "MESH_SURFACE_PATH", "Surface :loose is declared in `src/surfaces/loose.mesh.mx`; a surface file lives in the folder named after its surface, `src/surfaces/loose/`", "move the file to `src/surfaces/loose/`"],
+      ["src/surfaces/console/admin.mesh.mx", 3, 0, "mesh_surface_path", "Surface :admin is declared in `src/surfaces/console/admin.mesh.mx`; a surface file lives in the folder named after its surface, `src/surfaces/admin/`", "move the file to `src/surfaces/admin/`, or rename the surface `:console`"],
+      ["src/surfaces/loose.mesh.mx", 3, 0, "mesh_surface_path", "Surface :loose is declared in `src/surfaces/loose.mesh.mx`; a surface file lives in the folder named after its surface, `src/surfaces/loose/`", "move the file to `src/surfaces/loose/`"],
     ]);
     // A nested folder named after the surface is not its folder either.
     expect(errors(build({ "src/surfaces/x/admin/admin.mesh.mx": ADMIN }))).toEqual([
-      ["src/surfaces/x/admin/admin.mesh.mx", 3, 0, "MESH_SURFACE_PATH", "Surface :admin is declared in `src/surfaces/x/admin/admin.mesh.mx`; a surface file lives in the folder named after its surface, `src/surfaces/admin/`", "move the file to `src/surfaces/admin/`"],
+      ["src/surfaces/x/admin/admin.mesh.mx", 3, 0, "mesh_surface_path", "Surface :admin is declared in `src/surfaces/x/admin/admin.mesh.mx`; a surface file lives in the folder named after its surface, `src/surfaces/admin/`", "move the file to `src/surfaces/admin/`"],
     ]);
   });
   test("a file of the surfaces folder whose root is not a surface", () => {
     expect(errors(build({ "src/surfaces/admin/task.mesh.mx": "entity :Task\n  attributes\n    uuid :id primary-key\n" }))).toEqual([
-      ["src/surfaces/admin/task.mesh.mx", 1, 0, "MESH_SURFACE_PATH", "`src/surfaces/admin/task.mesh.mx` declares `entity :Task`; the surfaces folder holds surface files only", "move it under the domain folder (`src/domain`)"],
+      ["src/surfaces/admin/task.mesh.mx", 1, 0, "mesh_surface_path", "`src/surfaces/admin/task.mesh.mx` declares `entity :Task`; the surfaces folder holds surface files only", "move it under the domain folder (`src/domain`)"],
     ]);
   });
   test("two roots in a surface file: one error at the second, and the first is read alone", () => {
     expect(errors(build({ [ADMIN_FILE]: `${ADMIN}entity :Extra\n` }))).toEqual([
-      [ADMIN_FILE, 7, 0, "MESH_DUPLICATE_ENTITY", "A surface file must contain exactly one surface", null],
+      [ADMIN_FILE, 7, 0, "mesh_name_duplicate_entity", "A surface file must contain exactly one surface", null],
     ]);
     expect(errors(build({ [ADMIN_FILE]: `entity :Extra\n${ADMIN.replace(IMPORT, "")}` }))).toEqual([
-      [ADMIN_FILE, 1, 0, "MESH_SURFACE_PATH", "`src/surfaces/admin/admin.mesh.mx` declares `entity :Extra`; the surfaces folder holds surface files only", "move it under the domain folder (`src/domain`)"],
-      [ADMIN_FILE, 3, 0, "MESH_DUPLICATE_ENTITY", "A surface file must contain exactly one surface", null],
+      [ADMIN_FILE, 1, 0, "mesh_surface_path", "`src/surfaces/admin/admin.mesh.mx` declares `entity :Extra`; the surfaces folder holds surface files only", "move it under the domain folder (`src/domain`)"],
+      [ADMIN_FILE, 3, 0, "mesh_name_duplicate_entity", "A surface file must contain exactly one surface", null],
     ]);
   });
   test("two surfaces of one name", () => {
     expect(errors(build({ [ADMIN_FILE]: ADMIN, "src/surfaces/admin/second.mesh.mx": "surface :admin\n" }))).toEqual([
-      ["src/surfaces/admin/second.mesh.mx", 1, 0, "MESH_DUPLICATE_ENTITY", `Duplicate surface admin; first declared in ${ADMIN_FILE}`, null],
+      ["src/surfaces/admin/second.mesh.mx", 1, 0, "mesh_name_duplicate_entity", `Duplicate surface admin; first declared in ${ADMIN_FILE}`, null],
     ]);
   });
   test("a surface root in a domain file, with and without a surfaces folder", () => {
     const domain = { ...DOMAIN, "src/domain/admin.mesh.mx": "surface :admin\n" };
     expect(errors(build(undefined, domain))).toEqual([
-      ["src/domain/admin.mesh.mx", 1, 0, "MESH_SURFACE_PATH", "A surface file lives in the surfaces folder, not in the domain: the domain never imports a surface", 'move it to a surfaces folder, `src/surfaces/admin/`, and set `surfaces: "src/surfaces"` in mesh.config.ts'],
+      ["src/domain/admin.mesh.mx", 1, 0, "mesh_surface_path", "A surface file lives in the surfaces folder, not in the domain: the domain never imports a surface", 'move it to a surfaces folder, `src/surfaces/admin/`, and set `surfaces: "src/surfaces"` in mesh.config.ts'],
     ]);
     expect(errors(build({}, domain))).toEqual([
-      ["src/domain/admin.mesh.mx", 1, 0, "MESH_SURFACE_PATH", "A surface file lives in the surfaces folder, not in the domain: the domain never imports a surface", "move it to `src/surfaces/admin/`"],
+      ["src/domain/admin.mesh.mx", 1, 0, "mesh_surface_path", "A surface file lives in the surfaces folder, not in the domain: the domain never imports a surface", "move it to `src/surfaces/admin/`"],
     ]);
     // A domain file with a second root that is a surface keeps the duplicate alone.
     expect(errors(build(undefined, { ...DOMAIN, "src/domain/work/tag.mesh.mx": `${plain("Tag")}surface :admin\n` })).map(([, , , code, message]) => [code, message])).toEqual([
-      ["MESH_DUPLICATE_ENTITY", "An entity file must contain exactly one entity"],
+      ["mesh_name_duplicate_entity", "An entity file must contain exactly one entity"],
     ]);
   });
 });
@@ -309,43 +309,43 @@ describe("imports", () => {
     const domain = { ...DOMAIN, "src/domain/work/tag.mesh.mx": `import { Admin } from "../../surfaces/admin/admin.mesh.mx"\n${plain("Tag")}` };
     const result = build({ [ADMIN_FILE]: ADMIN }, domain);
     expect(errors(result)).toEqual([
-      ["src/domain/work/tag.mesh.mx", 1, 0, "MESH_UNKNOWN_ENTITY", "../../surfaces/admin/admin.mesh.mx is a surface file: the domain never imports a surface", "remove the import"],
+      ["src/domain/work/tag.mesh.mx", 1, 0, "mesh_reference_unknown_entity", "../../surfaces/admin/admin.mesh.mx is a surface file: the domain never imports a surface", "remove the import"],
     ]);
     expect(result.diagnostics.some((d) => d.message.includes("Cannot resolve import") || d.message.includes("not under the configured entity directories"))).toBe(false);
   });
   test("a reference through the binding of a surface import reports nothing more", () => {
     const domain = { ...DOMAIN, "src/domain/work/tag.mesh.mx": `import { Admin } from "../../surfaces/admin/admin.mesh.mx"\n${plain("Tag").replace("  actions", "  relationships\n    belongs-to :admin entity=Admin\n  actions")}` };
-    expect(errors(build({ [ADMIN_FILE]: ADMIN }, domain)).map(([, line, , code]) => [line, code])).toEqual([[1, "MESH_UNKNOWN_ENTITY"]]);
+    expect(errors(build({ [ADMIN_FILE]: ADMIN }, domain)).map(([, line, , code]) => [line, code])).toEqual([[1, "mesh_reference_unknown_entity"]]);
   });
   test("a surface imports no surface (R5)", () => {
     expect(errors(build({ [ADMIN_FILE]: ADMIN, "src/surfaces/public/public.mesh.mx": 'import { X } from "../admin/admin.mesh.mx"\nsurface :public\n' }))).toEqual([
-      ["src/surfaces/public/public.mesh.mx", 1, 0, "MESH_UNKNOWN_ENTITY", "../admin/admin.mesh.mx is a surface file: a surface imports only files under the domain folder", "remove the import"],
+      ["src/surfaces/public/public.mesh.mx", 1, 0, "mesh_reference_unknown_entity", "../admin/admin.mesh.mx is a surface file: a surface imports only files under the domain folder", "remove the import"],
     ]);
   });
   test("a helper, a package and meshfw are refused (OD5)", () => {
     const text = "A surface file imports only .mesh.mx files of the domain: its lines name entities and events, and it holds no function";
     expect(errors(build(admin("", `import { h } from "./helpers"\nimport { z } from "zod"\nimport { Mesh } from "meshfw"\n`)))).toEqual([
-      [ADMIN_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", text, "remove the import"],
-      [ADMIN_FILE, 2, 0, "MESH_UNKNOWN_IMPORT", text, "remove the import"],
-      [ADMIN_FILE, 3, 0, "MESH_UNKNOWN_IMPORT", text, "remove the import"],
+      [ADMIN_FILE, 1, 0, "mesh_reference_unknown_import", text, "remove the import"],
+      [ADMIN_FILE, 2, 0, "mesh_reference_unknown_import", text, "remove the import"],
+      [ADMIN_FILE, 3, 0, "mesh_reference_unknown_import", text, "remove the import"],
     ]);
   });
   test("a name the file does not declare, a helper-like name, a duplicate binding, a default import", () => {
     expect(errors(build(admin("", 'import { Tsk } from "../../domain/work/task.mesh.mx"\n')))).toEqual([
-      [ADMIN_FILE, 1, 9, "MESH_UNKNOWN_IMPORT", "`Tsk` is not what ../../domain/work/task.mesh.mx declares; it declares `Task`", null],
+      [ADMIN_FILE, 1, 9, "mesh_reference_unknown_import", "`Tsk` is not what ../../domain/work/task.mesh.mx declares; it declares `Task`", null],
     ]);
     expect(errors(build(admin("  expose :tasks entity=$T\n", 'import { Task as $T } from "../../domain/work/task.mesh.mx"\n')))).toEqual([
-      [ADMIN_FILE, 1, 17, "MESH_HELPER_NAME", "The entity import name $T cannot start with $ or l$: generated code uses those prefixes for its own names", null],
+      [ADMIN_FILE, 1, 17, "mesh_name_helper", "The entity import name $T cannot start with $ or l$: generated code uses those prefixes for its own names", null],
     ]);
     expect(errors(build(admin("", `${IMPORT}import { User as Task } from "../../domain/people/user.mesh.mx"\n`)))).toEqual([
-      [ADMIN_FILE, 2, 17, "MESH_DUPLICATE_IMPORT", "Duplicate import identifier Task", null],
+      [ADMIN_FILE, 2, 17, "mesh_reference_duplicate_import", "Duplicate import identifier Task", null],
     ]);
     expect(errors(build(admin("", 'import Task from "../../domain/work/task.mesh.mx"\n')))).toEqual([
-      [ADMIN_FILE, 1, 0, "MESH_IMPORT_FORM", "import the entity by name or as a namespace: `import { List } from …` or `import * as billing from …`", 'write `import { Task } from "../../domain/work/task.mesh.mx"`, the entity that file declares'],
+      [ADMIN_FILE, 1, 0, "mesh_reference_import_form", "import the entity by name or as a namespace: `import { List } from …` or `import * as billing from …`", 'write `import { Task } from "../../domain/work/task.mesh.mx"`, the entity that file declares'],
     ]);
   });
-  // A surface that imports a file outside both folders (MESH_UNKNOWN_ENTITY) or a domain file `ignore` excludes
-  // (MESH_IGNORED_IMPORT) needs the files on disk: both are in config.test.ts.
+  // A surface that imports a file outside both folders (mesh_reference_unknown_entity) or a domain file `ignore` excludes
+  // (mesh_reference_ignored_import) needs the files on disk: both are in config.test.ts.
 });
 
 // The publishes section (design PR 3, sections 2 R20 to R22, 5 and 6; ruling D41, OD7): each line resolves by the file
@@ -396,44 +396,44 @@ describe("publishes", () => {
     expect(errors(result)).toEqual([]);
     expect(surfaceOf(result)).toMatchObject({ expose: [{ name: "tasks", entity: "work.Task" }], publishes: [{ fqn: "work.TaskCompleted" }] });
   });
-  test("a head that names no event is MESH_UNKNOWN_EVENT (OD7), with the reference texts", () => {
+  test("a head that names no event is mesh_reference_unknown_event (OD7), with the reference texts", () => {
     expect(errors(published("    TaskComplete\n    Task\n    work.TagGone\n    work.Tag\n", `${EVENTS}${IMPORT}`))).toEqual([
-      [ADMIN_FILE, 6, 4, "MESH_UNKNOWN_EVENT", "TaskComplete is not an imported event. Did you mean TaskCompleted?", null],
-      [ADMIN_FILE, 7, 4, "MESH_UNKNOWN_EVENT", "Task is not an imported event.", null],
-      [ADMIN_FILE, 8, 9, "MESH_UNKNOWN_EVENT", "work.TagGone is not an imported event: ../../domain/work/tag.mesh.mx declares `TagRemoved`, `TagAdded`.", null],
-      [ADMIN_FILE, 9, 9, "MESH_UNKNOWN_EVENT", "work.Tag is not an imported event: ../../domain/work/tag.mesh.mx declares `TagRemoved`, `TagAdded`.", null],
+      [ADMIN_FILE, 6, 4, "mesh_reference_unknown_event", "TaskComplete is not an imported event. Did you mean TaskCompleted?", null],
+      [ADMIN_FILE, 7, 4, "mesh_reference_unknown_event", "Task is not an imported event.", null],
+      [ADMIN_FILE, 8, 9, "mesh_reference_unknown_event", "work.TagGone is not an imported event: ../../domain/work/tag.mesh.mx declares `TagRemoved`, `TagAdded`.", null],
+      [ADMIN_FILE, 9, 9, "mesh_reference_unknown_event", "work.Tag is not an imported event: ../../domain/work/tag.mesh.mx declares `TagRemoved`, `TagAdded`.", null],
     ]);
   });
   test("a head of three parts is no reference", () => {
     expect(errors(published("    work.Tag.TagAdded\n"))).toEqual([
-      [ADMIN_FILE, 5, 4, "MESH_UNKNOWN_EVENT", "work.Tag.TagAdded is not an imported event: a listing is an imported identifier (`InvoicePaid`) or a member of a namespace import (`notices.InvoiceOverdue`)", null],
+      [ADMIN_FILE, 5, 4, "mesh_reference_unknown_event", "work.Tag.TagAdded is not an imported event: a listing is an imported identifier (`InvoicePaid`) or a member of a namespace import (`notices.InvoiceOverdue`)", null],
     ]);
   });
-  test("one event listed twice, under one name or two, is MESH_DUPLICATE_MEMBER at the later line", () => {
+  test("one event listed twice, under one name or two, is mesh_name_duplicate_member at the later line", () => {
     const imports = `${EVENTS}import { TaskCompleted as Done } from "../../domain/work/task-completed.mesh.mx"\nimport { TagAdded } from "../../domain/work/tag.mesh.mx"\n`;
     const result = published("    TaskCompleted\n    TaskCompleted\n    Done\n    work.TagAdded\n    TagAdded\n", imports);
     expect(errors(result)).toEqual([
-      [ADMIN_FILE, 8, 4, "MESH_DUPLICATE_MEMBER", "TaskCompleted is listed twice in the publishes section of surface admin", "remove one"],
-      [ADMIN_FILE, 9, 4, "MESH_DUPLICATE_MEMBER", "Done is listed twice in the publishes section of surface admin", "remove one"],
-      [ADMIN_FILE, 11, 4, "MESH_DUPLICATE_MEMBER", "TagAdded is listed twice in the publishes section of surface admin", "remove one"],
+      [ADMIN_FILE, 8, 4, "mesh_name_duplicate_member", "TaskCompleted is listed twice in the publishes section of surface admin", "remove one"],
+      [ADMIN_FILE, 9, 4, "mesh_name_duplicate_member", "Done is listed twice in the publishes section of surface admin", "remove one"],
+      [ADMIN_FILE, 11, 4, "mesh_name_duplicate_member", "TagAdded is listed twice in the publishes section of surface admin", "remove one"],
     ]);
   });
-  test("a tag parameter or a variable binding on a line is MESH_SYNTAX", () => {
+  test("a tag parameter or a variable binding on a line is mesh_syntax_invalid", () => {
     const message = "`TaskCompleted`: tag parameters and variable bindings are not entity declarations";
-    expect(errors(published("    TaskCompleted|x|\n"))).toEqual([[ADMIN_FILE, 5, 4, "MESH_SYNTAX", message, null]]);
+    expect(errors(published("    TaskCompleted|x|\n"))).toEqual([[ADMIN_FILE, 5, 4, "mesh_syntax_invalid", message, null]]);
     // MX refuses the binding itself, at the `/x`, and the builder adds no second diagnostic.
     const binding = "`/var` on `TaskCompleted` (inline contract) is not supported: it has no template, so it has no `return` to bind";
-    expect(errors(published("    TaskCompleted/x\n"))).toEqual([[ADMIN_FILE, 5, 18, "MESH_SYNTAX", binding, null]]);
+    expect(errors(published("    TaskCompleted/x\n"))).toEqual([[ADMIN_FILE, 5, 18, "mesh_syntax_invalid", binding, null]]);
   });
   test("a head through an import that does not resolve reports the import only", () => {
     expect(errors(published("    Gone\n", 'import { Gone } from "../../domain/work/gone.mesh.mx"\n'))).toEqual([
-      [ADMIN_FILE, 1, 0, "MESH_UNKNOWN_IMPORT", 'Cannot resolve import "../../domain/work/gone.mesh.mx" inside the project', null],
+      [ADMIN_FILE, 1, 0, "mesh_reference_unknown_import", 'Cannot resolve import "../../domain/work/gone.mesh.mx" inside the project', null],
     ]);
   });
   test("a head whose event file did not parse reports the parse error only", () => {
     const broken = { ...domain, "src/domain/work/broken.mesh.mx": "event :Broken\n  bogus :x\n" };
     const result = build(admin("  publishes\n    Broken\n", 'import { Broken } from "../../domain/work/broken.mesh.mx"\n'), broken);
-    expect(errors(result).map(([file, , , code]) => [file, code])).toEqual([["src/domain/work/broken.mesh.mx", "MESH_UNKNOWN_TAG"]]);
+    expect(errors(result).map(([file, , , code]) => [file, code])).toEqual([["src/domain/work/broken.mesh.mx", "mesh_tag_unknown"]]);
   });
   test("resolveSurfaces drops a line whose event was not built and keeps the others, adding no diagnostic", () => {
     // Through buildModel the case always carries the error that left the event unbuilt, so the document is null; the
@@ -461,14 +461,14 @@ describe("publishes", () => {
 describe("regressions", () => {
   test("a surface leaves the unanswered-command check as it was", () => {
     const domain = { ...DOMAIN, "src/domain/work/archive-task.mesh.mx": "command :ArchiveTask\n  uuid :id\n" };
-    expect(build({ [ADMIN_FILE]: ADMIN }, domain).diagnostics.filter((d) => d.code === "MESH_COMMAND_UNANSWERED")).toHaveLength(1);
+    expect(build({ [ADMIN_FILE]: ADMIN }, domain).diagnostics.filter((d) => d.code === "mesh_command_unanswered")).toHaveLength(1);
     // A domain file that fails to parse may hold the answering action: no warning, whatever the surfaces parse.
     const broken = { ...domain, "src/domain/work/broken.mesh.mx": "entity :Broken\n  attributes\n    bogus :x\n" };
-    expect(build({ [ADMIN_FILE]: ADMIN }, broken).diagnostics.filter((d) => d.code === "MESH_COMMAND_UNANSWERED")).toEqual([]);
+    expect(build({ [ADMIN_FILE]: ADMIN }, broken).diagnostics.filter((d) => d.code === "mesh_command_unanswered")).toEqual([]);
   });
   test("a surface that fails to parse does not hide an unanswered command", () => {
     const domain = { ...DOMAIN, "src/domain/work/archive-task.mesh.mx": "command :ArchiveTask\n  uuid :id\n" };
     const result = build({ [ADMIN_FILE]: `${ADMIN}  bogus\n` }, domain);
-    expect(result.diagnostics.filter((d) => d.code === "MESH_COMMAND_UNANSWERED")).toHaveLength(1);
+    expect(result.diagnostics.filter((d) => d.code === "mesh_command_unanswered")).toHaveLength(1);
   });
 });

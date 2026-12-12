@@ -67,7 +67,7 @@ function documentOf(files: Record<string, string>) {
   const made = conceptProject(files);
   disposers.push(made.dispose);
   const built = buildModel(made.project);
-  expect(built.diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED")).toEqual([]);
+  expect(built.diagnostics.filter((d) => d.code !== "mesh_command_unanswered")).toEqual([]);
   return built.document!;
 }
 const golden = async (name: string, actual: string) => {

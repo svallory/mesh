@@ -20,7 +20,7 @@ export function unknownMember(
   const suggestion = nearestName(ref.name, candidates);
   return {
     severity: "error",
-    code: "MESH_UNKNOWN_MEMBER",
+    code: "mesh_reference_unknown_member",
     message: `&${ref.name} is not a member of ${entity.fqn}.${suggestion ? ` Did you mean &${suggestion}?` : ""}`,
     position: ref.position,
     hint: null,
@@ -57,7 +57,7 @@ export function resolveRollups(
       const last = index === segments.length - 1;
       if (!relation && !attribute) {
         if (current.computed.some((field) => field.name === ref.name)) {
-          fail("MESH_ROLLUP_PATH", "rollups read attributes through relationships, not computed fields", ref.position);
+          fail("mesh_relationship_rollup_path", "rollups read attributes through relationships, not computed fields", ref.position);
           break;
         }
         diagnostics.push(
@@ -79,7 +79,7 @@ export function resolveRollups(
         if (last) {
           if (computed.rollup.fn !== "count")
             fail(
-              "MESH_ROLLUP_PATH",
+              "mesh_relationship_rollup_path",
               `&${ref.name} is a relationship, not an attribute`,
               ref.position,
             );
@@ -94,7 +94,7 @@ export function resolveRollups(
         );
         if (!target) {
           fail(
-            "MESH_UNKNOWN_ENTITY",
+            "mesh_reference_unknown_entity",
             `Imported entity ${relation.entity.identifier} is not in the model`,
             ref.position,
           );
@@ -104,14 +104,14 @@ export function resolveRollups(
       } else if (attribute) {
         if (!last || computed.rollup.fn === "count") {
           fail(
-            "MESH_ROLLUP_PATH",
+            "mesh_relationship_rollup_path",
             `&${ref.name} is an attribute, not a relationship`,
             ref.position,
           );
           break;
         }
         if (index === 0) {
-          fail("MESH_ROLLUP_PATH", `\`${ref.name}\` is an attribute of ${entity.fqn}, not a relationship; \`of\` is a path through relationships`, ref.position);
+          fail("mesh_relationship_rollup_path", `\`${ref.name}\` is an attribute of ${entity.fqn}, not a relationship; \`of\` is a path through relationships`, ref.position);
           break;
         }
         const fn = computed.rollup.fn;
@@ -121,7 +121,7 @@ export function resolveRollups(
           numeric || attribute.type === "date" || attribute.type === "datetime";
         if (fn === "sum" || fn === "avg" ? !numeric : !ordered) {
           fail(
-            "MESH_ROLLUP_TYPE",
+            "mesh_relationship_rollup_type",
             `${fn} needs ${fn === "sum" || fn === "avg" ? "a number" : "a number, date or datetime"}, &${ref.name} is ${attribute.type === "concept" ? `the concept ${attribute.concept}` : `:${attribute.type}`}`,
             ref.position,
           );

@@ -319,7 +319,7 @@ function columnOf(entity: Entity, name: string, position: SourcePosition): { nam
   if (attribute) return attribute;
   const relation = entity.relationships.find((r) => r.name === name && r.keyColumn);
   if (relation) return { name: relation.keyColumn!, type: relation.keyType ?? "string", relation: relation.name };
-  throw emitError("MESH_UNKNOWN_MEMBER", `Unknown member &${name} in entity ${entity.fqn}`, position);
+  throw emitError("mesh_reference_unknown_member", `Unknown member &${name} in entity ${entity.fqn}`, position);
 }
 
 /** `NotFoundError as $NotFoundError`. */
@@ -395,7 +395,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
   const readBodies: ReadBody[] = [];
   const idOf = (expression: Expression): string => {
     const id = ids.get(expression);
-    if (id === undefined) throw emitError("MESH_EMIT_NAME", "An expression has no id", expression.position);
+    if (id === undefined) throw emitError("mesh_emit_name", "An expression has no id", expression.position);
     return `$expressions[${JSON.stringify(id)}]`;
   };
   // ---- policies (M8): what the pre-check and the in-transaction phase print ---------------------
@@ -712,7 +712,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
         else if (fallback !== undefined) lines.push({ column, value: fallback });
         // The input fills it after the checks, or a `set` step does before the row is inserted.
         else if (accepted.has(column) || setColumns.has(column)) pending.push(column);
-        else throw emitError("MESH_EMIT_UNFILLABLE",
+        else throw emitError("mesh_emit_unfillable",
           `Create action :${action.name} of ${entity.fqn} cannot fill \`${column}\`: it is not accepted, has no default and is not nullable`,
           position, `Accept &${column} in the action's input, give it a default, make it nullable or fill it with a \`set\` step`);
       };

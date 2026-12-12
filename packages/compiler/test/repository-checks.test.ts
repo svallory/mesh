@@ -768,16 +768,16 @@ test("hook codes: every fail and report call to MX must pass a code", () => {
     mkdirSync(join(dir, "front-end/syntax"), { recursive: true });
     writeFileSync(join(dir, "front-end/contracts.ts"), [
       'ctx.report("no code", { at: a.loc });',
-      'ctx.report("coded", { at: a.loc, code: "MESH_X" });',
+      'ctx.report("coded", { at: a.loc, code: "mesh_test_x" });',
       'ctx.report(`nested ${f(")")}`, {',
       '  at: a.loc,',
       '});',
       'ctx.fail("no code", { at });',
-      'ctx.fail("coded", { at, code: "MESH_X" });',
+      'ctx.fail("coded", { at, code: "mesh_test_x" });',
       "x.report(\"another object's method\");",
     ].join("\n"));
-    writeFileSync(join(dir, "front-end/dialect.ts"), 'unit.report("no code", { at });\nunit.fail("coded", { code: "MESH_X" });\n');
-    writeFileSync(join(dir, "front-end/syntax/row.ts"), 'report("no code", { at });\nfail("no code");\nfail("coded", { code: "MESH_X" });\n');
+    writeFileSync(join(dir, "front-end/dialect.ts"), 'unit.report("no code", { at });\nunit.fail("coded", { code: "mesh_test_x" });\n');
+    writeFileSync(join(dir, "front-end/syntax/row.ts"), 'report("no code", { at });\nfail("no code");\nfail("coded", { code: "mesh_test_x" });\n');
     expect(checkHookFailCodes(dir)).toEqual([
       "front-end/contracts.ts:1",
       "front-end/contracts.ts:3",

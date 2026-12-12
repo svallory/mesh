@@ -54,13 +54,13 @@ describe("self-reference (acceptance 1)", () => {
 
   test("a misspelt own name is an unknown entity at the entity option, with a suggestion", () => {
     const result = build({ "task.mesh.mx": task.replace("belongs-to :parent entity=Task", "belongs-to :parent entity=Tsak") });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_UNKNOWN_ENTITY", message: "Tsak is not an imported entity. Did you mean Task?", position: expect.objectContaining({ line: 5 }) })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_reference_unknown_entity", message: "Tsak is not an imported entity. Did you mean Task?", position: expect.objectContaining({ line: 5 }) })]);
   });
 
   test("two belongs-to to the same type make a has-many ask for inverse", () => {
     const source = task.replace("    has-many", "    belongs-to :corrects entity=Task nullable\n    has-many");
     const result = build({ "task.mesh.mx": source });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_INVERSE_REQUIRED", message: expect.stringContaining(":parent, :corrects") })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_inverse_required", message: expect.stringContaining(":parent, :corrects") })]);
     const fixed = build({ "task.mesh.mx": source.replace("has-many :children entity=Task", "has-many :children entity=Task inverse=:parent") });
     expect(fixed.diagnostics).toEqual([]);
     expect(entityOf(fixed, "Task").relationships[2]).toMatchObject({ inverse: "parent" });
@@ -77,19 +77,19 @@ describe("a relationship to an unknown entity (acceptance 6)", () => {
 `;
     const result = build({ "post.mesh.mx": source });
     expect(result.document).toBeNull();
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_UNKNOWN_ENTITY", message: "User is not an imported entity.", position: expect.objectContaining({ file: "app/post.mesh.mx", line: 5, column: 30 }) })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_reference_unknown_entity", message: "User is not an imported entity.", position: expect.objectContaining({ file: "app/post.mesh.mx", line: 5, column: 30 }) })]);
   });
 
   test("an import of a file that is not an entity file is not an entity", () => {
     const result = build({ "post.mesh.mx": `import { User } from "./user"\nentity :Post\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :author entity=User\n` });
-    expect(codes(result)).toContain("MESH_UNKNOWN_ENTITY");
+    expect(codes(result)).toContain("mesh_reference_unknown_entity");
   });
 
-  test("a has-many whose target's only belongs-to points at an unknown entity reports that error, not MESH_NO_INVERSE", () => {
+  test("a has-many whose target's only belongs-to points at an unknown entity reports that error, not mesh_relationship_no_inverse", () => {
     // The unresolved belongs-to may have been meant to point back here; its own error is the one to fix.
     const ghostly = `import { Ghost } from "./ghost.mesh.mx"\nentity :Membership\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :ghost entity=Ghost\n  actions auto=[:read]\n`;
     const result = build({ "collaborator.mesh.mx": collaborator(), "membership.mesh.mx": ghostly });
-    expect(result.diagnostics.map((d) => [d.position.file, d.position.line, d.code])).toEqual([["app/membership.mesh.mx", 1, "MESH_UNKNOWN_IMPORT"]]);
+    expect(result.diagnostics.map((d) => [d.position.file, d.position.line, d.code])).toEqual([["app/membership.mesh.mx", 1, "mesh_reference_unknown_import"]]);
   });
 });
 
@@ -106,7 +106,7 @@ describe("inverse (acceptance 2, ADR-0070)", () => {
   test("several candidates, none named after the entity: the build lists all of them", () => {
     const result = build({ "collaborator.mesh.mx": collaborator(), "membership.mesh.mx": unnamed() });
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      code: "MESH_INVERSE_REQUIRED",
+      code: "mesh_relationship_inverse_required",
       message: "has-many :memberships of app.Collaborator could follow any of 3 belongs-to of app.Membership back to app.Collaborator (:holder, :grantedBy, :revokedBy)",
       hint: "Choose one: `inverse=:holder`",
     })]);
@@ -151,7 +151,7 @@ describe("inverse (acceptance 2, ADR-0070)", () => {
   test("an inverse that names no belongs-to of the other entity is an error at the option, with a suggestion", () => {
     const result = build({ "collaborator.mesh.mx": collaborator(" inverse=:collaborater"), "membership.mesh.mx": membership() });
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      code: "MESH_INVERSE_UNKNOWN",
+      code: "mesh_relationship_inverse_unknown",
       message: "inverse=:collaborater names no belongs-to of app.Membership. Did you mean inverse=:collaborator?",
       position: expect.objectContaining({ file: "app/collaborator.mesh.mx", line: 6 }),
     })]);
@@ -161,7 +161,7 @@ describe("inverse (acceptance 2, ADR-0070)", () => {
   test("an inverse that names an attribute is not a belongs-to", () => {
     const source = membership().replace("uuid :id primary-key", "uuid :id primary-key\n    string :role");
     const result = build({ "collaborator.mesh.mx": collaborator(" inverse=:role"), "membership.mesh.mx": source });
-    expect(codes(result)).toEqual(["MESH_INVERSE_UNKNOWN"]);
+    expect(codes(result)).toEqual(["mesh_relationship_inverse_unknown"]);
   });
 
   test("an inverse that names a belongs-to to a different entity says where it points", () => {
@@ -177,7 +177,7 @@ entity :Membership
     const workspace = "entity :Workspace\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n";
     const result = build({ "collaborator.mesh.mx": collaborator(" inverse=:workspace"), "membership.mesh.mx": source, "workspace.mesh.mx": workspace });
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      code: "MESH_INVERSE_ENTITY",
+      code: "mesh_relationship_inverse_entity",
       message: "inverse=:workspace is a belongs-to of app.Membership that points at app.Workspace, not at app.Collaborator. The belongs-to from app.Membership to app.Collaborator: :collaborator.",
     })]);
   });
@@ -202,13 +202,13 @@ entity :Membership
 
   test("a has-one with several belongs-to back and none named after the entity cannot choose, and says so", () => {
     const result = build({ "collaborator.mesh.mx": collaborator().replace("has-many", "has-one"), "membership.mesh.mx": unnamed() });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_INVERSE_REQUIRED", message: expect.stringContaining("a has-one takes no inverse") })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_inverse_required", message: expect.stringContaining("a has-one takes no inverse") })]);
   });
 
   describe("a has-many or has-one needs a belongs-to back", () => {
     const bare = "entity :Membership\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n";
     const expected = (kind: string) => [expect.objectContaining({
-      code: "MESH_NO_INVERSE",
+      code: "mesh_relationship_no_inverse",
       message: `${kind} :memberships of app.Collaborator needs a belongs-to back, and app.Membership has none to app.Collaborator: add \`belongs-to :collaborator entity=Collaborator\` to app.Membership`,
       hint: "Add `belongs-to :collaborator entity=Collaborator` to app.Membership",
       position: expect.objectContaining({ file: "app/collaborator.mesh.mx", line: 6 }),
@@ -226,7 +226,7 @@ entity :Membership
     test("a belongs-to to some other entity is not a belongs-to back", () => {
       const other = `import { Other } from "./other.mesh.mx"\n${bare}  relationships\n    belongs-to :other entity=Other\n`;
       const result = build({ "collaborator.mesh.mx": collaborator(), "membership.mesh.mx": other, "other.mesh.mx": "entity :Other\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n" });
-      expect(codes(result)).toEqual(["MESH_NO_INVERSE"]);
+      expect(codes(result)).toEqual(["mesh_relationship_no_inverse"]);
     });
 
     test("with a module path, the entity is named by it and the file is still the one to change", () => {
@@ -235,7 +235,7 @@ entity :Membership
         { file: "crm/people/membership.mesh.mx", source: bare },
       ] });
       expect(result.diagnostics).toEqual([expect.objectContaining({
-        code: "MESH_NO_INVERSE",
+        code: "mesh_relationship_no_inverse",
         message: expect.stringContaining("add `belongs-to :collaborator entity=Collaborator` to crm.people.Membership"),
       })]);
     });
@@ -254,12 +254,12 @@ entity :Membership
     test("in one file, a self-referencing entity builds with its belongs-to, and the has-many alone is an error", () => {
       expect(build({ "task.mesh.mx": task }).diagnostics).toEqual([]);
       const alone = build({ "task.mesh.mx": task.replace("    belongs-to :parent entity=Task nullable\n", "") });
-      expect(alone.diagnostics).toEqual([expect.objectContaining({ code: "MESH_NO_INVERSE", message: expect.stringContaining("add `belongs-to :task entity=Task` to app.Task") })]);
+      expect(alone.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_no_inverse", message: expect.stringContaining("add `belongs-to :task entity=Task` to app.Task") })]);
     });
 
-    test("an inverse= that names no belongs-to stays MESH_INVERSE_UNKNOWN, and adds no second error", () => {
+    test("an inverse= that names no belongs-to stays mesh_relationship_inverse_unknown, and adds no second error", () => {
       const result = build({ "collaborator.mesh.mx": collaborator(" inverse=:nope"), "membership.mesh.mx": bare });
-      expect(codes(result)).toEqual(["MESH_INVERSE_UNKNOWN"]);
+      expect(codes(result)).toEqual(["mesh_relationship_inverse_unknown"]);
     });
   });
 
@@ -289,7 +289,7 @@ entity :Task
 });
 
 // A has-one is at most one row for the key it follows, so a has-many of the same entity cannot follow that key too.
-describe("a has-one and a has-many over one key (MESH_HAS_ONE_SHARED_KEY)", () => {
+describe("a has-one and a has-many over one key (mesh_relationship_has_one_shared_key)", () => {
   const user = (relationships: string, imports = 'import { Profile } from "./profile.mesh.mx"') => `${imports}
 entity :User
   attributes
@@ -317,7 +317,7 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
     const result = build({ "user.mesh.mx": user(`${one}\n${many}`), "profile.mesh.mx": profile() });
     expect(result.diagnostics).toEqual([{
       severity: "error",
-      code: "MESH_HAS_ONE_SHARED_KEY",
+      code: "mesh_relationship_has_one_shared_key",
       message: shared,
       hint: fix,
       position: expect.objectContaining({ file: "app/user.mesh.mx", line: 6, column: 4 }),
@@ -327,17 +327,17 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
 
   test("the error is the has-one's, whichever line comes first", () => {
     const result = build({ "user.mesh.mx": user(`${many}\n${one}`), "profile.mesh.mx": profile() });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: shared, position: expect.objectContaining({ line: 7 }) })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_has_one_shared_key", message: shared, position: expect.objectContaining({ line: 7 }) })]);
   });
 
   test("a has-many that names the has-one's key with inverse= shares it too", () => {
     const result = build({ "user.mesh.mx": user(`${one}\n${many} inverse=:user`), "profile.mesh.mx": profile() });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: shared, hint: fix })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_has_one_shared_key", message: shared, hint: fix })]);
   });
 
   test("of several belongs-to back, both follow the one named after the entity", () => {
     const result = build({ "user.mesh.mx": user(`${one}\n${many}`), "profile.mesh.mx": profile(twoKeys) });
-    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: shared })]);
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: "mesh_relationship_has_one_shared_key", message: shared })]);
   });
 
   test("the fix: a has-many with its own belongs-to, named by inverse=, builds beside the has-one", () => {
@@ -373,8 +373,8 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
     const result = build({ "user.mesh.mx": user(`${one}\n${many}\nhas-many :drafts entity=Profile\nhas-many :cards entity=Profile inverse=:user\nhas-one :card entity=Profile`), "profile.mesh.mx": profile() });
     const tail = "and has-many :profiles, has-many :drafts and has-many :cards follow it too: a has-one is at most one row for that key, so they cannot share it";
     expect(result.diagnostics).toEqual([
-      expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: `has-one :profile of app.User follows belongs-to :user of app.Profile, ${tail}`, hint: fix, position: expect.objectContaining({ line: 6 }) }),
-      expect.objectContaining({ code: "MESH_HAS_ONE_SHARED_KEY", message: `has-one :card of app.User follows belongs-to :user of app.Profile, ${tail}`, hint: fix, position: expect.objectContaining({ line: 10 }) }),
+      expect.objectContaining({ code: "mesh_relationship_has_one_shared_key", message: `has-one :profile of app.User follows belongs-to :user of app.Profile, ${tail}`, hint: fix, position: expect.objectContaining({ line: 6 }) }),
+      expect.objectContaining({ code: "mesh_relationship_has_one_shared_key", message: `has-one :card of app.User follows belongs-to :user of app.Profile, ${tail}`, hint: fix, position: expect.objectContaining({ line: 10 }) }),
     ]);
   });
 
@@ -382,7 +382,7 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
     const source = task.replace("    has-many", "    has-one :firstChild entity=Task\n    has-many");
     const result = build({ "task.mesh.mx": source });
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      code: "MESH_HAS_ONE_SHARED_KEY",
+      code: "mesh_relationship_has_one_shared_key",
       message: "has-one :firstChild of app.Task follows belongs-to :parent of app.Task, and has-many :children follows it too: a has-one is at most one row for that key, so the two cannot share it",
       position: expect.objectContaining({ line: 6 }),
     })]);
@@ -390,18 +390,18 @@ ${relationships.split("\n").map((line) => `    ${line}`).join("\n")}
 
   test("a relationship whose key was not found keeps its own error and shares nothing", () => {
     // A bad inverse= on the has-many: its error alone.
-    expect(codes(build({ "user.mesh.mx": user(`${one}\n${many} inverse=:nope`), "profile.mesh.mx": profile() }))).toEqual(["MESH_INVERSE_UNKNOWN"]);
+    expect(codes(build({ "user.mesh.mx": user(`${one}\n${many} inverse=:nope`), "profile.mesh.mx": profile() }))).toEqual(["mesh_relationship_inverse_unknown"]);
     // Several belongs-to back and none named after the entity: neither relationship knows its key.
     const unnamedKeys = "belongs-to :holder entity=User\nbelongs-to :invitedBy entity=User nullable";
-    expect(codes(build({ "user.mesh.mx": user(`${one}\n${many}`), "profile.mesh.mx": profile(unnamedKeys) }))).toEqual(["MESH_INVERSE_REQUIRED", "MESH_INVERSE_REQUIRED"]);
+    expect(codes(build({ "user.mesh.mx": user(`${one}\n${many}`), "profile.mesh.mx": profile(unnamedKeys) }))).toEqual(["mesh_relationship_inverse_required", "mesh_relationship_inverse_required"]);
     // No belongs-to back at all.
     const bare = "entity :Profile\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n";
-    expect(codes(build({ "user.mesh.mx": user(`${one}\n${many}`), "profile.mesh.mx": bare }))).toEqual(["MESH_NO_INVERSE", "MESH_NO_INVERSE"]);
+    expect(codes(build({ "user.mesh.mx": user(`${one}\n${many}`), "profile.mesh.mx": bare }))).toEqual(["mesh_relationship_no_inverse", "mesh_relationship_no_inverse"]);
   });
 
   test("a rollup or a computed field that reads either relationship adds no second error", () => {
     const source = `${user(`${one}\n${many}`)}  computed\n    count :profileCount of=&profiles\n    boolean :hasProfile() { return &profile !== null }\n`;
-    expect(codes(build({ "user.mesh.mx": source, "profile.mesh.mx": profile() }))).toEqual(["MESH_HAS_ONE_SHARED_KEY"]);
+    expect(codes(build({ "user.mesh.mx": source, "profile.mesh.mx": profile() }))).toEqual(["mesh_relationship_has_one_shared_key"]);
   });
 });
 
@@ -430,7 +430,7 @@ describe("helper names that collide with generated internals", () => {
     test(`${name} is a build error that says why`, async () => {
       const result = await withHelpers([name]);
       expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([expect.objectContaining({
-        code: "MESH_HELPER_NAME",
+        code: "mesh_name_helper",
         message: `The helper name ${name} cannot start with $ or l$: generated code uses those prefixes for its own names`,
         position: expect.objectContaining({ line: 1, column: 9 }),
       })]);
@@ -438,7 +438,7 @@ describe("helper names that collide with generated internals", () => {
     });
   test("each offending name in one import is reported, and names that only contain $ or l are fine", async () => {
     const result = await withHelpers(["$a", "fine", "l", "lx", "a$", "l$b"]);
-    expect(result.diagnostics.filter((d) => d.code === "MESH_HELPER_NAME").map((d) => d.message.split(" ")[3])).toEqual(["$a", "l$b"]);
+    expect(result.diagnostics.filter((d) => d.code === "mesh_name_helper").map((d) => d.message.split(" ")[3])).toEqual(["$a", "l$b"]);
   });
   test("a name that merely contains them builds", async () => {
     const result = await withHelpers(["isBig", "a$b", "lx"]);
@@ -450,7 +450,7 @@ describe("helper names that collide with generated internals", () => {
     await writeFile(resolve(root, "helpers.ts"), "export const big = (n: number) => n > 1;");
     const source = `import { big as $big } from "./helpers"\nentity :Task\n  attributes\n    uuid :id primary-key\n`;
     const result = buildModel({ root, files: [{ file: "task.mesh.mx", source }] });
-    expect(codes(result as never)).toEqual(["MESH_HELPER_NAME"]);
+    expect(codes(result as never)).toEqual(["mesh_name_helper"]);
   });
   // The refusal of a `$` at the start of an import binding holds for an entity's alias too: `$b$List$value` is the local generated code imports b.List's value under,
   // so `import { List as $b$List$value }` would make the function bind the name to itself.
@@ -459,7 +459,7 @@ describe("helper names that collide with generated internals", () => {
     const board = `import { List as ${alias} } from "./b/list.mesh.mx"\nentity :Board\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :list entity=${alias}\n`;
     const result = buildModel({ root: "/project", files: [{ file: "b/list.mesh.mx", source: list }, { file: "board.mesh.mx", source: board }] });
     expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([expect.objectContaining({
-      code: "MESH_HELPER_NAME",
+      code: "mesh_name_helper",
       message: `The entity import name ${alias} cannot start with $ or l$: generated code uses those prefixes for its own names`,
       position: expect.objectContaining({ file: "board.mesh.mx", line: 1, column: 17 }),
     })]);
@@ -569,12 +569,12 @@ string :three() { return JSON.stringify(&notes?.at(0)?.doc?.owner?.docCount) }`)
     expect(of("three")).toEqual(["notes"]);
   });
 
-  test("a body that reads a has-many nothing points back at is the one MESH_NO_INVERSE, at the has-many line, not one per reader", () => {
+  test("a body that reads a has-many nothing points back at is the one mesh_relationship_no_inverse, at the has-many line, not one per reader", () => {
     const orphan = "entity :Orphan\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n";
     const owner = `import { Orphan } from "./orphan.mesh.mx"\nentity :Doc\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :orphans entity=Orphan\n  computed\n    boolean :hasOrphans() { return &orphans.length > 0 }\n`;
     const result = build({ "doc.mesh.mx": owner, "orphan.mesh.mx": orphan });
     expect(result.diagnostics).toEqual([expect.objectContaining({
-      code: "MESH_NO_INVERSE",
+      code: "mesh_relationship_no_inverse",
       message: "has-many :orphans of app.Doc needs a belongs-to back, and app.Orphan has none to app.Doc: add `belongs-to :doc entity=Doc` to app.Orphan",
       position: expect.objectContaining({ line: 6 }),
     })]);
@@ -589,14 +589,14 @@ string :three() { return JSON.stringify(&notes?.at(0)?.doc?.owner?.docCount) }`)
     const { result } = needs(`boolean :a() { return &b }
 boolean :b() { return &c }
 boolean :c() { return &a }`);
-    expect(result.diagnostics.filter((d) => d.code === "MESH_COMPUTED_CYCLE")).toEqual([
+    expect(result.diagnostics.filter((d) => d.code === "mesh_model_computed_cycle")).toEqual([
       expect.objectContaining({ message: "Computed fields read each other: &a reads &b reads &c reads &a" }),
     ]);
   });
 
   test("a computed field that reads itself is a cycle of one", () => {
     const { result } = needs("boolean :loop() { return &loop }");
-    expect(result.diagnostics.filter((d) => d.code === "MESH_COMPUTED_CYCLE")).toEqual([
+    expect(result.diagnostics.filter((d) => d.code === "mesh_model_computed_cycle")).toEqual([
       expect.objectContaining({ message: "Computed fields read each other: &loop reads &loop" }),
     ]);
   });
@@ -620,12 +620,12 @@ describe("a computed enum names its values", () => {
     expect(entityOf(result, "Doc").computed[0]!.values).toBeUndefined();
   });
   test("a non-enum computed field takes no values, and no other option", () => {
-    expect(codes(build({ "doc.mesh.mx": source("string :label values=[:a] value=() => &state") }))).toEqual(["MESH_UNKNOWN_OPTION"]);
-    expect(codes(build({ "doc.mesh.mx": source("string :label nullable value=() => &state") }))).toContain("MESH_COMPUTED_OPTIONS");
-    expect(codes(build({ "doc.mesh.mx": source("enum :phase nullable value=() => :a") }))).toContain("MESH_COMPUTED_OPTIONS");
+    expect(codes(build({ "doc.mesh.mx": source("string :label values=[:a] value=() => &state") }))).toEqual(["mesh_option_unknown"]);
+    expect(codes(build({ "doc.mesh.mx": source("string :label nullable value=() => &state") }))).toContain("mesh_option_computed");
+    expect(codes(build({ "doc.mesh.mx": source("enum :phase nullable value=() => :a") }))).toContain("mesh_option_computed");
   });
   test("repeated values are the same error an enum attribute gives", () => {
-    expect(codes(build({ "doc.mesh.mx": source("enum :phase values=[:a, :a] value=() => :a") }))).toContain("MESH_ATOM_LIST");
+    expect(codes(build({ "doc.mesh.mx": source("enum :phase values=[:a, :a] value=() => :a") }))).toContain("mesh_option_atom_list");
   });
 });
 
@@ -636,20 +636,20 @@ describe("a used has-many with several candidates and no inverse lists them", ()
     const result = build({ "collaborator.mesh.mx": withUse("    boolean :member() { return &memberships.length > 0 }"), "membership.mesh.mx": unnamed() });
     const read = result.diagnostics.filter((d) => d.message.startsWith("&member "));
     expect(read).toEqual([expect.objectContaining({
-      code: "MESH_INVERSE_REQUIRED",
+      code: "mesh_relationship_inverse_required",
       message: "&member reads has-many :memberships, which cannot be loaded: app.Membership has 3 belongs-to back to app.Collaborator (:holder, :grantedBy, :revokedBy) and has-many :memberships does not say which it follows",
       hint: "Choose one: `inverse=:holder`",
     })]);
-    expect(result.diagnostics.some((d) => d.code === "MESH_NO_INVERSE")).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "mesh_relationship_no_inverse")).toBe(false);
   });
 
   test("a rollup that reads it names them too", () => {
     const result = build({ "collaborator.mesh.mx": withUse('    count :membershipCount of=&memberships'), "membership.mesh.mx": unnamed() });
     expect(result.diagnostics.filter((d) => d.message.startsWith("count :membershipCount"))).toEqual([expect.objectContaining({
-      code: "MESH_INVERSE_REQUIRED",
+      code: "mesh_relationship_inverse_required",
       message: expect.stringContaining("(:holder, :grantedBy, :revokedBy)"),
     })]);
-    expect(result.diagnostics.some((d) => d.code === "MESH_NO_INVERSE")).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "mesh_relationship_no_inverse")).toBe(false);
   });
 
   test("choosing one with inverse clears both", () => {
@@ -677,7 +677,7 @@ entity :Line
 ${actions}`;
   const missing = (relation: string, from: string, target: string) => ({
     severity: "error" as const,
-    code: "MESH_ON_LOAD",
+    code: "mesh_action_on_load",
     message: `${relation} of app.${from} reaches app.${target}, which has neither \`on:load=\` nor an auto read, so Mesh has no read to load it with`,
     hint: `List \`:read\` in \`auto=\` on the \`actions\` line of app.${target} (\`actions auto=[:read]\`), or name one of its reads there with \`on:load=&name\``,
   });
@@ -731,28 +731,28 @@ entity :Shelf
 `;
     const result = build({ "order.mesh.mx": order().replace("has-many :lines", "has-one :line"), "line.mesh.mx": line(""), "shelf.mesh.mx": shelf });
     expect(result.diagnostics.map((d) => [d.code, d.position.file, d.position.line, d.message.split(" reaches ")[0]])).toEqual([
-      ["MESH_ON_LOAD", "app/order.mesh.mx", 6, "has-one :line of app.Order"],
-      ["MESH_ON_LOAD", "app/shelf.mesh.mx", 6, "belongs-to :first of app.Shelf"],
-      ["MESH_ON_LOAD", "app/shelf.mesh.mx", 7, "belongs-to :last of app.Shelf"],
+      ["mesh_action_on_load", "app/order.mesh.mx", 6, "has-one :line of app.Order"],
+      ["mesh_action_on_load", "app/shelf.mesh.mx", 6, "belongs-to :first of app.Shelf"],
+      ["mesh_action_on_load", "app/shelf.mesh.mx", 7, "belongs-to :last of app.Shelf"],
     ]);
   });
 
   test("an entity that relates to itself is its own target", () => {
     const result = build({ "task.mesh.mx": task.replace("  actions auto=[:read]\n", "") });
     expect(result.diagnostics.map((d) => [d.code, d.position.line, d.message])).toEqual([
-      ["MESH_ON_LOAD", 5, missing("belongs-to :parent", "Task", "Task").message],
-      ["MESH_ON_LOAD", 6, missing("has-many :children", "Task", "Task").message],
+      ["mesh_action_on_load", 5, missing("belongs-to :parent", "Task", "Task").message],
+      ["mesh_action_on_load", 6, missing("has-many :children", "Task", "Task").message],
     ]);
     expect(build({ "task.mesh.mx": task }).diagnostics).toEqual([]);
   });
 
   test("`on:load=` that names something other than a read stays its own error, with no second one at the relationship", () => {
     const result = build({ "order.mesh.mx": order(), "line.mesh.mx": line("  actions on:load=&add\n    create :add\n") });
-    expect(result.diagnostics.map((d) => [d.code, d.position.file, d.message])).toEqual([["MESH_ON_LOAD", "app/line.mesh.mx", "on:load must name a read action"]]);
+    expect(result.diagnostics.map((d) => [d.code, d.position.file, d.message])).toEqual([["mesh_action_on_load", "app/line.mesh.mx", "on:load must name a read action"]]);
   });
 
   test("a target whose policies leave out the read keeps its warning beside the error", () => {
     const guarded = line("  actions\n    create :add\n  policies\n    policy :adding types=[:create]\n      authorize-if=() => true\n");
-    expect(build({ "order.mesh.mx": order(), "line.mesh.mx": guarded }).diagnostics.map((d) => `${d.severity}:${d.code}`).sort()).toEqual(["error:MESH_ON_LOAD", "warning:MESH_LOAD_NO_POLICY"]);
+    expect(build({ "order.mesh.mx": order(), "line.mesh.mx": guarded }).diagnostics.map((d) => `${d.severity}:${d.code}`).sort()).toEqual(["error:mesh_action_on_load", "warning:mesh_policy_load_uncovered"]);
   });
 });

@@ -54,21 +54,21 @@ const where = (message: string) => errors(message).map((d) => [d.code, d.positio
 test.each([
   ["a number", "message=42"], ["a negative number", "message=-1"], ["null", "message=null"], ["a boolean", "message=true"],
   ["a list", "message=[1]"], ["a bare template", "message=`text`"], ["a member path", "message=Foo.bar"], ["a member reference", "message=&title"],
-])("%s is MESH_OPTION_VALUE at the option, not MESH_MODEL_SHAPE at the entity", (_name, message) => {
-  expect(where(message)).toEqual([["MESH_OPTION_VALUE", 11, 10]]);
+])("%s is mesh_option_value at the option, not mesh_model_shape at the entity", (_name, message) => {
+  expect(where(message)).toEqual([["mesh_option_value", 11, 10]]);
 });
 
-test("an atom is MESH_OPTION_VALUE at the option", () => {
-  expect(where("message=:oops").map(([code, line]) => [code, line])).toEqual([["MESH_OPTION_VALUE", 11]]);
+test("an atom is mesh_option_value at the option", () => {
+  expect(where("message=:oops").map(([code, line]) => [code, line])).toEqual([["mesh_option_value", 11]]);
 });
 
-test.each([['""'], ['"   "'], ['"\t"']])("blank text %s is MESH_TEXT at the option", (text) => {
-  expect(where(`message=${text}`)).toEqual([["MESH_TEXT", 11, 10]]);
+test.each([['""'], ['"   "'], ['"\t"']])("blank text %s is mesh_option_text at the option", (text) => {
+  expect(where(`message=${text}`)).toEqual([["mesh_option_text", 11, 10]]);
 });
 
 test("a message function that reads `before` is refused like `that=` (`before` is gone from validate)", () => {
   const found = errors("message=({ before }) => before.title");
-  expect(found.map((d) => d.code)).toContain("MESH_VALIDATE_BEFORE");
+  expect(found.map((d) => d.code)).toContain("mesh_check_before");
 });
 
 // The type pass and the lifecycle limits read a message function like `that=` (`before` is gone from validate, a
@@ -91,17 +91,17 @@ const withMessage = (action: string, message: string) => buildModel({ root: "/p"
 ` }] }).diagnostics.map((d) => ({ code: d.code, severity: d.severity, line: d.position.line, message: d.message }));
 
 test.each([["a plain parameter", "message=(s) => s.before.title"], ["a free root", "message=() => before.title"]])(
-  "a message that reads `before` through %s is MESH_VALIDATE_BEFORE (lifecycle limits)",
+  "a message that reads `before` through %s is mesh_check_before (lifecycle limits)",
   (_name, message) => {
-    const found = withMessage("update :go", message).filter((d) => d.code === "MESH_VALIDATE_BEFORE");
+    const found = withMessage("update :go", message).filter((d) => d.code === "mesh_check_before");
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ severity: "error", line: 14 });
     expect(found[0]!.message).toContain("check :ok (message) reads `before`");
   },
 );
 
-test("a negated unknown in a message is MESH_EXPR_NEGATED_UNKNOWN, and the warning says what a message does with it", () => {
-  const found = withMessage("update :go", 'message=() => &subtitle !== "x" ? "a" : "b"').filter((d) => d.code === "MESH_EXPR_NEGATED_UNKNOWN");
+test("a negated unknown in a message is mesh_expression_negated_unknown, and the warning says what a message does with it", () => {
+  const found = withMessage("update :go", 'message=() => &subtitle !== "x" ? "a" : "b"').filter((d) => d.code === "mesh_expression_negated_unknown");
   expect(found).toHaveLength(1);
   expect(found[0]).toMatchObject({ severity: "warning", line: 14 });
   expect(found[0]!.message).toContain("an unknown condition counts as false");
@@ -109,11 +109,11 @@ test("a negated unknown in a message is MESH_EXPR_NEGATED_UNKNOWN, and the warni
   expect(found[0]!.message).not.toContain("the check fails");
 });
 
-test("a create's message that reads a member the create takes is MESH_VALIDATE_NOT_APPLIED; an update's does not", () => {
-  const found = withMessage("create :make", "message=() => `t ${&title}`").filter((d) => d.code === "MESH_VALIDATE_NOT_APPLIED");
+test("a create's message that reads a member the create takes is mesh_check_not_applied; an update's does not", () => {
+  const found = withMessage("create :make", "message=() => `t ${&title}`").filter((d) => d.code === "mesh_check_not_applied");
   expect(found).toHaveLength(1);
   expect(found[0]).toMatchObject({ severity: "warning", line: 14 });
-  expect(withMessage("update :go", "message=() => `t ${&title}`").filter((d) => d.code === "MESH_VALIDATE_NOT_APPLIED")).toEqual([]);
+  expect(withMessage("update :go", "message=() => `t ${&title}`").filter((d) => d.code === "mesh_check_not_applied")).toEqual([]);
 });
 
 // The generated code type-checks the function's result: a number, or a field that can be null, is a compile error,

@@ -89,7 +89,7 @@ describe("the handlers generator", () => {
     }
   });
 
-  test("the same handler name in two owners gives two keys that merge, and an aggregate named like an entity of its module is MESH_EMIT_PATH", async () => {
+  test("the same handler name in two owners gives two keys that merge, and an aggregate named like an entity of its module is mesh_emit_path", async () => {
     const files = await fixtureFiles();
     const generated = await generate(files);
     // Invoice and Ledger both declare `listen :receipt`.
@@ -107,7 +107,7 @@ describe("the handlers generator", () => {
     const error = await generate(renamed).then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(EmitError);
     expect((error as EmitError).diagnostic).toMatchObject({
-      code: "MESH_EMIT_PATH",
+      code: "mesh_emit_path",
       message: "Generated path collision: .mesh/domain/billing/ledger.handlers.ts (the handlers of billing.Ledger and of another owner of that name)",
       position: { file: `${MODULE}/billing.mesh.mx`, line: 4, column: 0 },
     });

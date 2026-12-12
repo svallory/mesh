@@ -120,25 +120,25 @@ describe("names", () => {
     expect(error).toBeInstanceOf(EmitError);
     return (error as EmitError).diagnostic;
   };
-  test("a service named like an entity of its module is MESH_EMIT_NAME from the barrel, not a path clash", async () => {
+  test("a service named like an entity of its module is mesh_emit_name from the barrel, not a path clash", async () => {
     expect(await thrown({ "src/domain/work/task-service.mesh.mx": service("Task", operation("go")).replace('import { Task } from "./task.mesh.mx"', 'import { Task as T } from "./task.mesh.mx"').replace("entity=Task", "entity=T") })).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "entity work.Task and service work.Task would both be exported as Task from #mesh/domain/work",
       position: { file: "src/domain/work/task-service.mesh.mx", line: 4, column: 0 },
     });
   });
-  test("an input type spelled like an entity's input type is MESH_EMIT_NAME naming both", async () => {
+  test("an input type spelled like an entity's input type is mesh_emit_name naming both", async () => {
     // Task's `closeRun` gives CloseRunTaskInput, and so does `close` of a service named RunTask.
     const task = TASK.replace("update :close", "update :closeRun");
     expect(await thrown({ "src/domain/work/task.mesh.mx": task, "src/domain/work/run-task.mesh.mx": service("RunTask", operation("close")) })).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "the type CloseRunTaskInput of entity work.Task and the type CloseRunTaskInput of service work.RunTask would both be exported as CloseRunTaskInput from #mesh/domain/work",
       position: { file: "src/domain/work/run-task.mesh.mx", line: 4, column: 0 },
     });
   });
-  test("two operations whose input types would be spelled alike are MESH_EMIT_NAME naming both", async () => {
+  test("two operations whose input types would be spelled alike are mesh_emit_name naming both", async () => {
     expect(await thrown({ "src/domain/work/work.mesh.mx": service("Work", operation("fooBar") + operation("foo_bar")) })).toMatchObject({
-      code: "MESH_EMIT_NAME",
+      code: "mesh_emit_name",
       message: "Service work.Work would generate the type FooBarWorkInput twice: for :fooBar and for :foo_bar",
       position: { file: "src/domain/work/work.mesh.mx", line: 11, column: 2 },
       hint: "Rename one of the two operations",

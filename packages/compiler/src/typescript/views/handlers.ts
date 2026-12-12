@@ -139,7 +139,7 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
       };
     }
     const target = targets.get(name);
-    if (!target) throw emitError("MESH_UNKNOWN_ENTITY", `Entity ${name} is not imported by ${owner.file}`, owner.position);
+    if (!target) throw emitError("mesh_reference_unknown_entity", `Entity ${name} is not imported by ${owner.file}`, owner.position);
     return { value: entityLocal(target, "value"), type: entityLocal(target, "ReadOnly"), record: entityLocal(target, "Record") };
   };
 
@@ -172,7 +172,7 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
   const entryOf = (handler: HandlerDeclaration): HandlerEntry => {
     const classes = handler.events.map((ref) => {
       const target = byFqn.get(ref.fqn);
-      if (!target || target.kind !== "event") throw emitError("MESH_UNKNOWN_EVENT", `${ref.identifier} is not an event of this project`, ref.position);
+      if (!target || target.kind !== "event") throw emitError("mesh_reference_unknown_event", `${ref.identifier} is not an event of this project`, ref.position);
       classOf(target, true);
       return classLocal(target);
     });

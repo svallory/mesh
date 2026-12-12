@@ -1,6 +1,6 @@
 // A helper module hands values out through functions. A one-expression function of an entity file that reads what it
 // imports from one as a value, a constant (`LIMIT`), an object's member (`limits.max`), a namespace import's member
-// (`h.LIMIT`) or a function it passes along without calling it, is the build error MESH_EXPR_CAPTURED_VALUE at the name.
+// (`h.LIMIT`) or a function it passes along without calling it, is the build error mesh_expression_captured_value at the name.
 // Pure builds over a project on disk, since the build finds a helper module there.
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -80,7 +80,7 @@ const FIX = "export a function from the helper module and call it: `limit()`";
 const passed = (name: string) => `${FIX}; if \`${name}\` is a function, pass an arrow that calls it: \`(x) => ${name}(x)\``;
 const thatOf = (result: ReturnType<typeof build>) => checksOf(result.document!.entities[0]!.actions.find((a) => a.name === "go")!.validate)[0]!.that;
 
-describe("a helper module's value read in a one-expression function is MESH_EXPR_CAPTURED_VALUE", () => {
+describe("a helper module's value read in a one-expression function is mesh_expression_captured_value", () => {
   test("the fixture builds clean", () => {
     const result = build(task({}));
     expect(result.diagnostics).toEqual([]);
@@ -120,7 +120,7 @@ describe("a helper module's value read in a one-expression function is MESH_EXPR
   ])("%s", (_, places, name, fix) => {
     const source = task(places);
     const diagnostics = build(source).diagnostics;
-    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "MESH_EXPR_CAPTURED_VALUE", message(name), fix]]);
+    expect(diagnostics.map((d) => [d.severity, d.code, d.message, d.hint])).toEqual([["error", "mesh_expression_captured_value", message(name), fix]]);
     const { offset, line, column } = diagnostics[0]!.position;
     // The error sits at the name as written: `h["LIMIT"]` is named `h.LIMIT`, as the dot form is.
     expect(source.slice(offset)).toStartWith(name.includes(".") && source.includes(`${name.split(".")[0]}["`) ? `${name.split(".")[0]}["` : name);
@@ -132,15 +132,15 @@ describe("a helper module's value read in a one-expression function is MESH_EXPR
     const source = task({ check: "() => &n > LIMIT && &n < limits.max && big(limit()) && LIMIT > h.limit()" });
     const diagnostics = build(source).diagnostics;
     expect(diagnostics.map((d) => [d.code, d.message])).toEqual([
-      ["MESH_EXPR_CAPTURED_VALUE", message("LIMIT")],
-      ["MESH_EXPR_CAPTURED_VALUE", message("limits")],
-      ["MESH_EXPR_CAPTURED_VALUE", message("LIMIT")],
+      ["mesh_expression_captured_value", message("LIMIT")],
+      ["mesh_expression_captured_value", message("limits")],
+      ["mesh_expression_captured_value", message("LIMIT")],
     ]);
     expect(diagnostics.map((d) => d.position.offset)).toEqual([source.indexOf("LIMIT &&"), source.indexOf("limits.max"), source.indexOf("LIMIT > h")]);
   });
 });
 
-describe("what stays legal beside MESH_EXPR_CAPTURED_VALUE", () => {
+describe("what stays legal beside mesh_expression_captured_value", () => {
   test.each([
     ["a helper called by name", "() => &n > limit()"],
     ["a helper called with an input field", "({ input }) => big(input.count)"],
@@ -167,6 +167,6 @@ describe("what stays legal beside MESH_EXPR_CAPTURED_VALUE", () => {
 
   test("a JavaScript global read as a value is plain code with the warning, as before", () => {
     for (const that of ["() => &n > Math.PI", "() => &n < Infinity", "() => &n < Number.MAX_SAFE_INTEGER"])
-      expect(told(task({ check: that })).map(([severity, code]) => [severity, code])).toEqual([["warning", "MESH_EXPR_PLAIN"]]);
+      expect(told(task({ check: that })).map(([severity, code]) => [severity, code])).toEqual([["warning", "mesh_expression_plain"]]);
   });
 });

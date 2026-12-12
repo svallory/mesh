@@ -37,20 +37,20 @@
  * passed directly; `test/dialect.test.ts` asserts it.
  *
  * `diagnosticCodes` (MX 0.1.0-alpha.27) renames MX's codes to Mesh's on every Mesh file, in the
- * compiler and in every tool: `MX_UNKNOWN_TAG` is `MESH_UNKNOWN_TAG` (`diagnostic-codes.ts`).
+ * compiler and in every tool: `MX_UNKNOWN_TAG` is `mesh_tag_unknown` (`diagnostic-codes.ts`).
  *
  * `messageVocabulary` (MX 0.1.0-alpha.29) puts MX's messages in Mesh's words: an option, a Mesh file, a tag
  * spelled as its line is written (lead, MX-05).
  *
  * The syntax table sets `tagShorthands: false` (MX 0.1.0-alpha.28, `syntax/mesh.ts`): a line head has no `#id` or
- * `.class` shorthand, a `.` continues the tag name, and `#x`, `.x` or a `#` inside a head is `MESH_NO_TAG_SHORTHAND`.
+ * `.class` shorthand, a `.` continues the tag name, and `#x`, `.x` or a `#` inside a head is `mesh_parse_no_tag_shorthand`.
  *
  * `bindingsCallTags: false` (MX 0.1.0-alpha.36, `@unstable`) reads a tag whose name an import binds as a plain tag name,
  * never as a component call, so a section that lists references by line head (an owner's `events` and `commands`) claims
- * `InvoicePaid` through its wildcard child. Under any other parent such a head is `MESH_UNKNOWN_TAG`, as it was (ruling D10).
+ * `InvoicePaid` through its wildcard child. Under any other parent such a head is `mesh_tag_unknown`, as it was (ruling D10).
  */
 import type { Dialect, MessageVocabulary, UnknownTag, UnknownTagExplanation } from "@mxlang/core";
-import { MESH_SYNTAX } from "./syntax/mesh.ts";
+import { MESH_SYNTAX_TABLE } from "./syntax/mesh.ts";
 import MESH_CONTRACTS from "./contracts.ts";
 import { MX_TO_MESH_CODES } from "./diagnostic-codes.ts";
 import { deepFreeze } from "./deep-freeze.ts";
@@ -82,7 +82,7 @@ function explainUnknownTag(tag: UnknownTag): UnknownTagExplanation | undefined {
   const parent = tag.ancestors[tag.ancestors.length - 1];
   return {
     message: unspacedMessage(tag.name, parent?.contract?.defaultTag),
-    code: "MESH_UNSPACED_NAME",
+    code: "mesh_syntax_unspaced_name",
     at: tag.nameSpan,
   };
 }
@@ -121,6 +121,6 @@ export const MESH_DIALECT: Dialect = deepFreeze({
   // An imported name is a line head in the sections that list references (`events`, `commands`): read it as a tag name a
   // wildcard child claims, never as a component call. `Dialect.bindingsCallTags` is `@unstable` in MX (alpha.36). Ruling D10.
   bindingsCallTags: false,
-  ...MESH_SYNTAX,
+  ...MESH_SYNTAX_TABLE,
   explainUnknownTag,
 });

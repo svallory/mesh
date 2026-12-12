@@ -70,9 +70,9 @@ async function rejection(call: Promise<unknown>): Promise<unknown> {
 
 describe("the build", () => {
   test("warns once on each `nullable` written on a json, at the word, and on no other json", () => {
-    const warnings = diagnostics.filter((d) => d.code === "MESH_JSON_NULLABLE");
+    const warnings = diagnostics.filter((d) => d.code === "mesh_model_json_nullable");
     expect(warnings.map((d) => [d.severity, d.position.line, d.position.column])).toEqual([["warning", 7, 15], ["warning", 22, 19]]);
-    expect(diagnostics.filter((d) => d.code !== "MESH_JSON_NULLABLE")).toEqual([]);
+    expect(diagnostics.filter((d) => d.code !== "mesh_model_json_nullable")).toEqual([]);
   });
 });
 

@@ -353,11 +353,11 @@ describe("Mesh review of PR 451 (M1, M4, M5, one member per slot)", () => {
   test("a second member in one name slot is an error at the second", () => {
     const result = parse("sort asc &c &d\n");
     expect(result.ir).toBeUndefined();
-    // Core's once-per-tag check (MX 0.1.0-alpha.34) refuses it as `MX_INVALID_TRIGGER_USE`, Mesh's `MESH_SYNTAX`.
+    // Core's once-per-tag check (MX 0.1.0-alpha.34) refuses it as `MX_INVALID_TRIGGER_USE`, Mesh's `mesh_syntax_invalid`.
     expect(result.diagnostics).toEqual([
       {
         severity: "error",
-        code: "MESH_SYNTAX",
+        code: "mesh_syntax_invalid",
         message: "a line takes one member reference: `&d` follows the one at 1:10",
         line: 1,
         column: 12,

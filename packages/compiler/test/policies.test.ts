@@ -43,7 +43,7 @@ function entityOf(source: string): Entity {
 describe("what a policy may name and read", () => {
   test("`actions=` naming an action the entity does not have fails the build, and suggests the nearest", () => {
     const built = build(post("  policies\n    policy :owner actions=[&publsh]\n      authorize-if=() => true\n"));
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_UNKNOWN_ACTION"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_reference_unknown_action"]);
     expect(built.diagnostics[0]!.message).toBe("&publsh is not an action of blog.Post: `actions=` names the entity's own actions (&draft, &publish, &remove, &read). Did you mean &publish?");
     expect(built.document).toBeNull();
     // An auto action is named too.
@@ -53,15 +53,15 @@ describe("what a policy may name and read", () => {
   test("a policy that reads `before` fails the build, translated or plain", () => {
     for (const check of ["({ before }) => before.title === null", "({ before }) => { return String(before) === \"x\" }"]) {
       const built = build(post(`  policies\n    policy :p types=[:update]\n      authorize-if=${check}\n`));
-      expect(codes(built.diagnostics)).toContain("error:MESH_POLICY_BEFORE");
-      expect(built.diagnostics.filter((d) => d.code === "MESH_POLICY_BEFORE")).toHaveLength(1);
+      expect(codes(built.diagnostics)).toContain("error:mesh_policy_before");
+      expect(built.diagnostics.filter((d) => d.code === "mesh_policy_before")).toHaveLength(1);
     }
   });
 
   test("a policy with no check fails the build: it would pass every call it covers", () => {
     for (const line of ["policy :open", "policy :open types=[:update]", "policy :open when=({ actor }) => actor.id !== null"]) {
       const built = build(post(`  policies\n    ${line}\n    policy :rest\n      authorize-if=() => true\n`));
-      expect(codes(built.diagnostics)).toEqual(["error:MESH_POLICY_NO_CHECKS"]);
+      expect(codes(built.diagnostics)).toEqual(["error:mesh_policy_no_checks"]);
       expect(built.diagnostics[0]!.message).toBe("policy :open of blog.Post has no `authorize-if` and no `forbid-if`, so it would pass every call it covers");
       expect(built.diagnostics[0]!.hint).toContain("`authorize-if=() => true`");
       expect(built.diagnostics[0]!.position.line).toBe(14);
@@ -74,30 +74,30 @@ describe("what a policy may name and read", () => {
   test("a policy line with no name fails the build", () => {
     const built = build(post("  policies\n    policy types=[:update]\n      authorize-if=() => true\n"));
     expect(built.diagnostics.map((d) => [d.code, d.message, d.position.line, d.position.column])).toEqual([
-      ["MESH_MISSING_OPTION", "`policy`: missing required option `name`", 14, 4],
+      ["mesh_option_missing", "`policy`: missing required option `name`", 14, 4],
     ]);
   });
 
   test("`actions=[]` fails the build, as `types=[]` does: an empty list covers no action", () => {
     const built = build(post("  policies\n    policy :none actions=[]\n      authorize-if=() => true\n"));
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_MEMBER_REFERENCE"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_option_member_reference"]);
     expect(built.diagnostics[0]!.message).toBe("`policy`: `actions` must name at least one action: an empty list covers none");
-    expect(codes(build(post("  policies\n    policy :none types=[]\n      authorize-if=() => true\n")).diagnostics)).toEqual(["error:MESH_ATOM_LIST"]);
+    expect(codes(build(post("  policies\n    policy :none types=[]\n      authorize-if=() => true\n")).diagnostics)).toEqual(["error:mesh_option_atom_list"]);
     // A repeated type is refused the same way (policies.md: "`types=` is empty or repeats a type").
     const repeated = build(post("  policies\n    policy :dup types=[:update, :update]\n      authorize-if=() => true\n")).diagnostics;
     expect(repeated.map((d) => [d.code, d.message, d.position.line, d.position.column])).toEqual([
-      ["MESH_ATOM_LIST", "`policy`: types must be non-empty with no repeated values", 14, 16],
+      ["mesh_option_atom_list", "`policy`: types must be non-empty with no repeated values", 14, 16],
     ]);
     // The same for an `always` block.
     const always = build(post("  policies\n    policy :all\n      authorize-if=() => true\n").replace("  actions auto=[:read]\n", "  actions auto=[:read]\n    always actions=[]\n      validate\n        check :fresh that=() => true code=\"stale\" message=\"stale\"\n"));
-    expect(codes(always.diagnostics)).toContain("error:MESH_MEMBER_REFERENCE");
+    expect(codes(always.diagnostics)).toContain("error:mesh_option_member_reference");
   });
 
   test("on a create, `&x` of a member the create takes is the new instance's value, not the caller's: a warning, as in validate", () => {
     const warned = (check: string, scope = "types=[:create]") => {
       const built = build(post(`  policies\n    policy :p ${scope}\n      authorize-if=${check}\n    policy :rest types=[:read, :update, :destroy]\n      authorize-if=() => true\n`));
       expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      return built.diagnostics.filter((d) => d.code === "MESH_POLICY_NOT_APPLIED");
+      return built.diagnostics.filter((d) => d.code === "mesh_policy_not_applied");
     };
     const [warning] = warned("({ actor }) => &authorId === actor.id");
     expect(warning!.message).toBe("on a create, `&authorId` here is the new instance's value before the input is applied (its default, or null), not the caller's: policy :p sees `self` as `validate` does, before the input");
@@ -117,7 +117,7 @@ describe("what a policy may name and read", () => {
   test("a policy that calls an entity's action fails the build: a policy decides, it does not act", () => {
     const source = post("  policies\n    policy :p types=[:update]\n      forbid-if=async ({ context }) => (await Post.read({}, context)).length > 1\n    policy :r types=[:create, :read, :destroy]\n      authorize-if=() => true\n");
     const built = build(source);
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_POLICY_ACTS"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_policy_acts"]);
     expect(built.diagnostics[0]).toMatchObject({
       message: "policy :p forbid-if calls an entity's action: a policy decides whether the call may run, and must not run actions itself",
       hint: "read what the decision needs through `Mesh.privileged(Entity)`, which runs reads only",
@@ -135,18 +135,18 @@ describe("a read policy that reads the record is folded into the query (M10)", (
     expect(build(post("  policies\n    policy :mine types=[:read]\n      authorize-if=({ actor }) => actor.id === null\n      authorize-if=({ actor }) => &authorId === actor.id\n      forbid-if=() => &title === \"hidden\"\n    policy :rest types=[:create, :update, :destroy]\n      authorize-if=() => true\n")).diagnostics).toEqual([]);
   });
 
-  test("a record-reading read policy that has no SQL form is MESH_EXPR_NOT_SQL at the construct, naming what it covers", () => {
+  test("a record-reading read policy that has no SQL form is mesh_expression_not_sql at the construct, naming what it covers", () => {
     const built = build(post("  policies\n    policy :mine types=[:read]\n      authorize-if=({ actor }) => { const a = actor.id; return &authorId === a }\n    policy :rest types=[:create, :update, :destroy]\n      authorize-if=() => true\n"));
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_EXPR_NOT_SQL"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_expression_not_sql"]);
     expect(built.diagnostics[0]!.message).toBe("policy :mine authorize-if must run as SQL, since the policy covers read :read of blog.Post, and Mesh does not translate it (a block body of 2 statements)");
   });
 
-  test("a read policy that calls `Mesh.privileged` is MESH_READ_POLICY_PRIVILEGED at each call: a filter reads no other entity", () => {
+  test("a read policy that calls `Mesh.privileged` is mesh_policy_read_privileged at each call: a filter reads no other entity", () => {
     const fix = "Move the condition into a write policy (scope this one to the writes with `types=` or `actions=`) or a check, or into a computed field that the filter compares";
     const that = "async () => (await Mesh.privileged(Post).read({})).length > 9";
     const source = MESH + post(`  policies\n    policy :q types=[:read]\n      forbid-if=${that}\n    policy :rest types=[:create, :update, :destroy]\n      authorize-if=() => true\n`);
     const built = build(source);
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_READ_POLICY_PRIVILEGED"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_policy_read_privileged"]);
     expect(built.diagnostics[0]).toMatchObject({
       message: "policy :q forbid-if calls `Mesh.privileged`, and the policy covers read :read of blog.Post: a read policy is a filter on the query, and reads no other entity",
       hint: fix,
@@ -156,14 +156,14 @@ describe("a read policy that reads the record is folded into the query (M10)", (
     // A policy with no scope covers the read too; each call is reported, in a `when` as in a check.
     const twice = MESH + post("  policies\n    policy :all when=async () => (await Mesh.privileged(Post).read({})).length > 0\n      authorize-if=async () => (await Mesh.privileged(Post).read({})).length + (await Mesh.privileged(Post).read({})).length > 1\n");
     const all = build(twice).diagnostics;
-    expect(codes(all)).toEqual(Array(3).fill("error:MESH_READ_POLICY_PRIVILEGED"));
+    expect(codes(all)).toEqual(Array(3).fill("error:mesh_policy_read_privileged"));
     expect(all.map((d) => d.position.offset).sort((a, b) => a - b)).toEqual([...twice.matchAll(/Mesh\.privileged\(Post\)/g)].map((m) => m.index));
     expect(all.map((d) => d.message.split(" calls ")[0])).toEqual(["policy :all when", "policy :all authorize-if", "policy :all authorize-if"]);
     // A write policy reads through `Mesh.privileged`, and `Mesh` shadowed by a parameter is not Mesh's.
     expect(build(MESH + post(`  policies\n    policy :p types=[:update]\n      forbid-if=${that}\n    policy :rest types=[:create, :read, :destroy]\n      authorize-if=() => true\n`)).diagnostics).toEqual([]);
     expect(codes(build(MESH + post("  policies\n    policy :q types=[:read]\n      authorize-if=({ context: Mesh }) => Mesh.privileged !== null\n")).diagnostics)).toEqual([]);
-    // A read policy that calls an entity's action stays MESH_POLICY_ACTS.
-    expect(codes(build(post("  policies\n    policy :q types=[:read]\n      authorize-if=async ({ context }) => (await Post.draft({ authorId: \"a\" }, context)) !== null\n")).diagnostics)).toEqual(["error:MESH_POLICY_ACTS"]);
+    // A read policy that calls an entity's action stays mesh_policy_acts.
+    expect(codes(build(post("  policies\n    policy :q types=[:read]\n      authorize-if=async ({ context }) => (await Post.draft({ authorId: \"a\" }, context)) !== null\n")).diagnostics)).toEqual(["error:mesh_policy_acts"]);
   });
 
   test("a read policy that calls a helper which calls `Mesh.privileged` builds: the run time refuses the call", async () => {
@@ -179,7 +179,7 @@ describe("a read policy that reads the record is folded into the query (M10)", (
   });
 
   test("a policy a caller's load runs that reads the record builds, and one with no SQL form names the loads it covers", () => {
-    // Reached by a Post, a Comment has the auto read a load runs (`MESH_ON_LOAD`); reached by nothing, it needs none.
+    // Reached by a Post, a Comment has the auto read a load runs (`mesh_action_on_load`); reached by nothing, it needs none.
     const comment = (policies: string, actions = "actions auto=[:read]") => ({ file: "blog/comment.mesh.mx", source: `entity :Comment
   attributes
     uuid :id primary-key
@@ -200,13 +200,13 @@ entity :Post
 ` }] });
     expect(blog("  policies\n    policy :mine\n      authorize-if=({ actor }) => &authorId === actor.id\n").diagnostics).toEqual([]);
     const built = blog("  policies\n    policy :mine\n      authorize-if=({ actor }) => { return &authorId === actor.id }\n");
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_EXPR_NOT_SQL"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_expression_not_sql"]);
     expect(built.diagnostics[0]!.message).toMatch(/^policy :mine authorize-if must run as SQL, since the policy covers read :read, the loads of it \(a relationship or a rollup that reaches it\) of blog\.Comment, and Mesh does not translate it/);
     // Scoped to reads by type, it covers the loads too.
-    expect(codes(blog("  policies\n    policy :mine types=[:read]\n      authorize-if=() => { return &authorId !== null }\n").diagnostics)).toEqual(["error:MESH_EXPR_NOT_SQL"]);
+    expect(codes(blog("  policies\n    policy :mine types=[:read]\n      authorize-if=() => { return &authorId !== null }\n").diagnostics)).toEqual(["error:mesh_expression_not_sql"]);
     // Scoped to the writes, it builds, with the warning that no caller then loads a Comment (R2-N2); so does an entity no
     // relationship reaches, with no warning.
-    expect(codes(blog("  policies\n    policy :mine types=[:create]\n      authorize-if=({ input, actor }) => input.authorId === actor.id\n").diagnostics)).toEqual(["warning:MESH_LOAD_NO_POLICY"]);
+    expect(codes(blog("  policies\n    policy :mine types=[:create]\n      authorize-if=({ input, actor }) => input.authorId === actor.id\n").diagnostics)).toEqual(["warning:mesh_policy_load_uncovered"]);
     expect(codes(buildModel({ root: "/project", files: [comment("  policies\n    policy :mine\n      authorize-if=({ actor, input }) => (input.authorId ?? &authorId) === actor.id\n", "actions")] }).diagnostics)).toEqual([]);
   });
 
@@ -236,7 +236,7 @@ entity :Shelf
 ${covered}` }] });
     // Only a custom read is covered: a load runs the policies of `read`, so it gets nothing; each relationship says so, where it is.
     const custom = blog("  policies\n    policy :lists actions=[&list]\n      authorize-if=() => true\n");
-    expect(codes(custom.diagnostics)).toEqual(["warning:MESH_LOAD_NO_POLICY", "warning:MESH_LOAD_NO_POLICY"]);
+    expect(codes(custom.diagnostics)).toEqual(["warning:mesh_policy_load_uncovered", "warning:mesh_policy_load_uncovered"]);
     expect(custom.diagnostics.map((d) => [d.message, d.position.line])).toEqual([
       ["belongs-to :tag of blog.Post reaches blog.Tag, and no policy of blog.Tag covers the read a load runs, so every caller's load of it is null, a count over it 0 and any other rollup null (through `Mesh.privileged` and in a computed field's body it is loaded)", 6],
       ["has-many :tags of blog.Shelf reaches blog.Tag, and no policy of blog.Tag covers the read a load runs, so every caller's load of it is [], a count over it 0 and any other rollup null (through `Mesh.privileged` and in a computed field's body it is loaded)", 6],
@@ -254,7 +254,7 @@ ${covered}` }] });
   });
 });
 
-describe("a read policy's condition that does not translate is an error (MESH_EXPR_NOT_SQL)", () => {
+describe("a read policy's condition that does not translate is an error (mesh_expression_not_sql)", () => {
   // A read policy's conditions run as SQL, where one that does not translate is an error, whatever made the condition
   // plain: a block body and an awaited helper draw no diagnostic anywhere else.
   const fix = "rewrite it as one expression with comparisons, `&&`, `||`, `!`, `??`, `?.`, `%.now`, `%.today` and the list methods some, every, find and filter to have Mesh translate it; a helper may be called, but neither awaited nor given the record";
@@ -291,7 +291,7 @@ describe("a read policy's condition that does not translate is an error (MESH_EX
         const built = build(`  policies\n    policy :p types=[:read]\n      authorize-if=${condition}\n${rest(":create, :update, :destroy")}`);
         expect(built.diagnostics, condition).toEqual([{
           severity: "error",
-          code: "MESH_EXPR_NOT_SQL",
+          code: "mesh_expression_not_sql",
           message: warning("policy :p authorize-if", "read :read", reason),
           position: expect.objectContaining({ file: "blog/post.mesh.mx", offset: built.source.indexOf(at) }),
           hint: fix,
@@ -306,11 +306,11 @@ describe("a read policy's condition that does not translate is an error (MESH_EX
     await withHelpers((build) => {
       const messages = (policies: string) => build(policies).diagnostics.map((d) => `${d.severity}:${d.code}:${d.message}`);
       expect(messages(`  policies\n    policy :p actions=[&read]\n      forbid-if=${method}\n${rest(":create, :update, :destroy")}`))
-        .toEqual([`error:MESH_EXPR_NOT_SQL:${warning("policy :p forbid-if", "read :read", "a method call")}`]);
+        .toEqual([`error:mesh_expression_not_sql:${warning("policy :p forbid-if", "read :read", "a method call")}`]);
       // No scope: the policy covers every action, the read among them. Each plain function is named once, in written order.
       expect(messages(`  policies\n    policy :all when=${method}\n      authorize-if=${block}\n      authorize-if=() => true\n`)).toEqual([
-        `error:MESH_EXPR_NOT_SQL:${warning("policy :all when", "read :read", "a method call")}`,
-        `error:MESH_EXPR_NOT_SQL:${warning("policy :all authorize-if", "read :read", "a block body of 2 statements")}`,
+        `error:mesh_expression_not_sql:${warning("policy :all when", "read :read", "a method call")}`,
+        `error:mesh_expression_not_sql:${warning("policy :all authorize-if", "read :read", "a block body of 2 statements")}`,
       ]);
     });
   });
@@ -318,11 +318,11 @@ describe("a read policy's condition that does not translate is an error (MESH_EX
   test("a policy that covers the loads of its entity names them", async () => {
     const root = await mkdtemp(resolve(import.meta.dir, "../.scratch-mesh-policy-plain-"));
     try {
-      // A Post reaches a Comment, so a caller's load of it runs the policy, through the auto read a load needs (`MESH_ON_LOAD`).
+      // A Post reaches a Comment, so a caller's load of it runs the policy, through the auto read a load needs (`mesh_action_on_load`).
       const comment = { file: "blog/comment.mesh.mx", source: `entity :Comment\n  attributes\n    uuid :id primary-key\n  actions auto=[:read]\n    create :add\n  policies\n    policy :p\n      authorize-if=${method}\n` };
       const reaching = { file: "blog/post.mesh.mx", source: 'import { Comment } from "./comment.mesh.mx"\nentity :Post\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :comment entity=Comment\n  actions auto=[:read]\n  policies\n    policy :open\n      authorize-if=() => true\n' };
       expect(buildModel({ root, files: [comment, reaching] }).diagnostics.map((d) => `${d.severity}:${d.code}:${d.message}`)).toEqual([
-        "error:MESH_EXPR_NOT_SQL:policy :p authorize-if must run as SQL, since the policy covers read :read, the loads of it (a relationship or a rollup that reaches it) of blog.Comment, and Mesh does not translate it (a method call)",
+        "error:mesh_expression_not_sql:policy :p authorize-if must run as SQL, since the policy covers read :read, the loads of it (a relationship or a rollup that reaches it) of blog.Comment, and Mesh does not translate it (a method call)",
       ]);
       // Reached by no relationship and with no read, the same policy covers only a write and builds clean.
       expect(buildModel({ root, files: [{ ...comment, source: comment.source.replace("actions auto=[:read]", "actions") }] }).diagnostics).toEqual([]);
@@ -350,21 +350,21 @@ describe("a read policy's condition that does not translate is an error (MESH_EX
       // A differing operator draws the warning of the expression pass; a warning does not swallow the error.
       const concat = read('({ actor }) => actor.id + "x" === "ax"');
       expect(concat.diagnostics.map((d) => `${d.severity}:${d.code}:${d.message}`)).toEqual([
-        "warning:MESH_EXPR_PLAIN:this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of arithmetic on values that are not numbers",
-        `error:MESH_EXPR_NOT_SQL:${warning("policy :p authorize-if", "read :read", "arithmetic on values that are not numbers")}`,
+        "warning:mesh_expression_plain:this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of arithmetic on values that are not numbers",
+        `error:mesh_expression_not_sql:${warning("policy :p authorize-if", "read :read", "arithmetic on values that are not numbers")}`,
       ]);
       // Plain code that reads the record has no SQL form: one error at each such condition, and a translated one beside
       // it is folded with no error.
-      expect(codes(read("({ self }) => { return self.title === null }").diagnostics)).toEqual(["error:MESH_EXPR_NOT_SQL"]);
-      expect(codes(read("() => &title === null", "      forbid-if=({ self }) => { return self.title === null }\n").diagnostics)).toEqual(["error:MESH_EXPR_NOT_SQL"]);
+      expect(codes(read("({ self }) => { return self.title === null }").diagnostics)).toEqual(["error:mesh_expression_not_sql"]);
+      expect(codes(read("() => &title === null", "      forbid-if=({ self }) => { return self.title === null }\n").diagnostics)).toEqual(["error:mesh_expression_not_sql"]);
       // A plain condition that does not read the record is refused beside a record-reading one that translates.
-      expect(codes(read(method, "      forbid-if=() => &title === null\n").diagnostics)).toEqual(["error:MESH_EXPR_NOT_SQL"]);
+      expect(codes(read(method, "      forbid-if=() => &title === null\n").diagnostics)).toEqual(["error:mesh_expression_not_sql"]);
     });
     // `Mesh.privileged`, an entity's action and a question to another policy are each their own error, with no warning.
     const scoped = (condition: string) => MESH + post(`  policies\n    policy :q types=[:read]\n      authorize-if=${condition}\n    policy :rest types=[:create, :update, :destroy]\n      authorize-if=() => true\n`);
-    expect(codes(build(scoped("async () => (await Mesh.privileged(Post).read({})).length > 9")).diagnostics)).toEqual(["error:MESH_READ_POLICY_PRIVILEGED"]);
-    expect(codes(build(scoped('async ({ context }) => (await Post.draft({ authorId: "a" }, context)) !== null')).diagnostics)).toEqual(["error:MESH_POLICY_ACTS"]);
-    expect(codes(build(scoped("async ({ context }) => await Mesh.can(Post.publish, {}, context)")).diagnostics)).toEqual(["error:MESH_POLICY_ASKS"]);
+    expect(codes(build(scoped("async () => (await Mesh.privileged(Post).read({})).length > 9")).diagnostics)).toEqual(["error:mesh_policy_read_privileged"]);
+    expect(codes(build(scoped('async ({ context }) => (await Post.draft({ authorId: "a" }, context)) !== null')).diagnostics)).toEqual(["error:mesh_policy_acts"]);
+    expect(codes(build(scoped("async ({ context }) => await Mesh.can(Post.publish, {}, context)")).diagnostics)).toEqual(["error:mesh_policy_asks"]);
   });
 });
 
@@ -441,15 +441,15 @@ describe("Mesh.isSystem(context)", () => {
   });
   test("called with the wrong number of arguments, a Mesh function fails the build, translated or plain (N3)", () => {
     const built = build(source("({ context }) => Mesh.isSystem(context, context)"));
-    expect(codes(built.diagnostics)).toEqual(["error:MESH_EXPR_ARITY"]);
+    expect(codes(built.diagnostics)).toEqual(["error:mesh_expression_arity"]);
     expect(built.diagnostics[0]!.message).toBe("`Mesh.isSystem()` takes 1 argument, and this call passes 2");
     expect(built.diagnostics[0]!.position).toMatchObject({ line: 16, column: 36 });
-    expect(codes(build(source("() => Mesh.isSystem()")).diagnostics)).toEqual(["error:MESH_EXPR_ARITY"]);
-    expect(codes(build(source("({ context }) => { return Mesh.isSystem(context, 1) }")).diagnostics)).toEqual(["error:MESH_EXPR_ARITY"]);
+    expect(codes(build(source("() => Mesh.isSystem()")).diagnostics)).toEqual(["error:mesh_expression_arity"]);
+    expect(codes(build(source("({ context }) => { return Mesh.isSystem(context, 1) }")).diagnostics)).toEqual(["error:mesh_expression_arity"]);
     // `%.now` is a value of the transaction, never a call: `%.now(1)` is refused as a call, not counted.
-    expect(codes(build(source("() => %.now(1) !== null")).diagnostics)).toEqual(["error:MESH_TRANSACTION_CALL"]);
+    expect(codes(build(source("() => %.now(1) !== null")).diagnostics)).toEqual(["error:mesh_expression_transaction_call"]);
     // A parameter named `Mesh` is the author's own, with its own arity.
-    expect(build(source("() => [1].some((Mesh) => Mesh.isSystem(1, 2) === 1)")).diagnostics.filter((d) => d.code === "MESH_EXPR_ARITY")).toEqual([]);
+    expect(build(source("() => [1].some((Mesh) => Mesh.isSystem(1, 2) === 1)")).diagnostics.filter((d) => d.code === "mesh_expression_arity")).toEqual([]);
   });
 });
 

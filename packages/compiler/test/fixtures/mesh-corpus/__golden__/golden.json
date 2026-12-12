@@ -35564,7 +35564,7 @@
     "line": 7,
     "column": 8,
     "offset": 100,
-    "code": "MESH_UNSPACED_NAME",
+    "code": "mesh_syntax_unspaced_name",
     "end": {
      "line": 7,
      "column": 11,

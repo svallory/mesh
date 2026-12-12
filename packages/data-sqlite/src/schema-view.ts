@@ -136,7 +136,7 @@ function coreTableView(core: CoreTable): TableView {
 
 function checkName(name: string, kind: "table" | "column", position: SourcePosition): void {
   const problem = sqliteNameProblem(name, kind);
-  if (problem) fail("MESH_SCHEMA_IDENTIFIER", problem, position, `Remove backticks and ASCII control characters from the ${kind} name`);
+  if (problem) fail("mesh_schema_identifier", problem, position, `Remove backticks and ASCII control characters from the ${kind} name`);
 }
 
 function tableView(entity: Entity, conceptLocalOf: (fqn: string) => string): TableView {
@@ -147,7 +147,7 @@ function tableView(entity: Entity, conceptLocalOf: (fqn: string) => string): Tab
     checkName(name, "column", position);
     const previous = owners.get(sqliteNameKey(name));
     if (previous !== undefined) {
-      fail("MESH_SCHEMA_DUPLICATE_COLUMN",
+      fail("mesh_schema_duplicate_column",
         `"${previous}" and "${name}" in entity ${entity.fqn} are the same SQLite column: SQLite compares column names without ASCII letter case`,
         position, "Rename one so the names differ by more than letter case");
     }
@@ -186,7 +186,7 @@ export function schemaView({ document, config }: EmitInput): SchemaView {
     const view = tableView(entity, conceptLocalOf);
     const sameTable = tableOwners.get(sqliteNameKey(entity.table));
     if (sameTable) {
-      fail("MESH_SCHEMA_DUPLICATE_TABLE",
+      fail("mesh_schema_duplicate_table",
         `Entities ${describe(sameTable)} and ${describe(entity)} both use the SQLite table "${entity.table}"`,
         entity.position, 'Set table="..." on one of the two entities');
     }
@@ -198,7 +198,7 @@ export function schemaView({ document, config }: EmitInput): SchemaView {
   for (const core of coreTablesFor(document, { multiProcess })) {
     const entity = tableOwners.get(sqliteNameKey(core.name));
     if (entity) {
-      fail("MESH_SCHEMA_DUPLICATE_TABLE",
+      fail("mesh_schema_duplicate_table",
         core.name === DELIVERY_PROCESS_TABLE
           ? `Entity ${describe(entity)} uses the SQLite table "${entity.table}", which is Mesh's own once the project's bus declares multi-process: it holds the processes that deliver`
           : `Entity ${describe(entity)} uses the SQLite table "${entity.table}", which is Mesh's own once the project declares an event: it holds the outbox`,

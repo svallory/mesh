@@ -163,10 +163,10 @@ describe("the generated tree", () => {
     expect(checked).toEqual({ code: 0, output: "" });
   }, 60_000);
 
-  test("two entities whose names give one file name are still MESH_EMIT_PATH: URL and Url are both url", async () => {
+  test("two entities whose names give one file name are still mesh_emit_path: URL and Url are both url", async () => {
     const document = documentOf({ [`${D}web/url.mesh.mx`]: plain("URL"), [`${D}web/url2.mesh.mx`]: plain("Url") });
     const error = await generateFiles({ document, config: configOf("/project", ".mesh") }).then(() => undefined, (cause: unknown) => cause);
     expect(error).toBeInstanceOf(EmitError);
-    expect((error as EmitError).diagnostic).toMatchObject({ code: "MESH_EMIT_PATH", message: expect.stringContaining("/domain/web/url.") });
+    expect((error as EmitError).diagnostic).toMatchObject({ code: "mesh_emit_path", message: expect.stringContaining("/domain/web/url.") });
   });
 });

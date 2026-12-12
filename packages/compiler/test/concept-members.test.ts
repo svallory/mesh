@@ -20,7 +20,7 @@ function build(files: Record<string, string>) {
 const said = (result: ReturnType<typeof buildModel>) =>
   result.diagnostics.map((d) => `${d.position.file.slice(D.length)}:${d.position.line}:${d.position.column} ${d.severity === "warning" ? "warning " : ""}${d.code} ${d.message}`);
 const codes = (result: ReturnType<typeof buildModel>) =>
-  result.diagnostics.filter((d) => d.code !== "MESH_COMMAND_UNANSWERED").map((d) => `${d.position.file.slice(D.length)}:${d.position.line} ${d.code}`);
+  result.diagnostics.filter((d) => d.code !== "mesh_command_unanswered").map((d) => `${d.position.file.slice(D.length)}:${d.position.line} ${d.code}`);
 
 const MONEY = "concept :Money\n  string :currency match=/^[A-Z]{3}$/\n  integer :amount min=0\n";
 const STATUS = "concept :Status\n  enum :state values=[:open, :closed]\n  Money :fee nullable\n";
@@ -38,54 +38,54 @@ ${rest}`;
 const one = (files: Record<string, string>) => build({ ...CONCEPTS, ...files });
 
 describe("a concept member is no column a query reads", () => {
-  test("a read's sort by it is MESH_SORT_TYPE, naming the concept", () => {
+  test("a read's sort by it is mesh_action_sort_type, naming the concept", () => {
     expect(said(one({ [`${D}billing/invoice.mesh.mx`]: invoice("  actions auto=[:read]\n    read :ordered\n      sort\n        asc &total\n") }))).toEqual([
-      "billing/invoice.mesh.mx:11:12 MESH_SORT_TYPE &total is the concept Money, which a sort cannot use: it is stored as one JSON value",
+      "billing/invoice.mesh.mx:11:12 mesh_action_sort_type &total is the concept Money, which a sort cannot use: it is stored as one JSON value",
     ]);
   });
 
-  test("a read's filter reading it, or inside it, is MESH_FILTER_TYPE, naming the concept (M10 does not translate it)", () => {
+  test("a read's filter reading it, or inside it, is mesh_action_filter_type, naming the concept (M10 does not translate it)", () => {
     for (const filter of ["() => &total === null", "() => &total.amount > 0", "() => &refund?.amount === 1"]) {
       const source = invoice(`  actions auto=[:read]\n    read :some filter=${filter}\n`);
       const diagnostics = one({ [`${D}billing/invoice.mesh.mx`]: source }).diagnostics.filter((d) => d.severity === "error");
       expect(diagnostics.map((d) => [d.code, d.message])).toEqual([[
-        "MESH_FILTER_TYPE",
+        "mesh_action_filter_type",
         `${filter.includes("refund") ? "&refund" : "&total"} is the concept Money, which a filter cannot use: it is stored as one JSON value`,
       ]]);
     }
   });
 
-  test("a read policy reading it is MESH_FILTER_TYPE in the read policy's words; one reading inside it is plain, so MESH_EXPR_NOT_SQL", () => {
+  test("a read policy reading it is mesh_action_filter_type in the read policy's words; one reading inside it is plain, so mesh_expression_not_sql", () => {
     const policy = (check: string) => invoice(`  actions auto=[:read, :create]\n  policies\n    policy :mine types=[:read]\n      authorize-if=${check}\n    policy :writes types=[:create]\n      authorize-if=() => true\n`);
     const errors = (check: string) => one({ [`${D}billing/invoice.mesh.mx`]: policy(check) }).diagnostics.filter((d) => d.severity === "error").map((d) => [d.code, d.message]);
     expect(errors("() => &total !== null")).toEqual([[
-      "MESH_FILTER_TYPE", "&total is the concept Money, which a read policy cannot use: it is stored as one JSON value",
+      "mesh_action_filter_type", "&total is the concept Money, which a read policy cannot use: it is stored as one JSON value",
     ]]);
     // As a read inside a `json` member is: the expression checker demotes it first (ruling D36, OD7), and a plain function
-    // where SQL is required is MESH_EXPR_NOT_SQL.
+    // where SQL is required is mesh_expression_not_sql.
     expect(errors("() => &total.amount > 0")).toEqual([[
-      "MESH_EXPR_NOT_SQL", "policy :mine authorize-if must run as SQL, since the policy covers read :read of billing.Invoice, and Mesh does not translate it (a member of a concept value)",
+      "mesh_expression_not_sql", "policy :mine authorize-if must run as SQL, since the policy covers read :read of billing.Invoice, and Mesh does not translate it (a member of a concept value)",
     ]]);
   });
 
-  test("a read policy's forbid-if reading inside it is plain, so MESH_EXPR_NOT_SQL", () => {
+  test("a read policy's forbid-if reading inside it is plain, so mesh_expression_not_sql", () => {
     const source = invoice("  actions auto=[:read, :create]\n  policies\n    policy :mine types=[:read]\n      forbid-if=() => &total.amount > 0\n      authorize-if=() => true\n    policy :writes types=[:create]\n      authorize-if=() => true\n");
-    expect(one({ [`${D}billing/invoice.mesh.mx`]: source }).diagnostics.map((d) => d.code)).toEqual(["MESH_EXPR_PLAIN", "MESH_EXPR_NOT_SQL"]);
+    expect(one({ [`${D}billing/invoice.mesh.mx`]: source }).diagnostics.map((d) => d.code)).toEqual(["mesh_expression_plain", "mesh_expression_not_sql"]);
   });
 
   test("`on:load=&total` gives what it gives for a `json` member", () => {
     const loading = (head: string) => `entity :A\n  attributes\n    uuid :id primary-key\n    ${head} :total\n  actions auto=[:read] on:load=&total\n`;
     const concept = codes(one({ [`${D}a.mesh.mx`]: loading("Money") }));
     expect(concept).toEqual(codes(one({ [`${D}a.mesh.mx`]: loading("json") })));
-    expect(concept.map((line) => line.split(" ")[1])).toEqual(["MESH_UNKNOWN_ACTION", "MESH_ON_LOAD"]);
+    expect(concept.map((line) => line.split(" ")[1])).toEqual(["mesh_reference_unknown_action", "mesh_action_on_load"]);
   });
 
-  test.each(["sum", "avg", "min", "max"])("a %s rollup of it is MESH_ROLLUP_TYPE, naming the concept", (fn) => {
+  test.each(["sum", "avg", "min", "max"])("a %s rollup of it is mesh_relationship_rollup_type, naming the concept", (fn) => {
     const line = "import { Invoice } from \"./invoice.mesh.mx\"\nentity :Line\n  attributes\n    uuid :id primary-key\n    Money :price\n  relationships\n    belongs-to :invoice entity=Invoice\n  actions auto=[:read]\n";
     const source = `import { Line } from "./line.mesh.mx"\n${invoice(`  relationships\n    has-many :lines entity=Line\n  computed\n    ${fn} :biggest of=&lines.price\n  actions auto=[:read]\n`)}`;
     const result = one({ [`${D}billing/invoice.mesh.mx`]: source, [`${D}billing/line.mesh.mx`]: line });
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([[
-      "MESH_ROLLUP_TYPE", `${fn} needs ${fn === "sum" || fn === "avg" ? "a number" : "a number, date or datetime"}, &price is the concept Money`,
+      "mesh_relationship_rollup_type", `${fn} needs ${fn === "sum" || fn === "avg" ? "a number" : "a number, date or datetime"}, &price is the concept Money`,
     ]]);
   });
 });
@@ -127,9 +127,9 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
       ["an object for an enum field, shaped as its atom reads", "status", '{ state: { value: "open" }, fee: null }'],
       ["an atom for a nested concept", "status", "{ state: :open, fee: :none }"],
       ["an atom for the member", "total", ":total"],
-    ])("%s is MESH_SET_VALUE at the member", (_, member, value) => {
+    ])("%s is mesh_model_set_value at the member", (_, member, value) => {
       const diagnostics = result(place, value, member).diagnostics;
-      expect(diagnostics.map((d) => d.code)).toEqual(["MESH_SET_VALUE"]);
+      expect(diagnostics.map((d) => d.code)).toEqual(["mesh_model_set_value"]);
       const fields = member === "status" ? "Status (state, fee)" : "Money (currency, amount)";
       expect(diagnostics[0]!.message).toBe(`\`&${member}=\` needs an object literal with exactly the fields of ${fields}${member === "refund" ? ", null" : ""}, or a function`);
     });
@@ -139,9 +139,9 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
     test("the exact fields build", () => {
       expect(said(result("always", '{ currency: "EUR", amount: 0 }'))).toEqual([]);
     });
-    test("a missing field is MESH_SET_VALUE at the member", () => {
+    test("a missing field is mesh_model_set_value at the member", () => {
       expect(result("always", '{ currency: "EUR" }').diagnostics.map((d) => [d.code, d.message])).toEqual([
-        ["MESH_SET_VALUE", "`&total=` needs an object literal with exactly the fields of Money (currency, amount), or a function"],
+        ["mesh_model_set_value", "`&total=` needs an object literal with exactly the fields of Money (currency, amount), or a function"],
       ]);
     });
   });
@@ -149,9 +149,9 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
   test("a concept whose one field is named `value` takes `{ value: \"x\" }`, not the atom reading", () => {
     const source = `entity :Tag\n  attributes\n    uuid :id primary-key\n    One :label\n  actions auto=[:read]\n    update :rename\n      do\n        set\n          &label={ value: "x" }\n`;
     expect(said(one({ [`${D}tag.mesh.mx`]: source }))).toEqual([]);
-    expect(codes(one({ [`${D}tag.mesh.mx`]: source.replace('{ value: "x" }', '"x"') }))).toEqual(["tag.mesh.mx:9 MESH_SET_VALUE"]);
+    expect(codes(one({ [`${D}tag.mesh.mx`]: source.replace('{ value: "x" }', '"x"') }))).toEqual(["tag.mesh.mx:9 mesh_model_set_value"]);
     // The atom `:x` reads as `{ value: "x" }` too, but it is an atom, not an object literal.
-    expect(codes(one({ [`${D}tag.mesh.mx`]: source.replace('{ value: "x" }', ":x") }))).toEqual(["tag.mesh.mx:9 MESH_SET_VALUE"]);
+    expect(codes(one({ [`${D}tag.mesh.mx`]: source.replace('{ value: "x" }', ":x") }))).toEqual(["tag.mesh.mx:9 mesh_model_set_value"]);
   });
 
   describe("a json field of the concept takes no atom, as a `json` member does", () => {
@@ -174,8 +174,8 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
       ["box", "{ notes: :x, n: 1 }", "notes"],
       ["box", "{ notes: { a: [:x] }, n: 1 }", "notes"],
       ["crate", "{ box: { notes: :x, n: 1 } }", "box.notes"],
-    ])("`&%s=%s` is MESH_SET_VALUE in the json member's words", (member, value, path) => {
-      expect(said(set(member, value))).toEqual([`store.mesh.mx:10:10 MESH_SET_VALUE \`&${member}=\` is json at \`${path}\`, and an atom is not JSON: write a string`]);
+    ])("`&%s=%s` is mesh_model_set_value in the json member's words", (member, value, path) => {
+      expect(said(set(member, value))).toEqual([`store.mesh.mx:10:10 mesh_model_set_value \`&${member}=\` is json at \`${path}\`, and an atom is not JSON: write a string`]);
     });
   });
 
@@ -187,11 +187,11 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
     });
     test("a field named `source` is checked as a field", () => {
       expect(said(set("origin", '{ source: "a.ts", line: 3 }'))).toEqual([]);
-      expect(codes(set("origin", "{ source: 1, line: 3 }"))).toEqual(["doc.mesh.mx:11 MESH_SET_VALUE"]);
+      expect(codes(set("origin", "{ source: 1, line: 3 }"))).toEqual(["doc.mesh.mx:11 mesh_model_set_value"]);
       expect(said(set("q", '{ source: "a", params: 2, position: null }'))).toEqual([]);
     });
-    test("a literal with the keys of a function is MESH_SET_VALUE, on a concept and on a json member", () => {
-      const message = (member: string) => `doc.mesh.mx:11:10 MESH_SET_VALUE \`&${member}=\` is a literal with the keys of a function (\`source\`, \`params\`, \`position\`): write it as a function`;
+    test("a literal with the keys of a function is mesh_model_set_value, on a concept and on a json member", () => {
+      const message = (member: string) => `doc.mesh.mx:11:10 mesh_model_set_value \`&${member}=\` is a literal with the keys of a function (\`source\`, \`params\`, \`position\`): write it as a function`;
       expect(said(set("q", '{ source: "a", params: [], position: { line: 1 } }'))).toEqual([message("q")]);
       expect(said(set("blob", '{ source: "a", params: [], position: {} }'))).toEqual([message("blob")]);
     });
@@ -201,13 +201,13 @@ describe("`set &total=<literal>` takes an object literal of exactly the concept'
     // `a.mesh.mx` sorts before `concepts/`, so its set literal is checked once the concept is built.
     const source = `entity :A\n  attributes\n    uuid :id primary-key\n    Money :m\n  actions auto=[:read]\n    update :u\n      do\n        set\n          &m={ currency: "EUR", amount: 0 }\n`;
     expect(said(one({ [`${D}a.mesh.mx`]: source }))).toEqual([]);
-    expect(codes(one({ [`${D}a.mesh.mx`]: source.replace("amount: 0", "amount: -0.5") }))).toEqual(["a.mesh.mx:9 MESH_SET_VALUE"]);
+    expect(codes(one({ [`${D}a.mesh.mx`]: source.replace("amount: 0", "amount: -0.5") }))).toEqual(["a.mesh.mx:9 mesh_model_set_value"]);
   });
 });
 
 describe("an expression that reads inside a concept member runs as plain TypeScript", () => {
   const plain = (result: ReturnType<typeof buildModel>) => result.diagnostics.map((d) => `${d.severity} ${d.code} ${d.message}`);
-  const PLAIN = "warning MESH_EXPR_PLAIN this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of a member of a concept value";
+  const PLAIN = "warning mesh_expression_plain this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of a member of a concept value";
 
   test.each([
     ["a check", invoice("  actions auto=[:read]\n    update :change\n      validate\n        check :positive that=() => &total.amount > 0 code=\"p\" message=\"p\"\n")],
@@ -215,21 +215,21 @@ describe("an expression that reads inside a concept member runs as plain TypeScr
     ["a `when` line in `validate`", invoice("  actions auto=[:read]\n    update :change\n      validate\n        when=() => &total.amount > 0\n          check :ok that=() => &n > 0 code=\"o\" message=\"o\"\n")],
     ["a write policy", invoice("  actions auto=[:read, :update]\n  policies\n    policy :big types=[:update]\n      authorize-if=() => &total.amount > 0\n    policy :reads types=[:read]\n      authorize-if=() => true\n")],
     ["a write policy's forbid-if", invoice("  actions auto=[:read, :update]\n  policies\n    policy :big types=[:update]\n      forbid-if=() => &total.amount > 0\n      authorize-if=() => true\n    policy :reads types=[:read]\n      authorize-if=() => true\n")],
-  ])("in %s: demoted, with the MESH_EXPR_PLAIN warning naming the concept", (_, source) => {
+  ])("in %s: demoted, with the mesh_expression_plain warning naming the concept", (_, source) => {
     expect(plain(one({ [`${D}billing/invoice.mesh.mx`]: source }))).toEqual([PLAIN]);
   });
 
   test("comparing two concept values is demoted too", () => {
     const source = invoice("  actions auto=[:read]\n    update :change\n      validate\n        check :same that=() => &total === &refund code=\"s\" message=\"s\"\n");
     expect(plain(one({ [`${D}billing/invoice.mesh.mx`]: source }))).toEqual([
-      "warning MESH_EXPR_PLAIN this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of a comparison of concept values",
+      "warning mesh_expression_plain this expression runs as plain TypeScript with JavaScript's rules for null, not Mesh's, because of a comparison of concept values",
     ]);
   });
 
   test("a read through a nullable concept member needs `?.`, which is then legal (and plain)", () => {
     const check = (that: string) => invoice(`  actions auto=[:read]\n    update :change\n      validate\n        check :c that=${that} code="c" message="c"\n`);
     expect(said(one({ [`${D}billing/invoice.mesh.mx`]: check("() => &refund.amount > 0") })).map((line) => line.split(" ").slice(1, 2).join(" ") + line.slice(line.indexOf(" ", line.indexOf(" ") + 1)))).toContain(
-      "MESH_EXPR_NULLABLE_ACCESS `.amount` is read through a value that may be null",
+      "mesh_expression_nullable_access `.amount` is read through a value that may be null",
     );
     expect(plain(one({ [`${D}billing/invoice.mesh.mx`]: check("() => &refund?.amount > 0") }))).toEqual([PLAIN]);
   });
@@ -252,16 +252,16 @@ describe("a command field of a concept is answered by an input of the same conce
     expect(codes(run("Money :refund", "refund"))).toEqual([]);
   });
 
-  test("another concept is MESH_COMMAND_INPUT, the type printed with the concept's FQN", () => {
+  test("another concept is mesh_command_input, the type printed with the concept's FQN", () => {
     const result = run("Price :total", "total");
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([[
-      "MESH_COMMAND_INPUT",
+      "mesh_command_input",
       "Command billing.Charge has the field `total` of the concept Price, which does not fit the input of billing.Invoice#charge of the concept Money",
     ]]);
   });
 
-  test("a nullable command field for a required input is MESH_COMMAND_INPUT", () => {
-    expect(codes(run("Money :total nullable", "total"))).toEqual(["billing/invoice.mesh.mx:10 MESH_COMMAND_INPUT"]);
+  test("a nullable command field for a required input is mesh_command_input", () => {
+    expect(codes(run("Money :total nullable", "total"))).toEqual(["billing/invoice.mesh.mx:10 mesh_command_input"]);
   });
 
   test("a shadowing concept of the same name in another module is another concept", () => {
@@ -274,21 +274,21 @@ describe("a command field of a concept is answered by an input of the same conce
     };
     const result = one(files);
     expect(result.diagnostics.map((d) => [d.code, d.message])).toEqual([[
-      "MESH_COMMAND_INPUT",
+      "mesh_command_input",
       "Command billing.Charge has the field `total` of the concept billing.Money, which does not fit the input of shop.Invoice#charge of the concept Money",
     ]]);
   });
 });
 
 describe("names and the other places a concept member stands", () => {
-  test("a concept member named like another member is MESH_DUPLICATE_MEMBER; `__proto__` is MESH_ATTRIBUTE_NAME", () => {
-    expect(codes(one({ [`${D}a.mesh.mx`]: "entity :A\n  attributes\n    uuid :id primary-key\n    integer :total\n    Money :total\n  actions auto=[:read]\n" }))).toEqual(["a.mesh.mx:5 MESH_DUPLICATE_MEMBER"]);
-    expect(codes(one({ [`${D}a.mesh.mx`]: "entity :A\n  attributes\n    uuid :id primary-key\n    Money :__proto__\n  actions auto=[:read]\n" }))).toEqual(["a.mesh.mx:4 MESH_ATTRIBUTE_NAME"]);
+  test("a concept member named like another member is mesh_name_duplicate_member; `__proto__` is mesh_name_attribute", () => {
+    expect(codes(one({ [`${D}a.mesh.mx`]: "entity :A\n  attributes\n    uuid :id primary-key\n    integer :total\n    Money :total\n  actions auto=[:read]\n" }))).toEqual(["a.mesh.mx:5 mesh_name_duplicate_member"]);
+    expect(codes(one({ [`${D}a.mesh.mx`]: "entity :A\n  attributes\n    uuid :id primary-key\n    Money :__proto__\n  actions auto=[:read]\n" }))).toEqual(["a.mesh.mx:4 mesh_name_attribute"]);
   });
 
   test("an event or command field of a concept follows the field name rules", () => {
-    expect(codes(one({ [`${D}paid.mesh.mx`]: "event :Paid\n  integer :total\n  Money :total\n" }))).toEqual(["paid.mesh.mx:3 MESH_DUPLICATE_MEMBER"]);
-    expect(codes(one({ [`${D}paid.mesh.mx`]: "event :Paid\n  Money :constructor\n" }))).toEqual(["paid.mesh.mx:2 MESH_ATTRIBUTE_NAME"]);
+    expect(codes(one({ [`${D}paid.mesh.mx`]: "event :Paid\n  integer :total\n  Money :total\n" }))).toEqual(["paid.mesh.mx:3 mesh_name_duplicate_member"]);
+    expect(codes(one({ [`${D}paid.mesh.mx`]: "event :Paid\n  Money :constructor\n" }))).toEqual(["paid.mesh.mx:2 mesh_name_attribute"]);
     // Inside a concept, `constructor` is a field like any other (a plain object type has no constructor).
     expect(codes(one({ [`${D}concepts/Box.mesh.mx`]: "concept :Box\n  Money :constructor\n" }))).toEqual([]);
   });
@@ -305,7 +305,7 @@ describe("names and the other places a concept member stands", () => {
     expect(said(one(files))).toEqual([]);
   });
 
-  test("a concept member is never a key: `primary-key` on a use is the contract's MESH_UNKNOWN_OPTION", () => {
-    expect(codes(one({ [`${D}a.mesh.mx`]: "entity :A\n  attributes\n    Money :id primary-key\n  actions auto=[:read]\n" }))).toContain("a.mesh.mx:3 MESH_UNKNOWN_OPTION");
+  test("a concept member is never a key: `primary-key` on a use is the contract's mesh_option_unknown", () => {
+    expect(codes(one({ [`${D}a.mesh.mx`]: "entity :A\n  attributes\n    Money :id primary-key\n  actions auto=[:read]\n" }))).toContain("a.mesh.mx:3 mesh_option_unknown");
   });
 });

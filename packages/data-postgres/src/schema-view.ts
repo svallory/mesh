@@ -140,7 +140,7 @@ function checkName(name: string, kind: "table" | "column", position: SourcePosit
   const fix = nameBytes(name) > POSTGRES_NAME_BYTES && !/["\x00-\x1f\x7f]/.test(name)
     ? (kind === "table" ? 'Give the table a name of at most 63 bytes with table="..."' : "Give the attribute a name of at most 63 bytes")
     : `Remove double quotes and ASCII control characters from the ${kind} name`;
-  fail("MESH_SCHEMA_IDENTIFIER", problem, position, fix);
+  fail("mesh_schema_identifier", problem, position, fix);
 }
 
 function tableView(entity: Entity, conceptLocalOf: (fqn: string) => string): PostgresTableView {
@@ -151,13 +151,13 @@ function tableView(entity: Entity, conceptLocalOf: (fqn: string) => string): Pos
     checkName(name, "column", position);
     // Postgres compares quoted identifiers exactly, so only the same name twice is one column.
     if (owners.has(name)) {
-      fail("MESH_SCHEMA_DUPLICATE_COLUMN", `"${name}" and "${name}" in entity ${entity.fqn} are the same Postgres column`, position, "Rename one");
+      fail("mesh_schema_duplicate_column", `"${name}" and "${name}" in entity ${entity.fqn} are the same Postgres column`, position, "Rename one");
     }
     if (view.unique) {
       // Drizzle names the constraint itself; a name Postgres cuts would differ from Drizzle's on every push.
       const constraint = `${entity.table}_${name}_unique`;
       if (nameBytes(constraint) > POSTGRES_NAME_BYTES) {
-        fail("MESH_SCHEMA_IDENTIFIER",
+        fail("mesh_schema_identifier",
           `The unique constraint of ${entity.fqn}.${name} would be named "${constraint}", ${nameBytes(constraint)} bytes; Postgres keeps the first ${POSTGRES_NAME_BYTES}, so every push would see a difference`,
           position, "Shorten the table or the attribute name");
       }
@@ -197,7 +197,7 @@ export function schemaView({ document, config }: EmitInput): PostgresSchemaView 
     const view = tableView(entity, conceptLocalOf);
     const sameTable = tableOwners.get(entity.table);
     if (sameTable) {
-      fail("MESH_SCHEMA_DUPLICATE_TABLE",
+      fail("mesh_schema_duplicate_table",
         `Entities ${describe(sameTable)} and ${describe(entity)} both use the Postgres table "${entity.table}"`,
         entity.position, 'Set table="..." on one of the two entities');
     }
@@ -209,7 +209,7 @@ export function schemaView({ document, config }: EmitInput): PostgresSchemaView 
   for (const core of coreTablesFor(document, { multiProcess })) {
     const entity = tableOwners.get(core.name);
     if (entity) {
-      fail("MESH_SCHEMA_DUPLICATE_TABLE",
+      fail("mesh_schema_duplicate_table",
         core.name === DELIVERY_PROCESS_TABLE
           ? `Entity ${describe(entity)} uses the Postgres table "${entity.table}", which is Mesh's own once the project's bus declares multi-process: it holds the processes that deliver`
           : `Entity ${describe(entity)} uses the Postgres table "${entity.table}", which is Mesh's own once the project declares an event: it holds the outbox`,
