@@ -12,7 +12,7 @@ export function sortDiagnostics(diagnostics: readonly Diagnostic[]): Diagnostic[
 
 /**
  * The codes the CLI raises itself, one per kind of failure (rulings D76 and D80; spec, error catalogue, section 11). Every one
- * is an error at line 1 of the file it names. A usage mistake (an unknown command, a missing or extra argument) is no
+ * is an error at line 1 of the file it names, but `mesh_cli_typecheck`, which is where tsc's error is. A usage mistake (an unknown command, a missing or extra argument) is no
  * diagnostic: it prints one line and exits 2.
  */
 export const CLI_CODES = Object.freeze({
@@ -52,6 +52,11 @@ export const CLI_CODES = Object.freeze({
   mesh_cli_events_single_process: "the command applies only to a bus that declares multi-process",
   /** `mesh events <verb>` threw: the runtime refused the change, or the database failed. */
   mesh_cli_events_threw: "the events command threw an error",
+  /**
+   * `mesh check`: tsc reported an error, or could not run (no `tsconfig.json`, no `typescript`). Unlike the others it is
+   * placed where tsc put it, or at the `.mesh.mx` position an error in generated code came from (bead mesh-k34s).
+   */
+  mesh_cli_typecheck: "tsc reported a type error, or could not run",
 } as const);
 export type CliCode = keyof typeof CLI_CODES;
 

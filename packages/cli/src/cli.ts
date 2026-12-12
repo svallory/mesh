@@ -4,6 +4,7 @@ import { EmitError, explainAction, RESERVED_COMMAND_WORDS, buildEmitters, genera
 import type { Diagnostic } from "@meshfw/model";
 import { compareText, diagnostic, printDiagnostics, type CliCode } from "./diagnostics.ts";
 import { runEvents } from "./events.ts";
+import { runTsc } from "./check.ts";
 import { exportGenerators } from "./export.ts";
 import { checkGeneratedFiles, projectPath } from "./guard.ts";
 
@@ -15,6 +16,8 @@ Commands:
   build               Read entity files and write .mesh/, and a
                       tsconfig.json when the project has none
   build --check       Rebuild in memory; write nothing; fail on any difference
+  check               Run tsc over the project; an error in generated code
+                      written from a .mesh.mx function is reported there
   inspect [entity]    Print the model as JSON with source positions
   explain <entity> <action>
                       Print the plan the action's handler follows
@@ -35,7 +38,7 @@ Options:
   --help              Show this help
 `;
 
-interface Command { kind: "build" | "inspect" | "explain" | "export" | "help"; check: boolean; entity?: string; action?: string }
+interface Command { kind: "build" | "check" | "inspect" | "explain" | "export" | "help"; check: boolean; entity?: string; action?: string }
 function parseCommand(args: string[]): Command {
   const [first] = args;
   const pending: Record<string, string> = { init: "not scheduled", migrate: "M9" };
@@ -46,10 +49,10 @@ function parseCommand(args: string[]): Command {
     options: { help: { type: "boolean" }, check: { type: "boolean" } } });
   const [command, entity, action] = positionals;
   if (command === undefined && values.help && !values.check) return { kind: "help", check: false };
-  if (command !== "build" && command !== "inspect" && command !== "explain" && command !== "export") throw new Error(command ? `Unknown command "${command}"; use mesh --help` : "Missing command; use mesh --help");
+  if (command !== "build" && command !== "check" && command !== "inspect" && command !== "explain" && command !== "export") throw new Error(command ? `Unknown command "${command}"; use mesh --help` : "Missing command; use mesh --help");
   if (command === "export" && entity !== "generators") throw new Error(entity === undefined ? "Missing what to export; use mesh export generators" : `Cannot export "${entity}"; use mesh export generators`);
   if (command === "explain" && (entity === undefined || action === undefined) && !values.help) throw new Error("Missing argument for mesh explain; use mesh explain <entity> <action>");
-  if (positionals.length > (command === "build" ? 1 : command === "explain" ? 3 : 2)) throw new Error(`Extra argument for mesh ${command}; use mesh --help`);
+  if (positionals.length > (command === "build" || command === "check" ? 1 : command === "explain" ? 3 : 2)) throw new Error(`Extra argument for mesh ${command}; use mesh --help`);
   if (values.check && command !== "build") throw new Error("--check is only valid for mesh build");
   if (values.help) return { kind: "help", check: false };
   if (command === "export") return { kind: "export", check: false };
@@ -107,6 +110,15 @@ export async function runCli(args: string[], root = process.cwd(), io = {
             if (plan) json = `${plan.join("\n")}\n`;
             else diagnostics.push(diagnostic("mesh_cli_unknown_action", "mesh.config.ts", `Unknown action "${command.action}" of ${entity.fqn}; known actions: ${effectiveNames(entity).join(", ")}`));
           }
+        } else if (command.kind === "check") {
+          // tsc reads `.mesh/` from disk, and the origins describe the tree just built in memory: they must be the same.
+          const stale = await checkGeneratedFiles(files, config);
+          if (stale.length) {
+            io.stderr("the generated tree is out of date: run mesh build first\n");
+            printDiagnostics(stale, io.stderr);
+            return 1;
+          }
+          diagnostics.push(...await runTsc(config.root, files));
         } else if (command.kind === "inspect") {
           if (command.entity === undefined) {
             const modelPath = projectPath(root, join(config.output, "model.json"));

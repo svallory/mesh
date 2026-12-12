@@ -24,6 +24,7 @@ import { conceptsGenerator } from "./emitters/concepts.ts";
 import { serviceInputsGenerator, servicesGenerator } from "./emitters/services.ts";
 import { compareText, outputPrefix } from "./emitters/order.ts";
 import { formatTypescript } from "./format.ts";
+import { mapFormatted, takeOrigins, withOrigins, type FileOrigins } from "./origins.ts";
 import { renderTemplate, type Template } from "./render.ts";
 import { loadTemplates, type Templates } from "./templates.ts";
 import type { AdapterBuild } from "./adapter.ts";
@@ -38,6 +39,11 @@ export { EmitError } from "./emit-error.ts";
 export interface GeneratedFile {
   readonly path: string;
   readonly contents: string;
+  /**
+   * Where the code of authored functions in `contents` came from in the entity files (`originAt`; bead mesh-k34s).
+   * Present only on a file that prints one; never written, never compared by the guard.
+   */
+  readonly origins?: FileOrigins;
 }
 
 /** What an emitter is given: the model document, and the resolved project config. */
@@ -106,11 +112,15 @@ export async function renderGenerator<View extends object>(
   const files: GeneratedFile[] = [];
   // The views are made before the first await, inside the project's naming scope (`model/naming.ts`), so every name they
   // derive follows its `casing` and no other build's.
-  const views = withNaming(input.config.casing, () => [...generator.views(input)]);
+  // An origin scope is open too: a view marks the code it prints from authored text (`origins.ts`), and the marks are
+  // taken out before formatting, so the formatter sees the text it would without them.
+  const { result: views, scope } = withOrigins(() => withNaming(input.config.casing, () => [...generator.views(input)]));
   for (const { path, view } of views) {
-    const rendered = await renderTemplate(template, view, generator.name);
+    const { text: rendered, anchors } = takeOrigins(await renderTemplate(template, view, generator.name), scope);
     try {
-      files.push({ path, contents: await formatTypescript(rendered) });
+      const contents = await formatTypescript(rendered);
+      const origins = mapFormatted(rendered, contents, anchors);
+      files.push(origins ? { path, contents, origins } : { path, contents });
     } catch (cause) {
       // A project template can print anything; text the formatter cannot parse is the
       // template's error, named on the template, not an unpositioned build failure.

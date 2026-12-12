@@ -5,7 +5,8 @@ import { policyExpressions, readsRecord } from "../../model/policies.ts";
 import type { EmitInput } from "../emit.ts";
 import { emitError } from "../emit-error.ts";
 import { newInstanceComputed, newInstanceGaps, newInstanceMembers } from "../../model/new-instance.ts";
-import { emittedNothing, printExpression, printTree, ROOTS, type EntityLocals, type NamedInTypes } from "../expression-printer.ts";
+import { emittedNothing, printMapped, printTree, ROOTS, type EntityLocals, type NamedInTypes } from "../expression-printer.ts";
+import { markOrigin, type CodeMap } from "../origins.ts";
 import { stableJsonStringify } from "../stable-json.ts";
 import { dataCapabilities, destroyStrategy } from "../strategy.ts";
 import { policyConditions, rollupFilters, sqlPositions } from "../../model/sql-required.ts";
@@ -422,9 +423,13 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   // Each function is printed again when it names something only in a type; `emitted` is the last print's record of what
   // the printer wrote (the runtime's `expr`), which the file's import follows from, never a search of the text.
   let emitted = emittedNothing();
+  // The last print's code map: where each range of the code came from in the entity file (`markOrigin`).
+  let printedMap: CodeMap | undefined;
   const print = (f: Found, inTypes?: NamedInTypes) => {
     emitted = emittedNothing();
-    return printExpression(f.expression, `${scopeOf(f.scope)}<${inputOf(f.actions)}>`, f.boolean, f.run === true, locals, inTypes, emitted, f.publish ? "$DomainEvent | $Promise<$DomainEvent>" : "");
+    const printed = printMapped(f.expression, `${scopeOf(f.scope)}<${inputOf(f.actions)}>`, f.boolean, f.run === true, locals, inTypes, emitted, f.publish ? "$DomainEvent | $Promise<$DomainEvent>" : "");
+    printedMap = printed.map;
+    return printed.code;
   };
   let usesExpr = false;
   // What a plain function names only in a type: the front end never sees it (MX strips the types from the node it reads),
@@ -492,7 +497,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
       key: JSON.stringify(f.id),
       comment: `${f.what}, ${f.expression.tree ? "translated" : `plain (${f.expression.plain!.why})`} (${f.expression.position.file}:${f.expression.position.line}:${f.expression.position.column + 1})`
         .replace(/[\r\n\u2028\u2029]/g, " "),
-      code,
+      code: markOrigin(code, printedMap!),
     };
   });
   // The condition literals: each read's filter and each computed sort key, lowered (the build refused what has no SQL form).

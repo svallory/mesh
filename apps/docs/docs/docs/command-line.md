@@ -22,6 +22,7 @@ mesh <command> [options]
 | `mesh init` | Writes `mesh.config.ts` and the folders, asking where your entity files are and where generated code goes |
 | `mesh build` | Reads the entity files and writes `.mesh/`, and a `tsconfig.json` when the project has none |
 | `mesh build --check` | The guard: rebuilds in memory, writes nothing, fails on any difference with what is committed |
+| `mesh check` | Runs the TypeScript compiler over the project; an error in generated code that came from a function in an entity file is reported at that entity file's line; see [check](#check) |
 | `mesh inspect [entity]` | Prints the model as JSON, with the source position of every declaration. `entity` may be shortened to the fewest qualifiers that pick one entity |
 | `mesh explain <entity> <action>` | Prints the plan that action's handler follows. `entity` may be shortened the same way |
 | `mesh db push [--force]` | Pushes the schema straight to the database. Development only. Both SQL adapters, SQLite and Postgres, add this command; a change that would lose data needs `--force`, and on Postgres a `public` schema that holds objects the project does not declare is refused. An adapter's command never takes a core command's word |
@@ -53,7 +54,7 @@ Writes the project configuration and folders, asking the same questions as the s
 mesh build
 ```
 
-Reads your entity files, checks them and writes the types, action functions, input validators and schema to the configured output folder. A project without a `tsconfig.json` at its root gets one, after a successful build, and the build prints `wrote tsconfig.json (target ES2025)`; an existing one is never changed (see [TypeScript target](./configuration.md#tsconfigjson)). Rebuild after changing an entity file, then commit the source and generated changes together. `mesh build` does not run the TypeScript compiler: type-check the project including `.mesh/` as well (`tsc --noEmit`), because some mistakes in your own helpers, such as a missing `await`, show up only there.
+Reads your entity files, checks them and writes the types, action functions, input validators and schema to the configured output folder. A project without a `tsconfig.json` at its root gets one, after a successful build, and the build prints `wrote tsconfig.json (target ES2025)`; an existing one is never changed (see [TypeScript target](./configuration.md#tsconfigjson)). Rebuild after changing an entity file, then commit the source and generated changes together. `mesh build` does not run the TypeScript compiler: run [`mesh check`](#check) as well, because some mistakes in your own helpers, such as a missing `await`, show up only there.
 
 ### What a build error looks like
 
@@ -67,7 +68,7 @@ The same shape is used for an unknown declaration, one the build does not implem
 
 ### The command line's own codes
 
-A failure the `mesh` command finds itself, rather than in an entity file, has a code of the `cli` category, `mesh_cli_<what>`, at line 1 of the file or path it is about. A usage mistake (an unknown command, a missing or extra argument) has no code: it prints one line and exits `2`.
+A failure the `mesh` command finds itself, rather than in an entity file, has a code of the `cli` category, `mesh_cli_<what>`, at line 1 of the file or path it is about (`mesh_cli_typecheck` is at the line of the error). A usage mistake (an unknown command, a missing or extra argument) has no code: it prints one line and exits `2`.
 
 | Code | Command | Raised when |
 | --- | --- | --- |
@@ -89,6 +90,7 @@ A failure the `mesh` command finds itself, rather than in an entity file, has a 
 | `mesh_cli_events_no_data_layer` | `events` | The configured data adapter is not a data layer the command can open |
 | `mesh_cli_events_single_process` | `events adopt`, `events keep` | The configured bus does not declare `multi-process` |
 | `mesh_cli_events_threw` | `events` | The runtime refused the change (a live handler, a live process) or the database failed; the message says which |
+| `mesh_cli_typecheck` | `check` | `tsc` reported an error, placed where `tsc` put it or at the entity file's line it came from (see [check](#check)), or `tsc` could not run (no `tsconfig.json`, no `typescript` package) |
 
 ## The guard
 
@@ -105,6 +107,20 @@ Put it in the same script as your tests:
 ```json "package.json (excerpt)"
 "scripts": { "test": "mesh build --check && bun test" }
 ```
+
+## check
+
+```bash
+mesh check
+```
+
+Runs the TypeScript compiler (`tsc --noEmit -p tsconfig.json`) over the project, `.mesh/` included, and prints each error the way a build error is printed, with the code `mesh_cli_typecheck`. The functions you write in an entity file (a `run` step, a computed field's body, a check, a `set` value, a filter or a policy) are copied into `.mesh/<module>/<entity>.expressions.ts`. When `tsc` finds an error there, `mesh check` reports it at the line and column of the entity file, and says where `tsc` found it:
+
+```text
+src/domain/tasks/task.mesh.mx:14:17 error mesh_cli_typecheck TS2322: Type 'number' is not assignable to type 'string'. (in .mesh/domain/tasks/task.expressions.ts:48:13)
+```
+
+An error in your own TypeScript files, or in generated code that did not come from an entity file, is reported where `tsc` found it. `mesh check` uses the project's `tsconfig.json` (the one `mesh build` writes when there is none) and the `typescript` package the project installs. It refuses a `.mesh/` folder that is out of date with your entity files, since `tsc` reads the files on disk: run `mesh build` first. Event handlers and service operations are not mapped yet; their errors are reported in the generated file.
 
 ## inspect
 
