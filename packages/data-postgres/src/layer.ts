@@ -445,6 +445,11 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
       reading = read.catch(() => undefined);
       return read;
     },
+    // Not ordered through `claimOrder` as on SQLite (mesh-q3l3): no transaction of this layer locks this process's own
+    // row while renewals run (the registration writes it before they start, the release deletes it once they settled,
+    // `readProcesses` takes no lock, and a peer's row is deleted only once lapsed), a renewal that does meet a row lock
+    // waits in Postgres's lock queue, which grants it in order rather than to whoever polls first, and an autocommit
+    // `UPDATE` at read committed takes no part in the `SERIALIZABLE` transactions' conflict checks, so it fails none.
     renewProcess: (runId, lapseMs, options) =>
       renewOutside("renewProcess", (query) => multiProcessOperations(query, noSequence, holesColumn).renewProcess(runId, lapseMs), options.deadline),
     renewClaim: (runId, generation, options) => claimOrder.renew(

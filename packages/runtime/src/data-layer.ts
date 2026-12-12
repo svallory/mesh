@@ -677,7 +677,11 @@ export interface DataLayer {
    * transaction's). Core renews a multi-mode process row through it when the layer has it, with the time the row
    * lapses as the deadline; without it, through `transaction`, where the renewal waits behind whatever is queued ahead
    * of it and can come after the lapse. data-postgres has it; data-sqlite has it for a file database, where the
-   * renewal still waits for the one write lock (SQLite has a single writer), but not behind this layer's queue. It
+   * renewal still waits for the one write lock (SQLite has a single writer), but not behind this layer's queue: it waits
+   * in the process for this layer's running transaction, which holds that lock, at most until its deadline, and the
+   * layer's next transaction waits for a renewal in flight, so back-to-back transactions of the layer never starve it
+   * (data-drizzle's `ClaimRowOrder.renewWithin`; mesh-q3l3). Unlike `renewClaim` the deadline never moves: the row
+   * lapses then whatever this layer holds, and the statement refuses a lapsed row. It
    * settles soon after `deadline` even when its connection stops answering (the adapter then gives the statement up and
    * drops that connection), so neither `close()` nor a later renewal waits on it for good.
    */
