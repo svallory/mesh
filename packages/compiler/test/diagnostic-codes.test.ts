@@ -229,3 +229,74 @@ describe("Mesh's own codes", () => {
     expect(seen).toBeGreaterThan(100);
   });
 });
+
+// Rulings D76/D80 cover every code Mesh emits, so no tracked page or source file may still name a code the old way
+// (`MESH_X`). Decision records and research pages are history: they keep the codes they were written with.
+// Every other `MESH_` identifier is in the allowlist below, each with what it is; a name used only as test data is allowed
+// in the files that use it alone.
+describe("no old-style code in the repository", () => {
+  const repo = join(import.meta.dir, "../../..");
+  const HISTORY = /^apps\/docs\/docs\/architecture\/(decisions|research)\//;
+  const SELF = "packages/compiler/test/diagnostic-codes.test.ts";
+
+  /** Identifiers that start with `MESH_` and are not codes: constants, environment variables and test data. */
+  const NOT_CODES: Readonly<Record<string, { what: string; files?: readonly string[] }>> = {
+    MESH_CONTRACTS: { what: "constant: the dialect's tag contracts" },
+    MESH_DIALECT: { what: "constant: Mesh's MX dialect" },
+    MESH_ERROR_CODES: { what: "constant: the run-time code table" },
+    MESH_EXTENSIONS: { what: "constant: the entity file extensions" },
+    MESH_FUNCTIONS: { what: "constant: the `Mesh.*` functions an expression may call" },
+    MESH_IMPORT_FIX: { what: "constant: a fix text in config.ts" },
+    MESH_MESSAGE_VOCABULARY: { what: "constant: the message vocabulary" },
+    MESH_SYNTAX_TABLE: { what: "constant: the syntax table" },
+    MESH_TEMPLATES_DIR: { what: "constant: Mesh's template folder" },
+    MESH_V4_MEMBER_RENDER: { what: "constant: the docs highlighter's member overlay" },
+    MESH_CONTRACTS_UPDATE: { what: "environment variable: rewrite the contracts golden" },
+    MESH_CORPUS_UPDATE: { what: "environment variable: rewrite the corpus golden" },
+    MESH_UPDATE_GOLDEN: { what: "environment variable: rewrite the generated goldens" },
+    MESH_TEST_CLOSE_FAILS: { what: "environment variable of Hyper's test daemon" },
+    MESH_TEST_DELIVERY_TIMING: { what: "environment variable of Hyper's test daemon" },
+    MESH_TEST_GRACE_MS: { what: "environment variable of Hyper's test daemon" },
+    MESH_TEST_POSTGRES_URL: { what: "environment variable: the Postgres server of the tests" },
+    MESH_TEST_REDIS_URL: { what: "environment variable: the Redis server of the tests" },
+    MESH_X: { what: "placeholder for an old-style code in this test's comment", files: [SELF] },
+    MESH_ANYTHING: { what: "a code the MX map passes through as it is", files: ["packages/compiler/test/mx-codes.test.ts"] },
+    MESH_DELIVERY_PROCESS: { what: "an upper-case table name that clashes with a Mesh table", files: ["packages/data-postgres/test/schema.test.ts", "packages/data-sqlite/test/schema.test.ts"] },
+    MESH_OUTBOX_STATE: { what: "an upper-case table name the outbox test looks for", files: ["packages/data-sqlite/test/outbox.test.ts"] },
+  };
+  const allowed = (name: string, file: string) => {
+    const entry = NOT_CODES[name];
+    if (!entry) return false;
+    return file === SELF || entry.files === undefined || entry.files.includes(file);
+  };
+
+  const tracked = Bun.spawnSync(["git", "ls-files", "-z", "--", "*.ts", "*.md"], { cwd: repo })
+    .stdout.toString()
+    .split("\0")
+    .filter((file) => file !== "" && !HISTORY.test(file));
+
+  test("every tracked .ts and .md file outside decision records and research pages names codes the new way", () => {
+    expect(tracked.length).toBeGreaterThan(500);
+    const bad: string[] = [];
+    const used = new Set<string>();
+    for (const file of tracked) {
+      const text = readFileSync(join(repo, file), "utf8");
+      for (const match of text.matchAll(/\bMESH_[A-Z0-9_]+\b/g)) {
+        if (allowed(match[0], file)) {
+          // This file names every entry; it counts as a use only for an entry that lists it.
+          if (file !== SELF || NOT_CODES[match[0]]!.files?.includes(SELF)) used.add(match[0]);
+        }
+        else bad.push(`${file}:${text.slice(0, match.index).split("\n").length}: ${match[0]}`);
+      }
+    }
+    expect(bad).toEqual([]);
+    // An allowlist entry no file needs any more is removed, so the list stays the list of what is really there.
+    expect(Object.keys(NOT_CODES).filter((name) => !used.has(name))).toEqual([]);
+  });
+
+  test("the history folders exist, so the exclusion still names real pages", () => {
+    const all = Bun.spawnSync(["git", "ls-files", "--", "apps/docs/docs/architecture"], { cwd: repo }).stdout.toString().split("\n");
+    expect(all.some((file) => file.startsWith("apps/docs/docs/architecture/decisions/"))).toBe(true);
+    expect(all.some((file) => file.startsWith("apps/docs/docs/architecture/research/"))).toBe(true);
+  });
+});
