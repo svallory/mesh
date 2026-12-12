@@ -1,4 +1,5 @@
 import { basename, resolve } from "node:path";
+import type { ProjectLib } from "../project-lib.ts";
 import type { Argument, Diagnostic, Expression, Import, MemberRef, Operation, Policy, Service, ServiceUse, SourcePosition } from "@meshfw/model";
 import {
   PROTOTYPE_SETTING_NAME,
@@ -50,6 +51,7 @@ export function buildService(
   folder: string,
   importDetails: Map<Import, ParsedImport>,
   declaredFile: (from: string) => DeclaredFile | undefined,
+  lib: ProjectLib,
 ): Service {
   const { at, pos, fail, ...readers } = attributeReaders(source, file, diagnostics);
   const written = declaredName(root);
@@ -155,6 +157,7 @@ export function buildService(
         commands: new Set(),
         duplicates,
         mesh,
+        lib,
         report: (d) => {
           if (!diagnostics.some((x) => x.code === d.code && x.position.file === d.position.file && x.position.offset === d.position.offset)) diagnostics.push(d);
         },

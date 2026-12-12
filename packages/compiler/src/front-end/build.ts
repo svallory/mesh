@@ -85,6 +85,7 @@ import { checkServices } from "../model/services.ts";
 import { aggregateNamesOf, checkArchitecture, DEFAULT_SETTINGS, type ArchitectureSettings } from "../model/architecture-rules.ts";
 import { markFromMixin, mergeIncluders, tagIncluder } from "../model/includers.ts";
 import { buildService } from "./services.ts";
+import { projectLib, type ProjectLib } from "../project-lib.ts";
 import {
   atomForwards,
   atomList,
@@ -1017,8 +1018,9 @@ function buildEntity(
   declaredFile: (from: string) => DeclaredFile | undefined,
   declaredNames: Map<CommandRef | DeclarationRef, string>,
   inline: { events: EventDeclaration[]; commands: CommandDeclaration[] },
-  mixinOf: (from: string, exported: string) => MixinSource | undefined = () => undefined,
-  includersOf: Map<string, Set<string>> = new Map(),
+  mixinOf: (from: string, exported: string) => MixinSource | undefined,
+  includersOf: Map<string, Set<string>>,
+  lib: ProjectLib,
 ): Entity {
   /** Where this entity's diagnostics start: a check for one already reported looks no further back (another includer's are its own). */
   const entityFrom = diagnostics.length;
@@ -1244,6 +1246,7 @@ function buildEntity(
           commandReference: (written) => resolveReference(written, commandReferences, commandKind),
           duplicates: src.scope.duplicates,
           mesh: src.scope.mesh,
+          lib,
           report: (d) => {
             if (!diagnostics.slice(entityFrom).some((x) => x.code === d.code && x.position.file === d.position.file && x.position.offset === d.position.offset)) diagnostics.push(d);
           },
@@ -1967,6 +1970,7 @@ function buildAggregate(
   declaredNames: Map<CommandRef | DeclarationRef, string>,
   inline: { events: EventDeclaration[]; commands: CommandDeclaration[] },
   propPositions: Map<AggregatePart, SourcePosition>,
+  lib: ProjectLib,
 ): Aggregate {
   const { at, pos, fail } = attributeReaders(source, file, diagnostics);
   const sections = tags(root.children);
@@ -2061,6 +2065,7 @@ function buildAggregate(
         commandReference: (written) => resolveReference(written, commandReferences, referenceKind("command", declaredFile)),
         duplicates,
         mesh: new Set(),
+        lib,
         report: (d) => {
           if (!diagnostics.some((x) => x.code === d.code && x.position.file === d.position.file && x.position.offset === d.position.offset)) diagnostics.push(d);
         },
@@ -2727,6 +2732,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
       ],
     };
   const rootPath = resolve(normalizePath(project.root));
+  const lib = projectLib(project.target);
   const domainRoot = resolve(rootPath, normalizePath(project.domainRoot ?? "."));
   if (!inside(rootPath, domainRoot)) return {
     document: null,
@@ -2935,12 +2941,12 @@ export function buildModel(project: ProjectDescription): BuildResult {
         }
         // A service file (R4 to R6): built into `document.services`, never into an entity.
         if (root.name === "service") {
-          services.push(buildService(root, ir.imports, input.source, file, diagnostics, normalizePath(relative(domainRoot, dirname(path.absolute))), importDetails, declared));
+          services.push(buildService(root, ir.imports, input.source, file, diagnostics, normalizePath(relative(domainRoot, dirname(path.absolute))), importDetails, declared, lib));
           continue;
         }
         if (root.name === "aggregate") {
           aggregates.push(buildAggregate(root, ir.imports, input.source, file, diagnostics, importDetails,
-            normalizePath(relative(domainRoot, dirname(path.absolute))), declared, declaredNames, { events, commands }, propPositions));
+            normalizePath(relative(domainRoot, dirname(path.absolute))), declared, declaredNames, { events, commands }, propPositions, lib));
           continue;
         }
         const before = diagnostics.length;
@@ -2966,6 +2972,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
               return mixin?.name === exported ? mixin : undefined;
             },
             includersOf,
+            lib,
           ),
         );
         tagIncluder(diagnostics, before, document.entities.at(-1)!);

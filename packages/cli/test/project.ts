@@ -54,7 +54,10 @@ export async function project(options: ProjectOptions): Promise<string> {
     imports: { "#mesh": "./.mesh/index.ts", "#mesh/domain": "./.mesh/domain/index.ts", "#mesh/domain/*": "./.mesh/domain/*/index.ts" },
   };
   await writeFile(join(root, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const [path, text] of Object.entries(options.files ?? {})) await writeFile(join(root, path), text);
+  // The project's own tsconfig.json unless the test gives one, so `mesh build` writes none (`tsconfig.test.ts` covers
+  // the one it writes).
+  const files = { "tsconfig.json": "{}\n", ...options.files };
+  for (const [path, text] of Object.entries(files)) await writeFile(join(root, path), text);
   await linkPackages(root, ["compiler", "model", "runtime", "data-sqlite"]);
   // The adapter's own dependencies (its query library and zod), as a project that installs it has them: the generated
   // schema and validators import them from the project.

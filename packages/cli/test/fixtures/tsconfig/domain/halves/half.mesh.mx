@@ -1,0 +1,16 @@
+entity :Half
+  attributes
+    uuid :id primary-key
+    integer :size default=0
+  actions auto=[:read]
+    create :make
+    update :grow
+      do
+        set
+          &size=() => {
+            const halves: Float16Array = new Float16Array(2)
+            return halves.length
+          }
+  policies
+    policy :open
+      authorize-if=() => true

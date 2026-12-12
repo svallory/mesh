@@ -13,7 +13,7 @@ import type { EntityCall } from "../model/architecture-rules.ts";
 import type { At, AtomForwards, MemberForwards, SyntaxNode } from "./tree.ts";
 import { resolutionFixes, writtenReference, type Resolution, type WrittenReference } from "./references.ts";
 import { LIBRARY_VALUES } from "../library-values.ts";
-import { inProjectLib, newerGlobal } from "../project-lib.ts";
+import type { ProjectLib } from "../project-lib.ts";
 
 /**
  * Babel node to Mesh's expression tree (M4, ADR-0056). The only code that reads the Babel
@@ -71,6 +71,8 @@ export interface ConvertContext {
    * `new billing.Invoice` through it names the entity.
    */
   commandReference?: (written: WrittenReference) => Resolution;
+  /** The project's library (`typescript.target` in mesh.config.ts): which globals a function may read. */
+  lib: ProjectLib;
   report: (diagnostic: Diagnostic) => void;
   /**
    * A rollup's `filter=(line) => ...` (ruling D33, OD6): the function's one identifier parameter is the record the path
@@ -140,18 +142,26 @@ function handlerScope(ctx: ConvertContext, what: string, offset: number): void {
  * The globals a function may use: `undefined`, and every global value the project's type files declare
  * (`LIBRARY_VALUES`, generated from the TypeScript library's ECMAScript files and from `bun-types`: `WeakMap`,
  * `TextEncoder`, `URL`, `queueMicrotask`; bead mesh-6d59). `structuredClone` is one: the expressions file binds it to
- * `cloneValue`, which copies a read-only record. Only those the project's `lib` loads (`inProjectLib`): a newer one
- * (`Temporal`) is a free variable whose message says so (`freeVariableReport`, bead mesh-g46u).
+ * `cloneValue`, which copies a read-only record. Only those the project's `lib` loads (`ProjectLib.includes`): a newer one
+ * (`Temporal` under ES2025) is a free variable whose message says so (`freeVariableReport`, beads mesh-g46u, mesh-yh69).
+ * `bound` is what a printed plain function binds from `$globals.ts` when it reads one: all but `undefined`, which names no
+ * declaration, and `structuredClone`, bound to `cloneValue`. One pair per target.
  */
-const GLOBALS: ReadonlySet<string> = new Set(["undefined", ...[...LIBRARY_VALUES].filter(([, file]) => inProjectLib(file)).map(([name]) => name)]);
+const GLOBALS_OF = new Map<ProjectLib, { all: ReadonlySet<string>; bound: ReadonlySet<string> }>();
+function globalsOf(lib: ProjectLib): { all: ReadonlySet<string>; bound: ReadonlySet<string> } {
+  const known = GLOBALS_OF.get(lib);
+  if (known) return known;
+  const all: ReadonlySet<string> = new Set(["undefined", ...[...LIBRARY_VALUES].filter(([, file]) => lib.includes(file)).map(([name]) => name)]);
+  const globals = { all, bound: new Set([...all].filter((name) => name !== "undefined" && name !== "structuredClone")) };
+  GLOBALS_OF.set(lib, globals);
+  return globals;
+}
 /** The message and fix of a free variable: a global newer than the project's `lib` says so, any other name gets `FREE_VARIABLE`'s. */
-function freeVariableReport(name: string, ctx: Pick<ConvertContext, "handlerBody" | "noHelpers" | "mixin">, fix: () => string | null): { message: string; hint: string | null } {
+function freeVariableReport(name: string, ctx: Pick<ConvertContext, "handlerBody" | "noHelpers" | "mixin" | "lib">, fix: () => string | null): { message: string; hint: string | null } {
   const file = LIBRARY_VALUES.get(name);
-  if (file !== undefined && !inProjectLib(file)) { const newer = newerGlobal(name, file, "value"); return { message: newer.message, hint: newer.fix }; }
+  if (file !== undefined && !ctx.lib.includes(file)) { const newer = ctx.lib.newerGlobal(name, file, "value"); return { message: newer.message, hint: newer.fix }; }
   return { message: FREE_VARIABLE(name, ctx), hint: fix() };
 }
-/** The globals a printed plain function binds from `$globals.ts` when it reads them: all but `undefined`, which names no declaration, and `structuredClone`, bound to `cloneValue`. */
-const BOUND_GLOBALS: ReadonlySet<string> = new Set([...GLOBALS].filter((name) => name !== "undefined" && name !== "structuredClone"));
 /**
  * Mesh's own functions, which a function in an entity file reads as members of `Mesh`, imported from "meshfw"
  * (`import { Mesh } from "meshfw"`, or under an alias). `privileged` and `checkPolicies` and `can` have no
@@ -484,7 +494,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
   const scopeRoots = rootNames(ctx);
   // In a handler body another function's root (`self`) is reported as out of the handler's scope, not as a free variable.
   const known = (name: string) =>
-    bound.has(name) || ctx.imported.has(name) || entities.has(name) || scopeRoots.has(name) || GLOBALS.has(name)
+    bound.has(name) || ctx.imported.has(name) || entities.has(name) || scopeRoots.has(name) || globalsOf(ctx.lib).all.has(name)
     || (ctx.handlerBody === true && NOT_HANDLER_ROOTS.has(name));
   /** Whether a free `name` read in `scope` is an entity the file names: no scope binds it and it is no scope name. */
   const namesEntity = (name: string, scope: ReadonlySet<string>) => entities.has(name) && !scope.has(name) && !scopeRoots.has(name);
@@ -661,7 +671,7 @@ function freeVariables(fn: N, ctx: ConvertContext, called: Set<string>, names: N
         if (n.name === "structuredClone" && !ctx.imported.has(n.name) && !entities.has(n.name)) names.structuredClone = true;
         // Any other global the function may use (`Set`, `Error`), unless the file imports something under its name: the
         // printed function binds it from `$globals.ts`, so no name of the generated file can hide it.
-        else if (BOUND_GLOBALS.has(n.name!) && !ctx.imported.has(n.name!) && !entities.has(n.name!)) names.globals.add(n.name!);
+        else if (globalsOf(ctx.lib).bound.has(n.name!) && !ctx.imported.has(n.name!) && !entities.has(n.name!)) names.globals.add(n.name!);
       }
       if (!property && !objectKey && !label && !known(n.name!) && n.start !== undefined && !ctx.exemptFree?.has(n)) {
         ctx.report({
@@ -895,7 +905,7 @@ function convert(n: N, env: Env, ctx: ConvertContext, inArgs = false): ExprNode 
       if (ctx.rowParameter && SCOPE_NAMES.has(name)) return { kind: "var", name, position };
       if (name === "undefined") throw new Plain("unsupported-construct", "`undefined` (Mesh has no undefined; use null)", n);
       if (ctx.entities?.has(name) && !SCOPE_NAMES.has(name)) throw new Plain("calls-entity", `the entity \`${name}\``, n);
-      if (!ctx.imported.has(name) && !GLOBALS.has(name) && !SCOPE_NAMES.has(name)) {
+      if (!ctx.imported.has(name) && !globalsOf(ctx.lib).all.has(name) && !SCOPE_NAMES.has(name)) {
         // Not bound in this expression's own scope (a quantifier parameter used outside its quantifier, say).
         ctx.report({
           severity: "error",

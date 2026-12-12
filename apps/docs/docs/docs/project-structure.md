@@ -17,6 +17,7 @@ todo-app/
   migrations/             SQL from `mesh migrate generate`
   mesh.config.ts          what Mesh reads
   package.json            "imports" maps "#mesh" and "#mesh/domain/…" into .mesh/
+  tsconfig.json           yours; `mesh build` writes one when there is none
   src/
     domain/               your domain
       accounts/

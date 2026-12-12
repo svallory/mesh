@@ -20,7 +20,7 @@ mesh <command> [options]
 | Command | What it does |
 |:--|:--|
 | `mesh init` | Writes `mesh.config.ts` and the folders, asking where your entity files are and where generated code goes |
-| `mesh build` | Reads the entity files and writes `.mesh/` |
+| `mesh build` | Reads the entity files and writes `.mesh/`, and a `tsconfig.json` when the project has none |
 | `mesh build --check` | The guard: rebuilds in memory, writes nothing, fails on any difference with what is committed |
 | `mesh inspect [entity]` | Prints the model as JSON, with the source position of every declaration. `entity` may be shortened to the fewest qualifiers that pick one entity |
 | `mesh explain <entity> <action>` | Prints the plan that action's handler follows. `entity` may be shortened the same way |
@@ -53,7 +53,7 @@ Writes the project configuration and folders, asking the same questions as the s
 mesh build
 ```
 
-Reads your entity files, checks them and writes the types, action functions, input validators and schema to the configured output folder. Rebuild after changing an entity file, then commit the source and generated changes together. `mesh build` does not run the TypeScript compiler: type-check the project including `.mesh/` as well (`tsc --noEmit`), because some mistakes in your own helpers, such as a missing `await`, show up only there.
+Reads your entity files, checks them and writes the types, action functions, input validators and schema to the configured output folder. A project without a `tsconfig.json` at its root gets one, after a successful build, and the build prints `wrote tsconfig.json (target ES2025)`; an existing one is never changed (see [TypeScript target](./configuration.md#tsconfigjson)). Rebuild after changing an entity file, then commit the source and generated changes together. `mesh build` does not run the TypeScript compiler: type-check the project including `.mesh/` as well (`tsc --noEmit`), because some mistakes in your own helpers, such as a missing `await`, show up only there.
 
 ### What a build error looks like
 
