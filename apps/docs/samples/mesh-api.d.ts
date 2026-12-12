@@ -26,7 +26,12 @@ declare module "@meshfw/runtime" {
     extensions?: unknown[];
     seams?: Seams;
     events?: EventsConfig;
+    /** The ECMAScript edition the project compiles against; the default is tsc's own, ES2025 for TypeScript 7.0. */
+    typescript?: { target?: EsTarget };
   };
+
+  /** What `typescript.target` names; ES2022 is the oldest, since generated code calls `Object.hasOwn`. */
+  export type EsTarget = "ES2022" | "ES2023" | "ES2024" | "ES2025" | "ESNext";
 
   /** One retention rule of `events.keep`; a period's age is the row's `occurredAt` against the database's clock. */
   export type Keep = "until-delivered" | "all" | { readonly days: number };

@@ -44,6 +44,8 @@ async function project(config = true): Promise<string> {
   await linkPackages(root);
   await symlink(join(repo, "packages/compiler/node_modules/zod"), join(root, "node_modules/zod"));
   await writeFile(join(root, sourcePath), source);
+  // The project's own tsconfig.json, so `mesh build` writes none (test/tsconfig.test.ts covers the one it writes).
+  await writeFile(join(root, "tsconfig.json"), "{}\n");
   if (config) await writeFile(join(root, "mesh.config.ts"), `import { defineConfig } from "meshfw";
 export default defineConfig({ domain: "domain", output: "generated", data: { kind: "data-adapter", name: "sqlite", build: "./adapter.ts", capabilities: { adapter: "sqlite", capabilities: [] }, options: { file: ":memory:" } } });\n`);
   // The data adapter's build half: no generators, so the core tree is what these tests see.

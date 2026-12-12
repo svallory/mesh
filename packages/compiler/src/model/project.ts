@@ -1,3 +1,4 @@
+import type { EsTarget } from "../project-lib.ts";
 import type { Diagnostic, ModelDocument } from "@meshfw/model";
 
 export interface EntityFile {
@@ -13,6 +14,8 @@ export interface ProjectDescription {
   surfaces?: { root: string; files: readonly EntityFile[] };
   /** Entity files the project's `ignore` excluded (project-relative path, matching pattern). */
   ignored?: readonly { file: string; pattern: string }[];
+  /** The ECMAScript edition the project compiles against (`typescript.target`); absent, `DEFAULT_TARGET`. */
+  target?: EsTarget;
 }
 export interface BuildResult {
   document: ModelDocument | null;

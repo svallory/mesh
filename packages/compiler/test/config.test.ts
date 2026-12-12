@@ -21,6 +21,8 @@ async function project(config?: string) {
   if (config !== undefined) await writeFile(resolve(root, "mesh.config.ts"), config);
   return root;
 }
+/** An entity whose `set` reads `Float16Array`, a global of ES2025 (`lib.es2025.float16.d.ts`). */
+const FLOAT16 = `entity :Half table="halves"\n  attributes\n    uuid :id primary-key\n    integer :size\n  actions auto=[:read]\n    update :grow\n      do\n        set\n          &size=() => new Float16Array(2).length\n  policies\n    policy :everyone\n      authorize-if=() => true\n`;
 const configSource = (domain: string | string[] = "src/domain") => `export default ${JSON.stringify({ domain, output: ".mesh", data })}`;
 
 test("defineConfig is an identity", () => {
@@ -96,6 +98,39 @@ test.each([
   const result = await loadConfig(root);
   expect(result.config).toBeNull();
   expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message }]);
+});
+test("typescript.target is read in any case and spelled as Mesh spells it; absent, it is tsc's default, ES2025", async () => {
+  const target = async (field: string) => (await loadConfig(await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}${field} }`))).config!.target;
+  expect(await target("")).toBe("ES2025");
+  expect(await target(", typescript: undefined")).toBe("ES2025");
+  expect(await target(", typescript: {}")).toBe("ES2025");
+  expect(await target(', typescript: { target: "ES2022" }')).toBe("ES2022");
+  expect(await target(', typescript: { target: "es2024" }')).toBe("ES2024");
+  expect(await target(', typescript: { target: "esnext" }')).toBe("ESNext");
+});
+test("the target reaches the build: a newer global is refused under ES2024 and read under the default", async () => {
+  const body = (target: string) => `export default { domain: "src/domain", output: ".mesh", data: ${adapter}${target} }`;
+  for (const [field, codes] of [["", []], [', typescript: { target: "ES2024" }', ["MESH_EXPR_FREE_VARIABLE"]]] as const) {
+    const root = await project(body(field));
+    await writeFile(resolve(root, "src/domain/blog/float.mesh.mx"), FLOAT16);
+    const loaded = await loadConfig(root);
+    expect(loaded.diagnostics).toEqual([]);
+    const built = await loadProject(loaded.config!);
+    expect(built.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual([...codes]);
+  }
+});
+test.each([
+  ["a string", 'typescript: "ES2025"', "typescript", "Configuration field `typescript` must be an object"],
+  ["null", "typescript: null", "typescript", "Configuration field `typescript` must be an object"],
+  ["an unknown field", 'typescript: { lib: ["ES2025"] }', "lib", 'Unknown field "lib" in configuration field `typescript`; its only field is target'],
+  ["a target older than ES2022", 'typescript: { target: "ES2021" }', "target", '`typescript.target` is "ES2021", which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
+  ["ES5", 'typescript: { target: "ES5" }', "target", '`typescript.target` is "ES5", which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
+  ["a number", "typescript: { target: 2025 }", "target", '`typescript.target` is 2025, which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
+])("typescript is rejected with MESH_CONFIG for %s, at its key", async (_label, field, key, message) => {
+  const source = `export default { domain: "src/domain", output: ".mesh", data: ${adapter}, ${field} }`;
+  const result = await loadConfig(await project(source));
+  expect(result.config).toBeNull();
+  expect(result.diagnostics).toMatchObject([{ code: "MESH_CONFIG", message, position: { line: 1, column: source.lastIndexOf(`${key}:`) } }]);
 });
 test("the removed resources key has its exact rename hint", async () => {
   const root = await project(`export default { resources: "src/domain", domain: "src/domain", output: ".mesh", data: ${adapter} }`);

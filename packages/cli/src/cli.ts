@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { join } from "node:path";
-import { EmitError, explainAction, RESERVED_COMMAND_WORDS, buildEmitters, generatedImportDiagnostics, generateFiles, loadAdapterBuild, loadConfig, loadProject, resolveName, stableJsonStringify, writeGeneratedFiles, type AdapterBuild, type ResolvedConfig } from "@meshfw/compiler";
+import { EmitError, explainAction, RESERVED_COMMAND_WORDS, buildEmitters, generatedImportDiagnostics, generateFiles, loadAdapterBuild, loadConfig, loadProject, resolveName, stableJsonStringify, writeGeneratedFiles, writeProjectTsconfig, DEFAULT_TARGET, type AdapterBuild, type ResolvedConfig } from "@meshfw/compiler";
 import type { Diagnostic } from "@meshfw/model";
 import { compareText, diagnostic, printDiagnostics } from "./diagnostics.ts";
 import { runEvents } from "./events.ts";
@@ -12,7 +12,8 @@ const HELP = `Usage: mesh <command> [options]
 Run from the project root containing mesh.config.ts.
 
 Commands:
-  build               Read entity files and write .mesh/
+  build               Read entity files and write .mesh/, and a
+                      tsconfig.json when the project has none
   build --check       Rebuild in memory; write nothing; fail on any difference
   inspect [entity]    Print the model as JSON with source positions
   explain <entity> <action>
@@ -77,6 +78,8 @@ export async function runCli(args: string[], root = process.cwd(), io = {
   const diagnostics: Diagnostic[] = [];
   let errorFile = "mesh.config.ts";
   let json: string | undefined;
+  /** The target of the tsconfig.json the build wrote, when it wrote one. */
+  let wroteTsconfig: string | undefined;
   try {
     const loaded = await loadConfig(root);
     diagnostics.push(...loaded.diagnostics);
@@ -121,6 +124,10 @@ export async function runCli(args: string[], root = process.cwd(), io = {
           // A successful build must establish the same readable-byte invariant
           // as --check, not just the absence of stray files.
           diagnostics.push(...await checkGeneratedFiles(files, config));
+          // A project without a tsconfig.json gets one with its target once the build succeeded (rulings D78, D80); an
+          // existing file is never touched, and `--check` writes nothing.
+          if (!command.check && !diagnostics.some((d) => d.severity === "error") && await writeProjectTsconfig(config))
+            wroteTsconfig = config.target ?? DEFAULT_TARGET;
         }
       }
     }
@@ -137,6 +144,7 @@ export async function runCli(args: string[], root = process.cwd(), io = {
   printDiagnostics(diagnostics, io.stderr);
   if (diagnostics.some((d) => d.severity === "error")) return 1;
   if (json !== undefined) io.stdout(json);
+  if (wroteTsconfig !== undefined) io.stdout(`wrote tsconfig.json (target ${wroteTsconfig})\n`);
   return 0;
 }
 

@@ -2,6 +2,22 @@ import type { DataAdapter } from "./data-adapter.ts";
 import type { Seams } from "./seams.ts";
 import type { EventsConfig } from "./events.ts";
 
+/**
+ * An ECMAScript edition a project compiles against: what `typescript.target` in `mesh.config.ts` names. ES2022 is the
+ * oldest, because the code Mesh generates calls `Object.hasOwn` (rulings D78, D80).
+ */
+export type EsTarget = "ES2022" | "ES2023" | "ES2024" | "ES2025" | "ESNext";
+
+/** What Mesh reads of the project's TypeScript setup. */
+export interface TypeScriptConfig {
+  /**
+   * The ECMAScript edition the project compiles against: the globals an authored body may read, and the `target` and
+   * `lib` of the `tsconfig.json` `mesh build` writes when the project has none. Defaults to the target `tsc` uses when a
+   * tsconfig sets none (ES2025 for TypeScript 7.0). Written in any case (`"es2024"`).
+   */
+  target?: EsTarget;
+}
+
 /** Only the extension's identity is understood before M6. */
 export interface ExtensionDescriptor { readonly name: string }
 
@@ -26,6 +42,8 @@ export interface MeshConfig {
   seams?: Seams;
   /** Events (M6): `load`, the events module loaded at run time, and `keep`, how long the outbox keeps a row. */
   events?: EventsConfig;
+  /** The project's TypeScript setup: `target`, the ECMAScript edition it compiles against. */
+  typescript?: TypeScriptConfig;
   /** Kept opaque beyond identity; extensions are not activated here. */
   extensions?: readonly ExtensionDescriptor[];
 }

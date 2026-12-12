@@ -1,6 +1,6 @@
 import { dirname, relative } from "node:path";
 import { LIBRARY_VALUES } from "../../library-values.ts";
-import { inProjectLib, newerGlobal } from "../../project-lib.ts";
+import type { ProjectLib } from "../../project-lib.ts";
 import { emitError, type EmitError } from "../emit-error.ts";
 import { LIBRARY_TYPES } from "../library-types.ts";
 
@@ -69,26 +69,35 @@ const TYPED_ALIASES: readonly GlobalName[] = GLOBAL_ALIASES.filter((entry) => en
  * plain function may (ruling D70, bead mesh-3sqv): the function binds each one it names to `$lib$<name>`, and
  * `$globals.ts` exports the alias only when some function of the project binds it (`globalsView`), so the file of a
  * project whose authored code names none is unchanged.
+ *
+ * Which of them the project's `lib` loads is the views' question (`typedGlobals`, `newerTypes`): what reaches
+ * `bindingsOf`, `boundGlobals` and `globalsView` has passed it, and a type the project's `lib` loads names only types
+ * it loads too (`test/project-lib.test.ts`), so those three need no `lib`.
  */
-const LIBRARY_ONLY: readonly string[] = [...LIBRARY_TYPES.keys()].filter((name) => isLibraryType(name));
-/** A type of the TypeScript library outside `GLOBAL_ALIASES` that the project's `lib` loads (`inProjectLib`, bead mesh-g46u). */
 function isLibraryType(name: string): boolean {
-  const entry = LIBRARY_TYPES.get(name);
-  return entry !== undefined && inProjectLib(entry.lib) && !isGlobalName(name);
+  return LIBRARY_TYPES.has(name) && !isGlobalName(name);
+}
+const LIBRARY_ONLY: readonly string[] = [...LIBRARY_TYPES.keys()].filter(isLibraryType);
+const NEWER_OF = new Map<ProjectLib, ReadonlyMap<string, string>>();
+const TYPED_OF = new Map<ProjectLib, readonly string[]>();
+/**
+ * The types of the TypeScript library newer than the project's `lib` (`Float16Array` under ES2024, `Disposable` under
+ * ES2025), by name, with the file that declares them. An authored function that names one fails the build
+ * (`newerTypeError`) instead of `tsc`.
+ */
+export function newerTypes(lib: ProjectLib): ReadonlyMap<string, string> {
+  let newer = NEWER_OF.get(lib);
+  if (!newer) NEWER_OF.set(lib, newer = new Map([...LIBRARY_TYPES].filter(([, entry]) => !lib.includes(entry.lib)).map(([name, entry]) => [name, entry.lib])));
+  return newer;
 }
 /**
- * The types of the TypeScript library newer than the project's `lib` (`Float16Array`, `Disposable`), by name, with the
- * file that declares them. An authored function that names one fails the build (`newerTypeError`) instead of `tsc`.
- */
-export const NEWER_TYPES: ReadonlyMap<string, string> = new Map([...LIBRARY_TYPES].filter(([, entry]) => !inProjectLib(entry.lib)).map(([name, entry]) => [name, entry.lib]));
-/**
  * The error for the first of `types` (what `typeNames` found a printed function names as a type) that is newer than the
- * project's `lib`, among `candidates` (`NEWER_TYPES` less what the file names so), or undefined.
+ * project's `lib`, among `candidates` (`newerTypes(lib)` less what the file names so), or undefined.
  */
-export function newerTypeError(types: ReadonlySet<string>, candidates: readonly string[], position: Parameters<typeof emitError>[2]): EmitError | undefined {
+export function newerTypeError(types: ReadonlySet<string>, candidates: readonly string[], position: Parameters<typeof emitError>[2], lib: ProjectLib): EmitError | undefined {
   const name = candidates.find((candidate) => types.has(candidate));
   if (name === undefined) return undefined;
-  const { message, fix } = newerGlobal(name, NEWER_TYPES.get(name)!, "type");
+  const { message, fix } = lib.newerGlobal(name, newerTypes(lib).get(name)!, "type");
   return emitError("MESH_EXPR_FREE_VARIABLE", message, position, fix);
 }
 /**
@@ -98,16 +107,21 @@ export function newerTypeError(types: ReadonlySet<string>, candidates: readonly 
  * `$lib$<name>` (`const WeakMap = $lib$WeakMap;`), which `$globals.ts` exports only when some function binds it. A class
  * such as `WeakMap` is a library type too, and its type alias has the same `$lib$` name: one import brings both.
  * `structuredClone` is bound to `cloneValue` instead (`PlainReason.structuredClone`), so the front end never lists it.
+ * The front end lists only those the project's `lib` loads.
  */
-const isLibraryValue = (name: string): boolean => LIBRARY_VALUES.has(name) && inProjectLib(LIBRARY_VALUES.get(name)!) && !isGlobalName(name);
+const isLibraryValue = (name: string): boolean => LIBRARY_VALUES.has(name) && !isGlobalName(name);
 /** How generated code names a library type or value outside `GLOBAL_ALIASES`: `$lib$Record`, `$lib$WeakMap`. */
 export const libraryAlias = (name: string): string => `$lib$${name}`;
 
 /**
  * The global types a printed function binds when its authored text names one in a type: those `$globals.ts` always
- * exports (`GLOBAL_ALIASES`) and every other type of the TypeScript library (`LIBRARY_ONLY`).
+ * exports (`GLOBAL_ALIASES`) and every other type of the TypeScript library the project's `lib` loads (`LIBRARY_ONLY`).
  */
-export const TYPED_GLOBALS: readonly string[] = [...TYPED_ALIASES, ...LIBRARY_ONLY];
+export function typedGlobals(lib: ProjectLib): readonly string[] {
+  let typed = TYPED_OF.get(lib);
+  if (!typed) TYPED_OF.set(lib, typed = [...TYPED_ALIASES, ...LIBRARY_ONLY.filter((name) => lib.includes(LIBRARY_TYPES.get(name)!.lib))]);
+  return typed;
+}
 
 /** The library types `names` bind, with the ones their parameters name (`ArrayBufferLike` for `Uint8Array`), sorted. */
 function libraryClosure(names: Iterable<string>): string[] {

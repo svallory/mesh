@@ -9,6 +9,7 @@ import { hasMeshExtension, meshExtensionsText, meshGlob } from "./front-end/exte
 import { isArchitectureFileName } from "./front-end/architecture-file.ts";
 import { capabilityDiagnostics, eventsDiagnostics } from "./capabilities.ts";
 import { error, positionAt, type BuildResult } from "./model/index.ts";
+import { DEFAULT_TARGET, ES_TARGETS, esTarget, type EsTarget } from "./project-lib.ts";
 import { absolutePath, canonicalFuturePath, confinedGlob, foreignAbsolute, inside, normalizePath, projectPath, resolveEntityFile, errorCode } from "./paths.ts";
 
 export interface ResolvedConfig {
@@ -32,6 +33,11 @@ export interface ResolvedConfig {
    * only for a key the config sets. Never part of `model.json`.
    */
   positions?: { readonly renamed?: Diagnostic["position"]; readonly keep?: Diagnostic["position"] };
+  /**
+   * The ECMAScript edition the project compiles against, from `typescript.target`, else `DEFAULT_TARGET` (`project-lib.ts`).
+   * `loadConfig` always sets it; a caller that builds a config by hand may leave it out for the default.
+   */
+  target?: EsTarget;
 }
 export interface ConfigResult { config: ResolvedConfig | null; diagnostics: Diagnostic[] }
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -123,7 +129,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     return { config: null, diagnostics };
   }
   const config = value;
-  const keys = new Set(["domain", "surfaces", "output", "data", "extensions", "ignore", "seams", "events"]);
+  const keys = new Set(["domain", "surfaces", "output", "data", "extensions", "ignore", "seams", "events", "typescript"]);
   for (const key of Object.keys(config)) if (!keys.has(key)) fail(key, `Unknown configuration field "${key}"`, key === "resources" ? "`resources` was renamed `domain`" : "Remove the unknown field");
   const domain = config.domain;
   if (!nonEmpty(domain) && !(Array.isArray(domain) && domain.length > 0 && domain.every(nonEmpty))) fail("domain", "Configuration field `domain` must be a non-empty relative folder, glob or list of relative file paths");
@@ -163,6 +169,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     }
   }
   if (Object.hasOwn(config, "events")) checkEvents(config.events, at, diagnostics);
+  const target = typeScriptTarget(config.typescript, fail);
   if (diagnostics.length) return { config: null, diagnostics };
 
   const outputInput = normalizePath(config.output as string);
@@ -291,12 +298,32 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
   const keepAt = record(config.events) && Object.hasOwn(config.events, "keep") ? at("keep") : undefined;
   const positions = { ...(renamedAt ? { renamed: renamedAt } : {}), ...(keepAt ? { keep: keepAt } : {}) };
   return { config: diagnostics.some((d) => d.severity === "error") ? null : {
-    root, configFile, domainRoot, entityFiles: files, ignoredFiles, output, data: data as DataAdapter,
+    root, configFile, domainRoot, entityFiles: files, ignoredFiles, output, data: data as DataAdapter, target,
     ...(surfacesRoot !== undefined ? { surfacesRoot, surfaceFiles } : {}),
     ...(Object.hasOwn(config, "extensions") ? { extensions: extensions as readonly ExtensionDescriptor[] } : {}),
     ...(Object.hasOwn(config, "events") ? { events: config.events as EventsConfig } : {}),
     ...(Object.keys(positions).length > 0 ? { positions } : {}),
   }, diagnostics };
+}
+
+/**
+ * The `typescript` key: absent (or `undefined`) gives `DEFAULT_TARGET`; else an object whose only field, `target`, names one
+ * of `ES_TARGETS` in any case (`"es2024"`), returned in Mesh's spelling. Anything else is `MESH_CONFIG`.
+ */
+function typeScriptTarget(value: unknown, fail: (field: string, message: string, fix?: string) => void): EsTarget {
+  if (value === undefined) return DEFAULT_TARGET;
+  const targets = ES_TARGETS.map((target) => JSON.stringify(target)).join(", ");
+  if (!record(value)) {
+    fail("typescript", "Configuration field `typescript` must be an object", `Set typescript: { target: "${DEFAULT_TARGET}" }, or remove it for tsc's default, ${DEFAULT_TARGET}`);
+    return DEFAULT_TARGET;
+  }
+  for (const key of Object.keys(value)) if (key !== "target") fail(key, `Unknown field "${key}" in configuration field \`typescript\`; its only field is target`, "Remove the unknown field");
+  if (value.target === undefined) return DEFAULT_TARGET;
+  const target = esTarget(value.target);
+  if (target === undefined)
+    fail("target", `\`typescript.target\` is ${JSON.stringify(value.target) ?? String(value.target)}, which is no target Mesh compiles against: the targets are ${targets}`,
+      `Set target to one of ${targets}; ES2022 is the oldest, since the code Mesh generates calls Object.hasOwn`);
+  return target ?? DEFAULT_TARGET;
 }
 
 /**
@@ -372,6 +399,7 @@ export async function loadProject(config: ResolvedConfig): Promise<BuildResult> 
   if (config.surfacesRoot !== undefined) await read(config.surfaceFiles ?? [], surfaceFiles, "Surface", "Restore the surface file or fix the surfaces folder");
   const result = buildModel({
     root: config.root, domainRoot: config.domainRoot, files,
+    ...(config.target !== undefined ? { target: config.target } : {}),
     ...(config.surfacesRoot !== undefined ? { surfaces: { root: config.surfacesRoot, files: surfaceFiles } } : {}),
     ignored: (config.ignoredFiles ?? []).map(({ file, pattern }) => ({ file: projectPath(config.root, file), pattern })),
   });

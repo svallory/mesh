@@ -4,6 +4,8 @@ export type { BuildResult, ProjectDescription, EntityFile } from "./model/index.
 export { MESH_DIALECT } from "./front-end/dialect.ts";
 export { MESH_EXTENSIONS, hasMeshExtension } from "./front-end/extensions.ts";
 export { defineConfig, loadConfig, loadProject, type MeshConfig, type ExtensionDescriptor, type ResolvedConfig, type ConfigResult } from "./config.ts";
+export { DEFAULT_TARGET, ES_TARGETS, type EsTarget } from "./project-lib.ts";
+export { projectTsconfig, writeProjectTsconfig } from "./project-tsconfig.ts";
 export { EmitError } from "./typescript/emit-error.ts";
 export { EMITTERS, GENERATORS, buildEmitters, generatedImportDiagnostics, generateFiles, renderGenerator, writeGeneratedFiles, type Emitter, type EmitInput, type GeneratedFile, type GeneratedView, type Generator } from "./typescript/emit.ts";
 export { MESH_TEMPLATES_DIR, PROJECT_TEMPLATES_DIR, loadTemplates, type Templates } from "./typescript/templates.ts";

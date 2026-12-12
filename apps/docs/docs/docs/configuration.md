@@ -57,6 +57,7 @@ export default defineConfig({
 | `extensions` | no | The enabled extensions, each one a call that returns an extension |
 | `seams` | no | Code your application runs before a transaction, after each write and after a commit; see [Seams](#seams) |
 | `events` | no | How the outbox keeps a row (`keep`) and where the events module is (`load`); see [Events](#events) |
+| `typescript` | no | `{ target }`, the ECMAScript edition the project compiles against; see [TypeScript target](#typescript-target) |
 
 `domain` may also be a glob or a list of relative paths, when a project has entity files outside the main folder. A folder is read recursively and every `.mesh.mx` file beneath it is an entity file.
 
@@ -81,6 +82,54 @@ Patterns match files, so write `src/legacy/**` rather than `src/legacy`. A patte
 A surface is an entry point for one audience, such as an admin console or a public API: a file whose root line is `surface :name`, which lists the entities that audience may reach (`expose` lines), the actions it may call on each (`action` lines) and the fields that may leave (`fields=`). Surface files sit in the folder `surfaces` names, each in the folder named after its surface (`src/surfaces/admin/admin.mesh.mx` for `surface :admin`), and the build reads them from there. `surfaces` is one folder inside the project, never a glob or a list; it may hold no file yet. A project without the key has no surfaces, and a `surface` file in its domain is the error `MESH_SURFACE_PATH`.
 
 The surfaces folder must lie outside what `domain` reads: a file both would read is a configuration error, so `domain: "src"` with `surfaces: "src/surfaces"` is refused as soon as the surfaces folder holds a surface file, while `domain: "src/domain"` beside it is the usual layout. `ignore` applies to surface files as to entity files. A surface file imports only the domain's `.mesh.mx` files, and no domain file imports a surface. The build checks each surface against the domain, records it in the model and generates its manifest, `#mesh/surfaces/<name>` ([Surfaces](./surfaces.md)).
+
+### TypeScript target
+
+`typescript.target` names the ECMAScript edition your project compiles against: `"ES2022"`, `"ES2023"`, `"ES2024"`, `"ES2025"` or `"ESNext"`, in any case (`"es2024"` works). Without it the target is the one TypeScript itself uses when a `tsconfig.json` sets none, which is `"ES2025"` for TypeScript 7.0 (`tsc --all` prints it under `--target`).
+
+```ts "mesh.config.ts (excerpt)"
+export default defineConfig({
+  domain: "src/domain",
+  typescript: { target: "ESNext" },
+  // ...
+});
+```
+
+The target decides two things:
+
+- **Which JavaScript globals a function in an entity file may use.** A function may read any global its target declares (`Map`, `TextEncoder`, `Float16Array` under ES2025). A newer one, such as `Temporal` under ES2025 or `Float16Array` under ES2024, fails the build with `MESH_EXPR_FREE_VARIABLE`, which names the file of the TypeScript library that declares it and the target that has it. Without this check the build would succeed and `tsc` would fail later, inside generated code.
+- **The `tsconfig.json` `mesh build` writes when the project has none** (below).
+
+`"ES2022"` is the oldest target, because the code Mesh generates calls `Object.hasOwn`. Any other value, a field other than `target`, or a `typescript` that is not an object fails the build with `MESH_CONFIG`.
+
+### tsconfig.json
+
+`mesh build` writes a `tsconfig.json` at the project root when there is none, and prints `wrote tsconfig.json (target ES2025)`. It never changes or replaces an existing file, whatever it holds, and `mesh build --check` writes none. The file it writes, for the default target and `output: ".mesh"`:
+
+```json "tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2025",
+    "lib": ["ES2025"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["**/*.ts", ".mesh/**/*.ts"]
+}
+```
+
+`target` and `lib` are your `typescript.target`, so `tsc` sees the same globals the build allowed. `"types": ["bun"]` loads Bun's globals (`fetch`, `TextEncoder`, `Bun`) from `@types/bun`, which the project needs as a dev dependency (`bun add -d @types/bun`). The output folder is listed on its own because `**` does not enter a folder whose name starts with a dot. The `#mesh` specifiers need no `paths`: they come from the `imports` field of your `package.json` (see [Project structure](./project-structure.md)).
+
+Mesh does not read your `tsconfig.json`. If you write your own, keep its `lib` at least as new as `typescript.target`, or `tsc` fails on a global the build accepted.
 
 ## src/context.ts
 
@@ -208,7 +257,7 @@ export DATABASE_URL="postgres://localhost:5432/todo_app"
 createdb todo_app
 ```
 
-Mesh has no `.env` loader of its own and does not read `tsconfig.json` paths to configure the project. Supply the same configuration and environment to the build and to your application; keep credentials out of version control.
+Mesh has no `.env` loader of its own and does not read `tsconfig.json` to configure the project. Supply the same configuration and environment to the build and to your application; keep credentials out of version control.
 
 ## Next
 
