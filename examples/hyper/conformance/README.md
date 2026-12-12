@@ -1,6 +1,6 @@
 # Conformance cases
 
-This folder holds copies of the Hyper engine specification's conformance suite: its harness, its protocol schemas and the cases this daemon passes. They are synced with the specification's `main` at commit `537f878` (`537f878f7ff016c2f319e6465fab133db9eee427`, 2026-12-12), which merged its pull request #7, plus one rename pending in its pull request #8 (below).
+This folder holds copies of the Hyper engine specification's conformance suite: its harness, its protocol schemas and the cases this daemon passes. They are synced with the specification's `main` at commit `ae55031` (`ae550313aa3fc00b814933602e8c40891bcf8e07`, 2026-12-12), which merged its pull requests #7 and #8.
 
 These copies are the gate for Mesh 1.0 (ruled on 2026-10-14). `bun run conformance` runs them against `main.ts`, and `bun run verify` runs that step on every pull request; it never skips. The specification lives at svallory/hyper-engine-spec and is kept: a change to a copied file is a change to the gate, so it is made in the specification too, in a pull request there, and the copies here stay byte for byte the specification's files except where the table below says "edited".
 
@@ -8,7 +8,7 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 
 ## What is copied
 
-| Here | Source path at `537f878` | Copy |
+| Here | Source path at `ae55031` | Copy |
 | --- | --- | --- |
 | `harness/engine.ts` | `harness/engine.ts` | whole |
 | `harness/rpc.ts` | `harness/rpc.ts` | whole |
@@ -29,7 +29,6 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 
 The source's `conformance/` folder is `cases/` here, and `harness/` and `schemas/` keep their places beside it, so every relative import is the source's. A whole copy is the source file byte for byte: every case of groups 01 to 09 is here, 120 in all, and every one passes.
 
-- Pending in the specification: `schemas/protocol.ts`, `harness/validate.ts` and `cases/08-events-subscriptions.test.ts` are whole copies of the specification's pull request #8 (branch `feat/events-stopped`), not of `537f878`. That pull request renames the notification an engine sends when it stops one subscription on its own from `events.ended` (merged in the specification's pull request #6) to `events.stopped`, with the same payload `{ subscriptionId, reason }` (operator ruling D80, 2026-12-12, amending D67; bead `mesh-4jey`). When it merges, the table's source commit becomes its merge commit and this item goes.
 - `tsconfig.json` drops the `paths` entry for `@hyper/plugin-sdk`, which no copied file imports. `bun run typecheck` checks this folder with it (`tsc --noEmit -p conformance`), under the specification's own compiler options.
 
 Until the event log (Mesh's M6) the files of groups 01 to 07 were edited copies that removed the cases reading the events a command returns or the event log, and the cases of command-id idempotency (`07.1`); groups 08 and 09 were not copied. The Hyper port on domain events (M6 PR 6) copied all nine files whole.
