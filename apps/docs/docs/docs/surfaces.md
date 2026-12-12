@@ -53,7 +53,7 @@ surface :public
     TodoCompleted
 ```
 
-`publishes` raises nothing: an action's `publish` step does that, and an event no surface lists is still published and delivered to your handlers. A line that names no imported event is `MESH_UNKNOWN_EVENT`, which suggests the nearest imported name when there is one; an import of a name its file does not declare is reported at the import (`MESH_UNKNOWN_IMPORT`). One event listed twice, under one name or two, is `MESH_DUPLICATE_MEMBER`. A surface holds at most one `publishes` section. The section names whole events: it does not narrow an event's fields.
+`publishes` raises nothing: an action's `publish` step does that, and an event no surface lists is still published and delivered to your handlers. A line that names no imported event is `mesh_reference_unknown_event`, which suggests the nearest imported name when there is one; an import of a name its file does not declare is reported at the import (`mesh_reference_unknown_import`). One event listed twice, under one name or two, is `mesh_name_duplicate_member`. A surface holds at most one `publishes` section. The section names whole events: it does not narrow an event's fields.
 
 The manifest's `publishes` is the list of their fully qualified names, in the order the section writes them (`[]` without a section). Pass it as `names` to `subscribe` from `#mesh` to follow what the surface sends out ([Live subscriptions](./events.md#live-subscriptions)):
 
@@ -137,7 +137,7 @@ await serve({
 
 ```text
 {"jsonrpc":"2.0","id":1,"method":"todos.read","params":{"filter":{"listId":{"eq":"x"}}}}
-{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"MESH_INVALID_INPUT","data":{"issues":[{"code":"not_exposed","path":["filter","listId"],…}]}}}
+{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"mesh_input_invalid","data":{"issues":[{"code":"not_exposed","path":["filter","listId"],…}]}}}
 ```
 
 No method has a `params` schema: the action casts its own input, so a bad input, or a filter by a field the line does not list, is the action's `InvalidInputError`, which your `error` function maps like any other. An action the line does not list has no method and is answered `-32601`. To match an existing protocol, pass `name`: `` surfaceMethods(surface, { name: (exposed, action) => `${action}_${exposed}` }) ``. Two actions that get one name, or a name that starts with `rpc.` (which JSON-RPC 2.0 reserves, so `expose :rpc` needs a `name`), make `surfaceMethods` throw `FrameworkError` when the table is built. The table is plain data, so you can add methods of your own beside it: `methods: { ...surfaceMethods(surface), ping: { run: () => "pong" } }`.

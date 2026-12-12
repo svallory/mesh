@@ -57,10 +57,10 @@ Reads your entity files, checks them and writes the types, action functions, inp
 
 ### What a build error looks like
 
-Every diagnostic names the file, the line, the column (both 1-based), the severity and the diagnostic's code, then says what to do. The code is the `MESH_*` name the documentation refers to, as `tsc` prints `TS2345`; a mistake in the syntax itself has one too (`MESH_UNKNOWN_TAG`). An `MX_*` code points at a bug in Mesh or in MX, the parser Mesh reads entity files with, not at your file: report it.
+Every diagnostic names the file, the line, the column (both 1-based), the severity and the diagnostic's code, then says what to do. The code is the `mesh_*` name the documentation refers to (lowercase: `mesh_`, a category such as `reference` or `option`, then what went wrong), as `tsc` prints `TS2345`; a mistake in the syntax itself has one too (`mesh_tag_unknown`). An `MX_*` code points at a bug in Mesh or in MX, the parser Mesh reads entity files with, not at your file: report it.
 
 ```text
-src/domain/todo/todo.mesh.mx:22:9 error MESH_UNKNOWN_MEMBER &titel is not a member of todo.Todo. Did you mean &title?
+src/domain/todo/todo.mesh.mx:22:9 error mesh_reference_unknown_member &titel is not a member of todo.Todo. Did you mean &title?
 ```
 
 The same shape is used for an unknown declaration, one the build does not implement, a duplicate input name, a free variable in an expression and a capability the adapter does not declare. Nothing is silently dropped.
