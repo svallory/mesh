@@ -53,7 +53,7 @@ entity :Post table="posts"
     boolean :lonely() { return &replyTo === null && &replies.length === 0 }
     string :replyToAnswered() { return JSON.stringify(&replyTo?.answered) }
     string :grandReplyToAnswered() { return JSON.stringify(&replyTo?.replyTo?.answered) }
-    string :viaVariable() { const parent = &replyTo; return JSON.stringify(parent?.answered) }
+    string :viaVariable() { const parent: any = &replyTo; return JSON.stringify(parent?.answered) }
     string :plainTitle() { return JSON.stringify(&title) }
     string :parentKeys() { return JSON.stringify(Object.keys(&replyTo ?? {})) }
     string :parentSpread() { return JSON.stringify({ ...(&replyTo ?? {}) }) }
@@ -559,6 +559,8 @@ export function loadSuite(adapter: DomainAdapter): void {
       expect(needs("grandReplyToAnswered")).toEqual(["replyTo", "replyTo.replyTo", "replyTo.replyTo.answered"]);
     });
     test("a read the text does not show (through a variable) is an error, never a silent null", async () => {
+      // tsc refuses this read (D66: a plain body's self holds only what it reads as `&name`), so the body opts out with
+      // `any`, the one way past the type; the run-time guard is the backstop for it.
       const db = await fresh();
       try {
         await run(db, async (tx) => {
