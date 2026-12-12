@@ -74,7 +74,7 @@ A project body runs as a `process` body does: inside the handler transaction, so
 | `"beginning"` (the default) | at position 0, so it is handed every kept row it lists | the bus's `replay`, and a database that has never deleted an outbox row |
 | `"now"` | at the highest position, as `process` and `listen` do | nothing |
 
-On a bus without `replay`, `from` is required and can only be `"now"`: the type of `project`'s options says so, and a handler that leaves it out fails at start with `HandlerOptionError` (`MESH_HANDLER_OPTION`). `localBus()` declares `replay`. A `from` other than the two values is `MESH_HANDLER_OPTION` too.
+On a bus without `replay`, `from` is required and can only be `"now"`: the type of `project`'s options says so, and a handler that leaves it out fails at start with `HandlerOptionError` (`mesh_handler_option`). `localBus()` declares `replay`. A `from` other than the two values is `mesh_handler_option` too.
 
 A handler under `from: "now"` misses every event before it started. To fill its read model, backfill it from current rows (a script that reads the entities and writes the read model) before or after the deploy.
 
@@ -82,7 +82,7 @@ A handler under `from: "now"` misses every event before it started. To fill its 
 
 A read model silently built from part of the history is wrong, so a handler whose `from` is `"beginning"` takes on an event only when it has missed no row of it. Mesh does not record which events' rows were deleted, so the rule counts any deletion: once the deliverer has deleted any outbox row on a database (`keep: "until-delivered"`, the default, deletes after its first round), no `from: "beginning"` handler can start there, or gain an event, again. Switching to `keep: "all"` later does not bring back what was deleted, so it does not lift the refusal. A project that wants project handlers built from history sets `keep: "all"` from its first deploy.
 
-When the rule refuses, delivery does not start: `connect()`, `startDelivery()` or `deliver()` rejects with `HandlerHistoryError` (`MESH_HANDLER_HISTORY`), and nothing is claimed or written. Its `handler`, `events` and `reason` say what failed, and its message names only the remedies that work on that database:
+When the rule refuses, delivery does not start: `connect()`, `startDelivery()` or `deliver()` rejects with `HandlerHistoryError` (`mesh_handler_history`), and nothing is claimed or written. Its `handler`, `events` and `reason` say what failed, and its message names only the remedies that work on that database:
 
 | `reason` | When | What to do |
 |:--|:--|:--|
@@ -128,7 +128,7 @@ Each step takes the payload so far (the stored one, for the first step) and the 
 
 `upcast` runs on every stored row read back: handlers of every kind, subscriptions, `readEvents` and `retryFailed`. It runs before a date field is turned back into a `Date` and before the event's class is built, so a step that adds a date field returns it as ISO text, as the outbox stores dates. `published()` is not upcast: its records are the transaction's own events, already in today's shape. Because `readEvents` and `subscribe` read `upcast`, each loads the events module on its first call, also in a process that never publishes, and a `load` that rejects fails the call.
 
-Upcasting changes a payload, never a name. A row stored under a name the project no longer declares is still `MESH_EVENT_UNDECLARED`; map the old name with `events.renamed` ([Moving or renaming an event](./events.md#moving-or-renaming-an-event)). The rename map runs first, so an upcaster is written for the event's current class and receives old rows under its new name.
+Upcasting changes a payload, never a name. A row stored under a name the project no longer declares is still `mesh_outbox_undeclared_event`; map the old name with `events.renamed` ([Moving or renaming an event](./events.md#moving-or-renaming-an-event)). The rename map runs first, so an upcaster is written for the event's current class and receives old rows under its new name.
 
 `upcast` may also be written by hand: any function `(stored) => payload` exported as `upcast`, where `stored` is the outbox row (`name`, `position`, `payload` and the rest of the envelope). It must return an object, and must not be `async`.
 
@@ -136,9 +136,9 @@ Upcasting changes a payload, never a name. A row stored under a name the project
 
 | Class | `code` | `retryable` | Thrown when |
 |:--|:--|:--|:--|
-| `HandlerHistoryError` | `MESH_HANDLER_HISTORY` | `false` | A project handler that starts from the beginning of history would build its read model from part of it; see [The history rule](#the-history-rule) |
-| `HandlerOptionError` | `MESH_HANDLER_OPTION` | `false` | A project handler has a `from` other than `"beginning"` or `"now"`, asks for `onFailure: "skip"`, or starts from the beginning on a bus without `replay` |
-| `FrameworkError` | `MESH_FRAMEWORK` | `false` | A project handler's body, or an action it or a seam started while it ran, published or dispatched |
-| `FrameworkError` | `MESH_FRAMEWORK` | `false` | The events module's `upcast` threw, returned no object or returned a promise, or an `upcaster` step returned no object (naming the event, the step and the row's position); `upcasters` lists one event twice or is given something `upcaster` did not make; `upcaster` is given no event class or a step that is no function; the events module exports an `upcast` that is no function |
+| `HandlerHistoryError` | `mesh_handler_history` | `false` | A project handler that starts from the beginning of history would build its read model from part of it; see [The history rule](#the-history-rule) |
+| `HandlerOptionError` | `mesh_handler_option` | `false` | A project handler has a `from` other than `"beginning"` or `"now"`, asks for `onFailure: "skip"`, or starts from the beginning on a bus without `replay` |
+| `FrameworkError` | `mesh_usage_wrong_state` | `false` | A project handler's body, or an action it or a seam started while it ran, published or dispatched |
+| `FrameworkError` | `mesh_authored_invalid_result`, `mesh_authored_invalid_export` or `mesh_usage_invalid_argument` | `false` | The events module's `upcast` threw (`mesh_authored_invalid_result`), returned no object or returned a promise, or an `upcaster` step returned no object (naming the event, the step and the row's position); `upcasters` lists one event twice or is given something `upcaster` did not make; `upcaster` is given no event class or a step that is no function; the events module exports an `upcast` that is no function |
 
 `HandlerHistoryError` is exported by `@meshfw/event-sourcing`, the others by `@meshfw/runtime`. The other errors of delivery are under [Events](./events.md#failures-and-retries).

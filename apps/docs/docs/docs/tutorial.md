@@ -205,8 +205,8 @@ await disconnect();
 ```text
 [ ] Buy bread
 [ ] Buy coffee
-MESH_NOT_FOUND
-MESH_INVALID_INPUT too_short must be at least 1 character
+mesh_record_not_found
+mesh_input_invalid too_short must be at least 1 character
 ```
 
 An empty title is refused at run time by `string :title min=1`, with Mesh's own code and message (`message="..."` and `code="..."` on the same line would replace them), and the issue points at that line in the `.mesh.mx` file. A `check` of your own fails the same way and carries the label and code you gave it.

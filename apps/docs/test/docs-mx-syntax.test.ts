@@ -171,7 +171,7 @@ entity :Payment
   expect(oldSpellingInV4(qualified.replace("entity=Customer", "entity=Invoice"))).toContain("entity=Invoice must name an import");
 });
 
-// Member placement is the parse's job now: MX lowers `&name` through MESH_SYNTAX
+// Member placement is the parse's job now: MX lowers `&name` through MESH_SYNTAX_TABLE
 // and the production contracts refuse a member line out of place.
 const placementFailures = [
   ["input assignment", "  actions\n    create :create\n      input\n        &title=1", "`&title` (inline contract): unknown option `value`"],
