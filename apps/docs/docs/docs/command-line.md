@@ -114,13 +114,13 @@ Put it in the same script as your tests:
 mesh check
 ```
 
-Runs the TypeScript compiler (`tsc --noEmit -p tsconfig.json`) over the project, `.mesh/` included, and prints each error the way a build error is printed, with the code `mesh_cli_typecheck`. The functions you write in an entity file (a `run` step, a computed field's body, a check, a `set` value, a filter or a policy) are copied into `.mesh/<module>/<entity>.expressions.ts`. When `tsc` finds an error there, `mesh check` reports it at the line and column of the entity file, and says where `tsc` found it:
+Runs the TypeScript compiler (`tsc --noEmit -p tsconfig.json`) over the project, `.mesh/` included, and prints each error the way a build error is printed, with the code `mesh_cli_typecheck`. The functions you write in an entity file are copied into `.mesh/`: a `run` step, a computed field's body, a check, a `set` value, a filter or a policy into `<entity>.expressions.ts`, an event handler's body into `<owner>.handlers.ts`, and a service operation's `run` body or a service policy into `<service>.service.ts`. When `tsc` finds an error in one of them, `mesh check` reports it at the line and column of the entity file, and says where `tsc` found it:
 
 ```text
 src/domain/tasks/task.mesh.mx:14:17 error mesh_cli_typecheck TS2322: Type 'number' is not assignable to type 'string'. (in .mesh/domain/tasks/task.expressions.ts:48:13)
 ```
 
-An error in your own TypeScript files, or in generated code that did not come from an entity file, is reported where `tsc` found it. `mesh check` uses the project's `tsconfig.json` (the one `mesh build` writes when there is none) and the `typescript` package the project installs. It refuses a `.mesh/` folder that is out of date with your entity files, since `tsc` reads the files on disk: run `mesh build` first. Event handlers and service operations are not mapped yet; their errors are reported in the generated file.
+An error in your own TypeScript files, or in generated code that did not come from an entity file, is reported where `tsc` found it. `mesh check` uses the project's `tsconfig.json` (the one `mesh build` writes when there is none) and the `typescript` package the project installs. It refuses a `.mesh/` folder that is out of date with your entity files, since `tsc` reads the files on disk: run `mesh build` first.
 
 ## inspect
 

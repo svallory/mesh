@@ -1,0 +1,8 @@
+entity :Receipt
+  attributes
+    uuid :id primary-key
+  actions auto=[:read]
+    create :issue
+  policies
+    policy :open
+      authorize-if=() => true

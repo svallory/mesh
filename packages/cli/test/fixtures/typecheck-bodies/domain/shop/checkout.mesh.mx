@@ -1,0 +1,15 @@
+import { Order } from "./order.mesh.mx"
+import { Receipt } from "./receipt.mesh.mx"
+
+service :Checkout
+  operation :close
+    uses entity=Order actions=[:place]
+    uses entity=Receipt actions=[:issue]
+    run({ context }) {
+      const label: number = "closed"
+      void label
+      return Order.place({}, context)
+    }
+  policies
+    policy :everyone
+      authorize-if=({ input }) => Math.round(input.missing) > 0

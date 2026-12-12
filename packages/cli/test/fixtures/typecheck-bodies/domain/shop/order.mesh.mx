@@ -1,0 +1,27 @@
+import { OrderPlaced } from "./order-placed.mesh.mx"
+
+entity :Order
+  attributes
+    uuid :id primary-key
+    integer :total default=0
+    boolean :audited default=false
+  actions auto=[:read]
+    create :place
+      do
+        publish=() => new OrderPlaced({ orderId: &id, total: &total })
+    update :audit
+      do
+        set
+          &audited=true
+  policies
+    policy :open
+      authorize-if=() => true
+  handlers
+    listen :notify [on=OrderPlaced] async ({ event }) {
+      const total: string = event.payload.total
+      void total
+    }
+    process :audit [on=OrderPlaced] ({ event, context }) {
+      const id: number = event.payload.orderId
+      return Order.audit({ id: String(id) }, context)
+    }
