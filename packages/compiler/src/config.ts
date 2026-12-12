@@ -44,6 +44,10 @@ export interface ResolvedConfig {
    * when the config has none, which is every target at Mesh's own rule.
    */
   casing?: CasingConfig;
+  /** `typescript.sourceMaps`: write a `.ts.map` beside each generated file that holds authored code (`source-map.ts`). Absent when off. */
+  sourceMaps?: boolean;
+  /** `typescript.typecheck`: `mesh build` runs `tsc` after it writes, as `mesh check` does. Absent when off. */
+  typecheck?: boolean;
 }
 export interface ConfigResult { config: ResolvedConfig | null; diagnostics: Diagnostic[] }
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -176,6 +180,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
   }
   if (Object.hasOwn(config, "events")) checkEvents(config.events, at, diagnostics);
   const target = typeScriptTarget(config.typescript, fail);
+  const switches = typeScriptSwitches(config.typescript, fail);
   const casing = casingOf(config.casing, fail);
   if (diagnostics.length) return { config: null, diagnostics };
 
@@ -310,12 +315,13 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     ...(Object.hasOwn(config, "extensions") ? { extensions: extensions as readonly ExtensionDescriptor[] } : {}),
     ...(Object.hasOwn(config, "events") ? { events: config.events as EventsConfig } : {}),
     ...(casing !== undefined ? { casing } : {}),
+    ...switches,
     ...(Object.keys(positions).length > 0 ? { positions } : {}),
   }, diagnostics };
 }
 
 /**
- * The `typescript` key: absent (or `undefined`) gives `DEFAULT_TARGET`; else an object whose only field, `target`, names one
+ * The `typescript` key: absent (or `undefined`) gives `DEFAULT_TARGET`; else an object whose field `target` names one
  * of `ES_TARGETS` in any case (`"es2024"`), returned in Mesh's spelling. Anything else is `mesh_config_invalid`.
  */
 function typeScriptTarget(value: unknown, fail: (field: string, message: string, fix?: string) => void): EsTarget {
@@ -325,13 +331,31 @@ function typeScriptTarget(value: unknown, fail: (field: string, message: string,
     fail("typescript", "Configuration field `typescript` must be an object", `Set typescript: { target: "${DEFAULT_TARGET}" }, or remove it for tsc's default, ${DEFAULT_TARGET}`);
     return DEFAULT_TARGET;
   }
-  for (const key of Object.keys(value)) if (key !== "target") fail(key, `Unknown field "${key}" in configuration field \`typescript\`; its only field is target`, "Remove the unknown field");
+  for (const key of Object.keys(value)) if (!TYPESCRIPT_FIELDS.includes(key)) fail(key, `Unknown field "${key}" in configuration field \`typescript\`; its fields are ${TYPESCRIPT_FIELDS.join(", ")}`, "Remove the unknown field");
   if (value.target === undefined) return DEFAULT_TARGET;
   const target = esTarget(value.target);
   if (target === undefined)
     fail("target", `\`typescript.target\` is ${JSON.stringify(value.target) ?? String(value.target)}, which is no target Mesh compiles against: the targets are ${targets}`,
       `Set target to one of ${targets}; ES2022 is the oldest, since the code Mesh generates calls Object.hasOwn`);
   return target ?? DEFAULT_TARGET;
+}
+
+const TYPESCRIPT_FIELDS = ["target", "sourceMaps", "typecheck"];
+
+/**
+ * The two switches of the `typescript` key: each absent, `undefined` or a boolean (else `mesh_config_invalid`); only the
+ * ones set to `true` are returned. `typeScriptTarget` reports a `typescript` value that is not an object.
+ */
+function typeScriptSwitches(value: unknown, fail: (field: string, message: string, fix?: string) => void): { sourceMaps?: true; typecheck?: true } {
+  if (!record(value)) return {};
+  const on: { sourceMaps?: true; typecheck?: true } = {};
+  for (const key of ["sourceMaps", "typecheck"] as const) {
+    const flag = value[key];
+    if (flag === undefined || flag === false) continue;
+    if (flag === true) on[key] = true;
+    else fail(key, `\`typescript.${key}\` is ${JSON.stringify(flag) ?? String(flag)}; it must be true or false`, `Set ${key}: true, or remove it`);
+  }
+  return on;
 }
 
 /**

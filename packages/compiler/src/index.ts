@@ -11,6 +11,7 @@ export { projectTsconfig, writeProjectTsconfig } from "./project-tsconfig.ts";
 export { EmitError } from "./typescript/emit-error.ts";
 export { EMITTERS, GENERATORS, buildEmitters, generatedImportDiagnostics, generateFiles, renderGenerator, writeGeneratedFiles, type Emitter, type EmitInput, type GeneratedFile, type GeneratedView, type Generator } from "./typescript/emit.ts";
 export { offsetOf, originAt, type FileOrigins, type OriginRun } from "./typescript/origins.ts";
+export { sourceMapOf, withSourceMaps } from "./typescript/source-map.ts";
 export { MESH_TEMPLATES_DIR, PROJECT_TEMPLATES_DIR, loadTemplates, type Templates } from "./typescript/templates.ts";
 export type { Template } from "./typescript/render.ts";
 export { FORMATTER_OPTIONS, formatTypescript } from "./typescript/format.ts";

@@ -57,7 +57,7 @@ export default defineConfig({
 | `extensions` | no | The enabled extensions, each one a call that returns an extension |
 | `seams` | no | Code your application runs before a transaction, after each write and after a commit; see [Seams](#seams) |
 | `events` | no | How the outbox keeps a row (`keep`) and where the events module is (`load`); see [Events](#events) |
-| `typescript` | no | `{ target }`, the ECMAScript edition the project compiles against; see [TypeScript target](#typescript-target) |
+| `typescript` | no | `{ target, typecheck, sourceMaps }`: the ECMAScript edition the project compiles against (see [TypeScript target](#typescript-target)), whether `mesh build` runs the type check, and whether it writes source maps (see [Type check and source maps](#type-check-and-source-maps)) |
 | `casing` | no | The casing of each kind of name Mesh generates: files, folders, types, tables, columns and more; see [Casing](#casing) |
 
 `domain` may also be a glob or a list of relative paths, when a project has entity files outside the main folder. A folder is read recursively and every `.mesh.mx` file beneath it is an entity file.
@@ -101,7 +101,7 @@ The target decides two things:
 - **Which JavaScript globals a function in an entity file may use.** A function may read any global its target declares (`Map`, `TextEncoder`, `Float16Array` under ES2025). A newer one, such as `Temporal` under ES2025 or `Float16Array` under ES2024, fails the build with `mesh_expression_free_variable`, which names the file of the TypeScript library that declares it and the target that has it. Without this check the build would succeed and `tsc` would fail later, inside generated code.
 - **The `tsconfig.json` `mesh build` writes when the project has none** (below).
 
-`"ES2022"` is the oldest target, because the code Mesh generates calls `Object.hasOwn`. Any other value, a field other than `target`, or a `typescript` that is not an object fails the build with `mesh_config_invalid`.
+`"ES2022"` is the oldest target, because the code Mesh generates calls `Object.hasOwn`. Any other value, a field other than `target`, `typecheck` and `sourceMaps`, or a `typescript` that is not an object fails the build with `mesh_config_invalid`.
 
 ### tsconfig.json
 
@@ -131,6 +131,17 @@ The target decides two things:
 `target` and `lib` are your `typescript.target`, so `tsc` sees the same globals the build allowed. `"types": ["bun"]` loads Bun's globals (`fetch`, `TextEncoder`, `Bun`) from `@types/bun`, which the project needs as a dev dependency (`bun add -d @types/bun`). The output folder is listed on its own because `**` does not enter a folder whose name starts with a dot. The `#mesh` specifiers need no `paths`: they come from the `imports` field of your `package.json` (see [Project structure](./project-structure.md)).
 
 Mesh does not read your `tsconfig.json`. If you write your own, keep its `lib` at least as new as `typescript.target`, or `tsc` fails on a global the build accepted.
+
+### Type check and source maps
+
+Both are off unless you set them to `true`; any value other than `true` or `false` fails the build with `mesh_config_invalid`.
+
+```ts "mesh.config.ts (excerpt)"
+  typescript: { typecheck: true, sourceMaps: true },
+```
+
+- **`typecheck`** makes every `mesh build` run [`mesh check`](./command-line.md#check) after it writes `.mesh/`, and fail on a type error, reported at the entity file's line when it is in code you wrote there. `mesh build --typecheck` does the same for one build. It costs one `tsc` run, about half a second on a small project.
+- **`sourceMaps`** writes a standard source map beside each generated file that holds code you wrote in an entity file (`task.expressions.ts.map` beside `task.expressions.ts`, and the same for `<owner>.handlers.ts` and `<service>.service.ts`), and ends that file with a `//# sourceMappingURL=` line. A tool that reads source maps, such as a debugger, can then show the entity file where the generated code came from. The maps are generated files like the others: commit them, and the guard checks them. Bun does not read a source map of a `.ts` file, so a stack trace still names the generated file, and the editor's TypeScript errors do not use them either: use `mesh check` for those. Each change that moves a function in an entity file changes its map. When you turn the option off, delete the `.map` files from `.mesh/`; the build reports them as files it does not produce until you do.
 
 ### Casing
 

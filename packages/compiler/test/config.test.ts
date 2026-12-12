@@ -108,6 +108,17 @@ test("typescript.target is read in any case and spelled as Mesh spells it; absen
   expect(await target(', typescript: { target: "es2024" }')).toBe("ES2024");
   expect(await target(', typescript: { target: "esnext" }')).toBe("ESNext");
 });
+test("typescript.sourceMaps and typescript.typecheck are off unless set to true", async () => {
+  const switches = async (field: string) => {
+    const loaded = await loadConfig(await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}${field} }`));
+    expect(loaded.diagnostics).toEqual([]);
+    return { sourceMaps: loaded.config!.sourceMaps, typecheck: loaded.config!.typecheck };
+  };
+  expect(await switches("")).toEqual({ sourceMaps: undefined, typecheck: undefined });
+  expect(await switches(", typescript: { sourceMaps: false, typecheck: undefined }")).toEqual({ sourceMaps: undefined, typecheck: undefined });
+  expect(await switches(", typescript: { sourceMaps: true }")).toEqual({ sourceMaps: true, typecheck: undefined });
+  expect(await switches(', typescript: { target: "ES2024", typecheck: true }')).toEqual({ sourceMaps: undefined, typecheck: true });
+});
 test("the target reaches the build: a newer global is refused under ES2024 and read under the default", async () => {
   const body = (target: string) => `export default { domain: "src/domain", output: ".mesh", data: ${adapter}${target} }`;
   for (const [field, codes] of [["", []], [', typescript: { target: "ES2024" }', ["mesh_expression_free_variable"]]] as const) {
@@ -122,7 +133,9 @@ test("the target reaches the build: a newer global is refused under ES2024 and r
 test.each([
   ["a string", 'typescript: "ES2025"', "typescript", "Configuration field `typescript` must be an object"],
   ["null", "typescript: null", "typescript", "Configuration field `typescript` must be an object"],
-  ["an unknown field", 'typescript: { lib: ["ES2025"] }', "lib", 'Unknown field "lib" in configuration field `typescript`; its only field is target'],
+  ["an unknown field", 'typescript: { lib: ["ES2025"] }', "lib", 'Unknown field "lib" in configuration field `typescript`; its fields are target, sourceMaps, typecheck'],
+  ["sourceMaps as a string", 'typescript: { sourceMaps: "yes" }', "sourceMaps", '`typescript.sourceMaps` is "yes"; it must be true or false'],
+  ["typecheck as a number", "typescript: { typecheck: 1 }", "typecheck", "`typescript.typecheck` is 1; it must be true or false"],
   ["a target older than ES2022", 'typescript: { target: "ES2021" }', "target", '`typescript.target` is "ES2021", which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
   ["ES5", 'typescript: { target: "ES5" }', "target", '`typescript.target` is "ES5", which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],
   ["a number", "typescript: { target: 2025 }", "target", '`typescript.target` is 2025, which is no target Mesh compiles against: the targets are "ES2022", "ES2023", "ES2024", "ES2025", "ESNext"'],

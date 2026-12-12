@@ -16,6 +16,8 @@ Commands:
   build               Read entity files and write .mesh/, and a
                       tsconfig.json when the project has none
   build --check       Rebuild in memory; write nothing; fail on any difference
+  build --typecheck   Build, then run mesh check; fail on a type error
+                      (typescript.typecheck in mesh.config.ts does it always)
   check               Run tsc over the project; an error in generated code
                       written from a .mesh.mx function is reported there
   inspect [entity]    Print the model as JSON with source positions
@@ -38,7 +40,7 @@ Options:
   --help              Show this help
 `;
 
-interface Command { kind: "build" | "check" | "inspect" | "explain" | "export" | "help"; check: boolean; entity?: string; action?: string }
+interface Command { kind: "build" | "check" | "inspect" | "explain" | "export" | "help"; check: boolean; typecheck?: boolean; entity?: string; action?: string }
 function parseCommand(args: string[]): Command {
   const [first] = args;
   const pending: Record<string, string> = { init: "not scheduled", migrate: "M9" };
@@ -46,17 +48,18 @@ function parseCommand(args: string[]): Command {
     throw new Error(`mesh ${first} is not available yet (${pending[first]})`);
   }
   const { values, positionals } = parseArgs({ args, strict: true, allowPositionals: true,
-    options: { help: { type: "boolean" }, check: { type: "boolean" } } });
+    options: { help: { type: "boolean" }, check: { type: "boolean" }, typecheck: { type: "boolean" } } });
   const [command, entity, action] = positionals;
-  if (command === undefined && values.help && !values.check) return { kind: "help", check: false };
+  if (command === undefined && values.help && !values.check && !values.typecheck) return { kind: "help", check: false };
   if (command !== "build" && command !== "check" && command !== "inspect" && command !== "explain" && command !== "export") throw new Error(command ? `Unknown command "${command}"; use mesh --help` : "Missing command; use mesh --help");
   if (command === "export" && entity !== "generators") throw new Error(entity === undefined ? "Missing what to export; use mesh export generators" : `Cannot export "${entity}"; use mesh export generators`);
   if (command === "explain" && (entity === undefined || action === undefined) && !values.help) throw new Error("Missing argument for mesh explain; use mesh explain <entity> <action>");
   if (positionals.length > (command === "build" || command === "check" ? 1 : command === "explain" ? 3 : 2)) throw new Error(`Extra argument for mesh ${command}; use mesh --help`);
   if (values.check && command !== "build") throw new Error("--check is only valid for mesh build");
+  if (values.typecheck && command !== "build") throw new Error("--typecheck is only valid for mesh build");
   if (values.help) return { kind: "help", check: false };
   if (command === "export") return { kind: "export", check: false };
-  return { kind: command, check: values.check ?? false, ...(entity === undefined ? {} : { entity }), ...(action === undefined ? {} : { action }) };
+  return { kind: command, check: values.check ?? false, ...(values.typecheck ? { typecheck: true } : {}), ...(entity === undefined ? {} : { entity }), ...(action === undefined ? {} : { action }) };
 }
 
 /** The shell owns argument/stream policy; the compiler owns the build. */
@@ -140,6 +143,10 @@ export async function runCli(args: string[], root = process.cwd(), io = {
           // existing file is never touched, and `--check` writes nothing.
           if (!command.check && !diagnostics.some((d) => d.severity === "error") && await writeProjectTsconfig(config))
             wroteTsconfig = config.target ?? DEFAULT_TARGET;
+          // `--typecheck` or `typescript.typecheck` (bead mesh-62hx): `mesh check` after the tree is on disk and checked, so
+          // tsc reads the files the origins describe. Under `--check` the guard has just shown disk and memory agree.
+          if ((command.typecheck || config.typecheck) && !diagnostics.some((d) => d.severity === "error"))
+            diagnostics.push(...await runTsc(config.root, files));
         }
       }
     }

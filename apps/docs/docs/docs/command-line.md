@@ -22,6 +22,7 @@ mesh <command> [options]
 | `mesh init` | Writes `mesh.config.ts` and the folders, asking where your entity files are and where generated code goes |
 | `mesh build` | Reads the entity files and writes `.mesh/`, and a `tsconfig.json` when the project has none |
 | `mesh build --check` | The guard: rebuilds in memory, writes nothing, fails on any difference with what is committed |
+| `mesh build --typecheck` | Builds, then runs [`mesh check`](#check); fails on a type error |
 | `mesh check` | Runs the TypeScript compiler over the project; an error in generated code that came from a function in an entity file is reported at that entity file's line; see [check](#check) |
 | `mesh inspect [entity]` | Prints the model as JSON, with the source position of every declaration. `entity` may be shortened to the fewest qualifiers that pick one entity |
 | `mesh explain <entity> <action>` | Prints the plan that action's handler follows. `entity` may be shortened the same way |
@@ -54,7 +55,7 @@ Writes the project configuration and folders, asking the same questions as the s
 mesh build
 ```
 
-Reads your entity files, checks them and writes the types, action functions, input validators and schema to the configured output folder. A project without a `tsconfig.json` at its root gets one, after a successful build, and the build prints `wrote tsconfig.json (target ES2025)`; an existing one is never changed (see [TypeScript target](./configuration.md#tsconfigjson)). Rebuild after changing an entity file, then commit the source and generated changes together. `mesh build` does not run the TypeScript compiler: run [`mesh check`](#check) as well, because some mistakes in your own helpers, such as a missing `await`, show up only there.
+Reads your entity files, checks them and writes the types, action functions, input validators and schema to the configured output folder. A project without a `tsconfig.json` at its root gets one, after a successful build, and the build prints `wrote tsconfig.json (target ES2025)`; an existing one is never changed (see [TypeScript target](./configuration.md#tsconfigjson)). Rebuild after changing an entity file, then commit the source and generated changes together. `mesh build` does not run the TypeScript compiler unless you ask: run [`mesh check`](#check) as well, because some mistakes in your own helpers, such as a missing `await`, show up only there, or build with `mesh build --typecheck`, which runs it after writing and fails on a type error. `typescript: { typecheck: true }` in `mesh.config.ts` makes every build do so (see [Type check and source maps](./configuration.md#type-check-and-source-maps)). With `--check`, the guard runs first and the type check only when the tree is up to date.
 
 ### What a build error looks like
 
@@ -90,7 +91,7 @@ A failure the `mesh` command finds itself, rather than in an entity file, has a 
 | `mesh_cli_events_no_data_layer` | `events` | The configured data adapter is not a data layer the command can open |
 | `mesh_cli_events_single_process` | `events adopt`, `events keep` | The configured bus does not declare `multi-process` |
 | `mesh_cli_events_threw` | `events` | The runtime refused the change (a live handler, a live process) or the database failed; the message says which |
-| `mesh_cli_typecheck` | `check` | `tsc` reported an error, placed where `tsc` put it or at the entity file's line it came from (see [check](#check)), or `tsc` could not run (no `tsconfig.json`, no `typescript` package) |
+| `mesh_cli_typecheck` | `check`, `build --typecheck` | `tsc` reported an error, placed where `tsc` put it or at the entity file's line it came from (see [check](#check)), or `tsc` could not run (no `tsconfig.json`, no `typescript` package) |
 
 ## The guard
 

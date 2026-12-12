@@ -119,6 +119,104 @@ describe("mesh check", () => {
   }, 60_000);
 });
 
+/** The default test config with `typescript` set to `field`. */
+const configWith = (field: string) => `const adapter: string = "@meshfw/data-sqlite";
+const { sqlite } = (await import(adapter)) as { sqlite(options: { file: string }): { readonly name: string } };
+export default { domain: "domain", output: ".mesh", data: sqlite({ file: ":memory:" }), typescript: ${field} };
+`;
+
+/** The fixture's entity with both type errors fixed. */
+async function fixTypeErrors(root: string) {
+  const entity = join(root, "domain/tasks/task.mesh.mx");
+  const source = await readFile(entity, "utf8");
+  await writeFile(entity, source.replace("const count: string", "const count: number").replace("Math.round(&title)", "Math.round(&size)"));
+}
+
+const MAPPED = [
+  /^domain\/tasks\/task\.mesh\.mx:14:17 error mesh_cli_typecheck TS2322: /,
+  /^domain\/tasks\/task\.mesh\.mx:20:34 error mesh_cli_typecheck TS2345: /,
+];
+
+describe("mesh build --typecheck and typescript.typecheck (bead mesh-62hx)", () => {
+  test("--typecheck writes the tree, then fails with the mapped type errors", async () => {
+    const root = await project({ prefix: "mesh-typecheck-", name: "typecheck", domain: fixture });
+    await rm(join(root, "tsconfig.json"));
+    const result = await mesh(root, "build", "--typecheck");
+    expect(result.code).toBe(1);
+    const reported = lines(result.stderr);
+    expect(reported[0]).toMatch(MAPPED[0]!);
+    expect(reported[1]).toMatch(MAPPED[1]!);
+    expect(reported.slice(2)).toEqual(["2 errors, 0 warnings"]);
+    // The tree and the tsconfig.json tsc needed were written before the check: the build's own output stands.
+    expect(await Bun.file(join(root, ".mesh/domain/tasks/task.expressions.ts")).exists()).toBe(true);
+    expect(await Bun.file(join(root, "tsconfig.json")).exists()).toBe(true);
+    expect((await mesh(root, "build", "--check")).code).toBe(0);
+  }, 60_000);
+
+  test("without the flag or the key, mesh build does not run tsc", async () => {
+    const root = await project({ prefix: "mesh-typecheck-", name: "typecheck", domain: fixture });
+    await rm(join(root, "tsconfig.json"));
+    expect((await mesh(root, "build")).code).toBe(0);
+  }, 60_000);
+
+  test("typescript.typecheck makes every mesh build check, and a project that type-checks builds", async () => {
+    const root = await project({ prefix: "mesh-typecheck-", name: "typecheck", domain: fixture, config: configWith("{ typecheck: true }") });
+    await rm(join(root, "tsconfig.json"));
+    const failed = await mesh(root, "build");
+    expect(failed.code).toBe(1);
+    expect(lines(failed.stderr).slice(0, 2).map((line, i) => MAPPED[i]!.test(line))).toEqual([true, true]);
+    await fixTypeErrors(root);
+    expect(await mesh(root, "build")).toEqual({ code: 0, stdout: "", stderr: "0 errors, 0 warnings\n" });
+  }, 60_000);
+
+  test("--check --typecheck checks the committed tree, then type-checks it, writing nothing", async () => {
+    const root = await built();
+    const result = await mesh(root, "build", "--check", "--typecheck");
+    expect(result.code).toBe(1);
+    expect(lines(result.stderr).slice(0, 2).map((line, i) => MAPPED[i]!.test(line))).toEqual([true, true]);
+    // A stale tree stops at the guard: tsc would read files the origins do not describe.
+    const entity = join(root, "domain/tasks/task.mesh.mx");
+    await writeFile(entity, (await readFile(entity, "utf8")).replace("integer :size default=0", "integer :size default=1"));
+    const stale = await mesh(root, "build", "--check", "--typecheck");
+    expect(stale.code).toBe(1);
+    expect(stale.stderr).toContain("mesh_cli_generated_stale");
+    expect(stale.stderr).not.toContain("mesh_cli_typecheck");
+  }, 60_000);
+
+  test("--typecheck is only valid for mesh build", async () => {
+    const root = await built();
+    for (const args of [["check", "--typecheck"], ["inspect", "--typecheck"]])
+      expect(await mesh(root, ...args)).toEqual({ code: 2, stdout: "", stderr: "--typecheck is only valid for mesh build\n" });
+  }, 60_000);
+});
+
+describe("typescript.sourceMaps (bead mesh-nvhy)", () => {
+  test("mesh build writes a .ts.map beside each file of authored code, the guard checks it, and mesh check still maps", async () => {
+    const root = await project({ prefix: "mesh-typecheck-", name: "typecheck", domain: fixture, config: configWith("{ sourceMaps: true }") });
+    await rm(join(root, "tsconfig.json"));
+    expect((await mesh(root, "build")).code).toBe(0);
+    const generated = join(root, ".mesh/domain/tasks/task.expressions.ts");
+    expect(await readFile(generated, "utf8")).toEndWith("\n//# sourceMappingURL=task.expressions.ts.map\n");
+    const map = JSON.parse(await readFile(`${generated}.map`, "utf8"));
+    expect(map).toMatchObject({ version: 3, file: "task.expressions.ts", sources: ["../../../domain/tasks/task.mesh.mx"] });
+    // No map beside a file that holds no authored code.
+    expect(await Bun.file(join(root, ".mesh/domain/tasks/task.types.ts.map")).exists()).toBe(false);
+    expect((await mesh(root, "build", "--check")).code).toBe(0);
+    const reported = lines((await mesh(root, "check")).stderr);
+    expect(reported[0]).toMatch(MAPPED[0]!);
+    expect(reported[1]).toMatch(MAPPED[1]!);
+    // A map edited by hand is stale, as any generated file is.
+    await writeFile(`${generated}.map`, "{}\n");
+    expect((await mesh(root, "build", "--check")).stderr).toContain(".mesh/domain/tasks/task.expressions.ts.map:1:1 error mesh_cli_generated_stale");
+    // Turned off, the build stops writing maps and the guard names the ones left behind, as for any stray file.
+    await writeFile(join(root, "mesh.config.ts"), configWith("{ sourceMaps: false }"));
+    const off = await mesh(root, "build");
+    expect(off.code).toBe(1);
+    expect(off.stderr).toContain(".mesh/domain/tasks/task.expressions.ts.map:1:1 error mesh_cli_generated_extra");
+    expect(await readFile(generated, "utf8")).not.toContain("sourceMappingURL");
+  }, 60_000);
+});
+
 describe("tsc's output", () => {
   test("joins a message's continuation lines and reports a line without a position at tsconfig.json", () => {
     const output = [
