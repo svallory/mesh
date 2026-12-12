@@ -20,8 +20,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Assignment reads; `I` is the input of the action it runs in. */
-export type $work$Assignment$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Assignment$Loaded>;
+export type $work$Assignment$Scope<I = unknown, S = $work$Assignment$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -32,29 +32,35 @@ export type $work$Assignment$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Assignment$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Assignment$StoredScope<I = unknown> = $work$Assignment$Scope<I> & {
-  before: $DeepReadonly<$work$Assignment$Record>;
-};
+export type $work$Assignment$StoredScope<
+  I = unknown,
+  S = $work$Assignment$Loaded,
+> = $work$Assignment$Scope<I, S> & { before: $DeepReadonly<$work$Assignment$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Assignment$CheckScope<I = unknown> = $Omit<$work$Assignment$Scope<I>, "before">;
+export type $work$Assignment$CheckScope<I = unknown, S = $work$Assignment$Loaded> = $Omit<
+  $work$Assignment$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Assignment$NewScope<I = unknown> = $Omit<
-  $work$Assignment$CheckScope<I>,
+export type $work$Assignment$NewScope<I = unknown, S = $work$Assignment$Loaded> = $Omit<
+  $work$Assignment$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
     $Omit<
-      $work$Assignment$Loaded,
+      S,
       "startedAt" | "taskId" | "task" | "assigneeId" | "assignee" | "delegatorId" | "delegator"
     > & {
-      [K in
+      [K in (
         | "startedAt"
         | "taskId"
         | "task"
         | "assigneeId"
         | "assignee"
         | "delegatorId"
-        | "delegator"]: $work$Assignment$Loaded[K] | null;
+        | "delegator"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
@@ -70,7 +76,7 @@ export const $expressions = {
   ) => $.now($s),
   // publish, plain (publish-step) (src/domain/work/assignment.mesh.mx:28:17)
   "start.step.1.publish": (
-    $s: $work$Assignment$Scope<$work$Assignment$StartAssignmentInput>,
+    $s: $work$Assignment$Scope<$work$Assignment$StartAssignmentInput, $work$Assignment$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const AssignmentStarted: typeof $work$AssignmentStarted$class = $work$AssignmentStarted$class;
@@ -97,7 +103,10 @@ export const $expressions = {
   ) => $s.input?.reason,
   // publish, plain (publish-step) (src/domain/work/assignment.mesh.mx:42:17)
   "finish.step.1.publish": (
-    $s: $work$Assignment$StoredScope<$work$Assignment$FinishAssignmentInput>,
+    $s: $work$Assignment$StoredScope<
+      $work$Assignment$FinishAssignmentInput,
+      $work$Assignment$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const AssignmentEnded: typeof $work$AssignmentEnded$class = $work$AssignmentEnded$class;

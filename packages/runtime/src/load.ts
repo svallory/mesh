@@ -490,6 +490,17 @@ export type DeepReadonly<T> = 0 extends 1 & T ? T
         : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
           : T;
 
+/**
+ * A loaded record type `T` without the relationships and computed fields in `Drop`, and with the members of `Over` put in
+ * place of its own (D66): the generated expressions type a plain function's `self` with it, so a read of a member the
+ * function does not load fails tsc. An array or a `null` in `T` is kept (`Narrow<X[] | null, D>` is `Narrow<X, D>[] | null`).
+ */
+export type Narrow<T, Drop extends PropertyKey, Over = unknown> = T extends readonly (infer U)[] ? Narrow<U, Drop, Over>[]
+  : T extends null ? T
+    : Omit<T, Drop | keyof Over> & Over;
+/** The record a relationship member's type holds: the element of a list, without `null`. */
+export type RowOf<T> = NonNullable<T> extends readonly (infer U)[] ? U : NonNullable<T>;
+
 const readOnlyViews = new WeakMap<object, { where: string; view: object }>();
 /** Every guard and read-only view handed to a function, mapped to the value it stands for, so `cloneValue` can copy it. */
 const originals = new WeakMap<object, object>();

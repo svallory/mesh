@@ -20,8 +20,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of LateResult reads; `I` is the input of the action it runs in. */
-export type $work$LateResult$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$LateResult$Loaded>;
+export type $work$LateResult$Scope<I = unknown, S = $work$LateResult$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -32,21 +32,23 @@ export type $work$LateResult$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$LateResult$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$LateResult$StoredScope<I = unknown> = $work$LateResult$Scope<I> & {
-  before: $DeepReadonly<$work$LateResult$Record>;
-};
+export type $work$LateResult$StoredScope<
+  I = unknown,
+  S = $work$LateResult$Loaded,
+> = $work$LateResult$Scope<I, S> & { before: $DeepReadonly<$work$LateResult$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$LateResult$CheckScope<I = unknown> = $Omit<$work$LateResult$Scope<I>, "before">;
+export type $work$LateResult$CheckScope<I = unknown, S = $work$LateResult$Loaded> = $Omit<
+  $work$LateResult$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$LateResult$NewScope<I = unknown> = $Omit<
-  $work$LateResult$CheckScope<I>,
+export type $work$LateResult$NewScope<I = unknown, S = $work$LateResult$Loaded> = $Omit<
+  $work$LateResult$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
-    $Omit<$work$LateResult$Loaded, "fence" | "taskId" | "task" | "submitterId" | "submitter"> & {
-      [K in "fence" | "taskId" | "task" | "submitterId" | "submitter"]:
-        | $work$LateResult$Loaded[K]
-        | null;
+    $Omit<S, "fence" | "taskId" | "task" | "submitterId" | "submitter"> & {
+      [K in ("fence" | "taskId" | "task" | "submitterId" | "submitter") & keyof S]: S[K] | null;
     }
   >;
 };
@@ -54,7 +56,7 @@ export type $work$LateResult$NewScope<I = unknown> = $Omit<
 export const $expressions = {
   // check :staleFence that, plain (awaits-helper) (src/domain/work/late-result.mesh.mx:27:16)
   "record.check.staleFence.that": (
-    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput>,
+    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput, $work$LateResult$Record>,
   ) => {
     const $now = () => $.now($s);
     return (async ({ input, actor }) =>
@@ -62,7 +64,7 @@ export const $expressions = {
   },
   // check :evidenceExists that, plain (awaits-helper) (src/domain/work/late-result.mesh.mx:32:16)
   "record.check.evidenceExists.that": (
-    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput>,
+    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput, $work$LateResult$Record>,
   ) => {
     const $self = $s.self;
     return (async ({ input }) =>
@@ -70,7 +72,7 @@ export const $expressions = {
   },
   // check :evidenceExists details, plain (awaits-helper) (src/domain/work/late-result.mesh.mx:35:19)
   "record.check.evidenceExists.details": (
-    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput>,
+    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput, $work$LateResult$Record>,
   ) => {
     const $self = $s.self;
     return (async ({ input }) => ({
@@ -83,7 +85,7 @@ export const $expressions = {
   ) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/work/late-result.mesh.mx:40:17)
   "record.step.1.publish": (
-    $s: $work$LateResult$Scope<$work$LateResult$RecordLateResultInput>,
+    $s: $work$LateResult$Scope<$work$LateResult$RecordLateResultInput, $work$LateResult$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimLateResultRecorded: typeof $work$ClaimLateResultRecorded$class =
@@ -102,13 +104,13 @@ export const $expressions = {
     $.or($.isSystem($s.context), () => $.isNotNull($s.actor?.role)),
   // policy :isMember authorize-if, plain (awaits-helper) (src/domain/work/late-result.mesh.mx:45:20)
   "policy.isMember.authorize-if.0": (
-    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput>,
+    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput, $work$LateResult$Record>,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
   },
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/work/late-result.mesh.mx:47:20)
   "policy.ownerOrMember.authorize-if.0": (
-    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput>,
+    $s: $work$LateResult$NewScope<$work$LateResult$RecordLateResultInput, $work$LateResult$Record>,
   ) => {
     return (async ({ actor, context }) =>
       Mesh.isSystem(context) || (await roleIn(actor.id, ["owner", "member"])))($s);

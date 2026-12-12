@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -26,8 +28,8 @@ import type {
 import type { $Omit } from "../../$globals";
 
 /** What every expression of Run reads; `I` is the input of the action it runs in. */
-export type $execution$Run$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$execution$Run$Loaded>;
+export type $execution$Run$Scope<I = unknown, S = $execution$Run$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -38,32 +40,39 @@ export type $execution$Run$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$execution$Run$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $execution$Run$StoredScope<I = unknown> = $execution$Run$Scope<I> & {
-  before: $DeepReadonly<$execution$Run$Record>;
-};
+export type $execution$Run$StoredScope<
+  I = unknown,
+  S = $execution$Run$Loaded,
+> = $execution$Run$Scope<I, S> & { before: $DeepReadonly<$execution$Run$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $execution$Run$CheckScope<I = unknown> = $Omit<$execution$Run$Scope<I>, "before">;
+export type $execution$Run$CheckScope<I = unknown, S = $execution$Run$Loaded> = $Omit<
+  $execution$Run$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $execution$Run$NewScope<I = unknown> = $Omit<$execution$Run$CheckScope<I>, "self"> & {
+export type $execution$Run$NewScope<I = unknown, S = $execution$Run$Loaded> = $Omit<
+  $execution$Run$CheckScope<I, S>,
+  "self"
+> & {
   self: $DeepReadonly<
-    $Omit<
-      $execution$Run$Loaded,
-      "taskId" | "task" | "responsibleId" | "responsible" | "startedById" | "startedBy"
-    > & {
-      [K in "taskId" | "task" | "responsibleId" | "responsible" | "startedById" | "startedBy"]:
-        | $execution$Run$Loaded[K]
-        | null;
+    $Omit<S, "taskId" | "task" | "responsibleId" | "responsible" | "startedById" | "startedBy"> & {
+      [K in ("taskId" | "task" | "responsibleId" | "responsible" | "startedById" | "startedBy") &
+        keyof S]: S[K] | null;
     }
   >;
 };
 
 export const $expressions = {
   // check :taskOpen that, plain (awaits-helper) (src/domain/execution/run.mesh.mx:33:16)
-  "start.check.taskOpen.that": ($s: $execution$Run$NewScope<$execution$Run$StartRunInput>) => {
+  "start.check.taskOpen.that": (
+    $s: $execution$Run$NewScope<$execution$Run$StartRunInput, $execution$Run$Record>,
+  ) => {
     return (async ({ input }) => await taskOpenOf(input.task))($s);
   },
   // check :parentRunning that, plain (awaits-helper) (src/domain/execution/run.mesh.mx:38:16)
-  "start.check.parentRunning.that": ($s: $execution$Run$NewScope<$execution$Run$StartRunInput>) => {
+  "start.check.parentRunning.that": (
+    $s: $execution$Run$NewScope<$execution$Run$StartRunInput, $execution$Run$Record>,
+  ) => {
     return (async ({ input }) => input.parentRun == null || (await runRunningOf(input.parentRun)))(
       $s,
     );
@@ -72,7 +81,39 @@ export const $expressions = {
   "start.step.0.set.startedBy": ($s: $execution$Run$Scope<$execution$Run$StartRunInput>) =>
     $s.actor?.id,
   // set &responsible, plain (reads-record-in-helper) (src/domain/execution/run.mesh.mx:45:24)
-  "start.step.0.set.responsible": ($s: $execution$Run$Scope<$execution$Run$StartRunInput>) => {
+  "start.step.0.set.responsible": (
+    $s: $execution$Run$Scope<
+      $execution$Run$StartRunInput,
+      $execution$Run$Record & {
+        task: $Narrow<
+          $RowOf<$execution$Run$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState",
+          {
+            assignments: $Narrow<
+              $RowOf<$RowOf<$execution$Run$Loaded>["task"]>["assignments"],
+              "task" | "assignee" | "delegator"
+            >;
+          }
+        >;
+      }
+    >,
+  ) => {
     const $self = $s.self;
     return (({ actor }) => responsibleFor($self.task.assignments, actor.id))($s);
   },
@@ -101,7 +142,8 @@ export const $expressions = {
   // policy :isMember authorize-if, plain (awaits-helper) (src/domain/execution/run.mesh.mx:74:20)
   "policy.isMember.authorize-if.0": (
     $s: $execution$Run$NewScope<
-      $SharedInput<$execution$Run$StartRunInput | $execution$Run$CancelRunInput>
+      $SharedInput<$execution$Run$StartRunInput | $execution$Run$CancelRunInput>,
+      $execution$Run$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -109,7 +151,8 @@ export const $expressions = {
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/execution/run.mesh.mx:76:20)
   "policy.ownerOrMember.authorize-if.0": (
     $s: $execution$Run$NewScope<
-      $SharedInput<$execution$Run$StartRunInput | $execution$Run$CancelRunInput>
+      $SharedInput<$execution$Run$StartRunInput | $execution$Run$CancelRunInput>,
+      $execution$Run$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -117,7 +160,7 @@ export const $expressions = {
   },
   // policy :runCanceler authorize-if, plain (awaits-helper) (src/domain/execution/run.mesh.mx:78:20)
   "policy.runCanceler.authorize-if.0": (
-    $s: $execution$Run$CheckScope<$execution$Run$CancelRunInput>,
+    $s: $execution$Run$CheckScope<$execution$Run$CancelRunInput, $execution$Run$Record>,
   ) => {
     return (async ({ self, actor, context }) =>
       Mesh.isSystem(context) || (await cancelsRunOf(self, actor.id)))($s);

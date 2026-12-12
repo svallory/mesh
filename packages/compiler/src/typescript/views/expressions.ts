@@ -14,9 +14,9 @@ import { typeNames } from "../type-names.ts";
 import { boundGlobals, globalsImport, newerTypeError, newerTypes, typedGlobals as typedGlobalsOf, type GlobalsImport } from "./globals.ts";
 import { projectLib } from "../../project-lib.ts";
 import { hasLoader } from "./load.ts";
-import { entityFileComment } from "./types.ts";
+import { entityFileComment, relationTarget } from "./types.ts";
 import { classLocal, className, declarationFile, declarationsOf, type Declaration } from "./declarations.ts";
-import { callerComputed, effectiveActions, entityInputs, entityLocal, entityPath, entitySegment, hasRead, typeName, classTypeName, entityType } from "./inputs.ts";
+import { callerComputed, effectiveActions, entityInputs, entityLocal, entityPath, entitySegment, hasRead, typeName, classTypeName, entityType, propertyName } from "./inputs.ts";
 
 /**
  * What `expressions.ts.jig` renders for one entity: every expression in its entity file as
@@ -30,6 +30,17 @@ export interface ExpressionsView {
   readonly usesExpr: boolean;
   /** True when a scope names `$SharedInput`: an `always` block or a policy covers actions with different inputs. */
   readonly usesSharedInput: boolean;
+  /** True when a plain function's `self` takes members off the loaded record (`$Narrow`, D66). */
+  readonly usesNarrow: boolean;
+  /** True when such a `self` reads a related record's type off its parent's (`$RowOf`). */
+  readonly usesRow: boolean;
+  /**
+   * The scope types' parameters: `I = unknown`, the input, and, when a plain function's `self` is narrowed (D66),
+   * `S = <the loaded record>`, the type of `self`.
+   */
+  readonly scopeParams: string;
+  /** The arguments a scope type passes another: `I`, or `I, S`. */
+  readonly scopeArgs: string;
   /** The entity's record type name, e.g. `Invoice`, for the comments. */
   readonly recordName: string;
   /** The local the file imports the record type under, `entityLocal(entity, "Record")`, e.g. `$billing$Invoice$Record`. */
@@ -303,14 +314,22 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   // not at this alias, and `actor` is assignable to nothing. The test is on `keyof`, so an optional `actor?: User`
   // is `User | undefined` (an `infer` pattern on `{ actor: infer A }` would miss it). `$ActionContext extends infer C` makes
   // `C` a type variable: TypeScript 7 refuses the index `C["actor"]` on the concrete interface in the branch of a conditional.
-  const scopeType = `$Scope<{ self: $DeepReadonly<${selfType}>; input: $DeepReadonly<I>; actor: $ActionContext extends infer C ? "actor" extends keyof C ? { [K in keyof C]-?: C[K] }["actor"] | (C extends { actor: unknown } ? never : undefined) : undefined : never; context: $ActionContext; before: $DeepReadonly<${recordLocal}> | null }>`;
   const found = collect(entity);
+  // D66: a plain function's `self` holds the stored columns and the relationships and computed fields the function itself
+  // reads (`needs`), so tsc refuses a read of anything else, however it is reached. The scope types then take that `self` as
+  // `S`, which defaults to the fully loaded record; a file with no such function keeps the one-parameter scopes.
+  const narrows = loaded && found.some(({ expression }) => expression.plain);
+  const selfOf = narrows ? "S" : selfType;
+  const scopeArgs = narrows ? "I, S" : "I";
+  const scopeType = `$Scope<{ self: $DeepReadonly<${selfOf}>; input: $DeepReadonly<I>; actor: $ActionContext extends infer C ? "actor" extends keyof C ? { [K in keyof C]-?: C[K] }["actor"] | (C extends { actor: unknown } ? never : undefined) : undefined : never; context: $ActionContext; before: $DeepReadonly<${recordLocal}> | null }>`;
   // On a create, `self` is the new instance: the members nothing has filled yet are null there, so the scopes
   // of the functions that can run on one say so.
   const gaps = newInstanceGaps(entity);
   const withNulls = (members: readonly string[]) => {
     const names = members.map((name) => JSON.stringify(name)).join(" | ");
-    return `$DeepReadonly<$Omit<${selfType}, ${names}> & { [K in ${names}]: ${selfType}[K] | null }>`;
+    return narrows
+      ? `$DeepReadonly<$Omit<S, ${names}> & { [K in (${names}) & keyof S]: S[K] | null }>`
+      : `$DeepReadonly<$Omit<${selfType}, ${names}> & { [K in ${names}]: ${selfType}[K] | null }>`;
   };
   const unfilled = newInstanceMembers(gaps, loaded);
   // A computed field that reads one of them is evaluated over the nulls: null too, whatever its stored type says.
@@ -323,11 +342,11 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
             : kind === "computed" ? computedScopeName : scopeName;
   const usedScopes = new Set(found.map((f) => scopeOf(f.scope)));
   const checkScope = usedScopes.has(checkScopeName) || usedScopes.has(newScopeName)
-    ? { name: checkScopeName, type: `$Omit<${scopeName}<I>, "before">` } : null;
+    ? { name: checkScopeName, type: `$Omit<${scopeName}<${scopeArgs}>, "before">` } : null;
   const newScope = usedScopes.has(newScopeName)
-    ? { name: newScopeName, type: `$Omit<${checkScopeName}<I>, "self"> & { self: ${withNulls(nullOnNew)} }` } : null;
+    ? { name: newScopeName, type: `$Omit<${checkScopeName}<${scopeArgs}>, "self"> & { self: ${withNulls(nullOnNew)} }` } : null;
   const createScope = usedScopes.has(createScopeName) && gaps.key
-    ? { name: createScopeName, type: `$Omit<${scopeName}<I>, "self"> & { self: ${withNulls([gaps.key])} }` } : null;
+    ? { name: createScopeName, type: `$Omit<${scopeName}<${scopeArgs}>, "self"> & { self: ${withNulls([gaps.key])} }` } : null;
   // A computed body is the one function a call with no context reaches: `Mesh.privileged(E).read(input)` takes an optional
   // context whatever the project declares (`privilegedMembers` in `views/actions.ts`), and so does the entity's load
   // function (`load<Entity>Fields`, whose options are optional). A read binds `(context ?? {})` and its `actor`, and the
@@ -335,7 +354,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   // is the declared type or `undefined`, and `context` is an object whose every key may be missing, never `undefined`
   // itself. A read of either without a guard fails tsc here, where a check, a step or a policy keeps the declared types.
   const computedScope = usedScopes.has(computedScopeName)
-    ? { name: computedScopeName, type: `$Omit<${scopeName}<I>, "actor" | "context"> & { actor: ${scopeName}<I>["actor"] | undefined; context: $Partial<$ActionContext> }` } : null;
+    ? { name: computedScopeName, type: `$Omit<${scopeName}<${scopeArgs}>, "actor" | "context"> & { actor: ${scopeName}<${scopeArgs}>["actor"] | undefined; context: $Partial<$ActionContext> }` } : null;
   // The input an expression reads: its action's, the fields the covered actions share for an `always` block or a policy, none for a computed field.
   const inputs = entityInputs(entity, document);
   const inputNames = new Map(effectiveActions(entity).map((action, index) => [action.name, inputs[index]!.name]));
@@ -420,6 +439,49 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     if (!target) throw emitError("mesh_reference_unknown_entity", `Entity ${name} is not imported by ${entity.file}`, entity.position);
     return { value: entityLocal(target, "value"), type: entityLocal(target, "ReadOnly"), record: entityLocal(target, "Record") };
   };
+  // The `self` of a plain function (D66): the entity's record, the computed fields and relationships the function reads
+  // (`$Pick` of the loaded record), and of each related record only what the function reads through it, along its `needs`
+  // (`owner.todoCount` keeps `owner`, and of the owner only `todoCount`). Below the first level `$Narrow` takes off what
+  // is not read; a related record's full type is read off its parent's (`$RowOf<…>["owner"]`), so no other entity's
+  // types are imported. A related record whose entity has no relationship and no computed field keeps its full type.
+  let usesNarrow = false;
+  let usesRow = false;
+  let usesPick = false;
+  const narrowedSelf = (f: Found): string => {
+    const needs = (f.scope === "computed" ? entity.computed.find((c) => c.body === f.expression)?.needs : f.expression.needs) ?? [];
+    type Tree = Map<string, Tree>;
+    const tree: Tree = new Map();
+    for (const path of needs) {
+      let at = tree;
+      for (const segment of path.split(".")) {
+        if (!at.has(segment)) at.set(segment, new Map());
+        at = at.get(segment)!;
+      }
+    }
+    /** Each relationship `reads` names, narrowed: `[name, type]`, or `[name]` when its full type is already what is read. */
+    const related = (owner: Entity, full: string, reads: Tree): [string, string?][] =>
+      [...reads].map(([name, below]) => {
+        const relation = owner.relationships.find((r) => r.name === name);
+        if (!relation) return [name];
+        const whole = `$RowOf<${full}>[${JSON.stringify(name)}]`;
+        const narrowed = level(relationTarget(document, owner, relation), whole, below);
+        if (narrowed === whole) return [name];
+        usesRow = true;
+        return [name, narrowed];
+      });
+    const level = (owner: Entity, full: string, reads: Tree): string => {
+      const drop = [...owner.relationships.map((r) => r.name), ...owner.computed.map((c) => c.name)].filter((name) => !reads.has(name));
+      const over = related(owner, full, reads).filter(([, type]) => type !== undefined).map(([name, type]) => `${propertyName(name)}: ${type}`);
+      if (drop.length === 0 && over.length === 0) return full;
+      usesNarrow = true;
+      return `$Narrow<${full}, ${drop.length ? drop.map((name) => JSON.stringify(name)).join(" | ") : "never"}${over.length ? `, { ${over.join("; ")} }` : ""}>`;
+    };
+    const members = related(entity, selfType, tree);
+    const picked = members.filter(([, type]) => type === undefined).map(([name]) => JSON.stringify(name));
+    const over = members.filter(([, type]) => type !== undefined).map(([name, type]) => `${propertyName(name)}: ${type}`);
+    if (picked.length) usesPick = true;
+    return [recordLocal, ...(picked.length ? [`$Pick<${selfType}, ${picked.join(" | ")}>`] : []), ...(over.length ? [`{ ${over.join("; ")} }`] : [])].join(" & ");
+  };
   // Each function is printed again when it names something only in a type; `emitted` is the last print's record of what
   // the printer wrote (the runtime's `expr`), which the file's import follows from, never a search of the text.
   let emitted = emittedNothing();
@@ -427,7 +489,8 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
   let printedMap: CodeMap | undefined;
   const print = (f: Found, inTypes?: NamedInTypes) => {
     emitted = emittedNothing();
-    const printed = printMapped(f.expression, `${scopeOf(f.scope)}<${inputOf(f.actions)}>`, f.boolean, f.run === true, locals, inTypes, emitted, f.publish ? "$DomainEvent | $Promise<$DomainEvent>" : "");
+    const self = narrows && f.expression.plain ? `, ${narrowedSelf(f)}` : "";
+    const printed = printMapped(f.expression, `${scopeOf(f.scope)}<${inputOf(f.actions)}${self}>`, f.boolean, f.run === true, locals, inTypes, emitted, f.publish ? "$DomainEvent | $Promise<$DomainEvent>" : "");
     printedMap = printed.map;
     return printed.code;
   };
@@ -637,6 +700,10 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     entityFile: entityFileComment(entity),
     usesExpr,
     usesSharedInput: shared,
+    usesNarrow,
+    usesRow,
+    scopeParams: narrows ? `I = unknown, S = ${selfType}` : "I = unknown",
+    scopeArgs,
     recordName,
     recordLocal,
     typesFromLiteral: JSON.stringify(`./${entitySegment(entity)}.types`),
@@ -680,6 +747,6 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     conditions,
     // Only the scope types: the functions' code is authored, and a `$Omit` in a string there is no reference. The globals
     // the functions bind come from what the front end and `typeNames` found (`boundGlobals`).
-    globals: globalsImport(`${entityPath(entity)}.expressions`, { checkScope, newScope, createScope, computedScope }, [...(publishes ? ["Promise" as const] : []), ...bound.fixed], false, bound.values, bound.library, bound.libraryValues),
+    globals: globalsImport(`${entityPath(entity)}.expressions`, { checkScope, newScope, createScope, computedScope }, [...(publishes ? ["Promise" as const] : []), ...(usesPick ? ["Pick" as const] : []), ...bound.fixed], false, bound.values, bound.library, bound.libraryValues),
   };
 }

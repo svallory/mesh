@@ -19,8 +19,11 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of EvidenceReference reads; `I` is the input of the action it runs in. */
-export type $work$EvidenceReference$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$EvidenceReference$Loaded>;
+export type $work$EvidenceReference$Scope<
+  I = unknown,
+  S = $work$EvidenceReference$Loaded,
+> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -31,24 +34,23 @@ export type $work$EvidenceReference$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$EvidenceReference$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$EvidenceReference$StoredScope<I = unknown> = $work$EvidenceReference$Scope<I> & {
-  before: $DeepReadonly<$work$EvidenceReference$Record>;
-};
+export type $work$EvidenceReference$StoredScope<
+  I = unknown,
+  S = $work$EvidenceReference$Loaded,
+> = $work$EvidenceReference$Scope<I, S> & { before: $DeepReadonly<$work$EvidenceReference$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$EvidenceReference$CheckScope<I = unknown> = $Omit<
-  $work$EvidenceReference$Scope<I>,
-  "before"
->;
+export type $work$EvidenceReference$CheckScope<
+  I = unknown,
+  S = $work$EvidenceReference$Loaded,
+> = $Omit<$work$EvidenceReference$Scope<I, S>, "before">;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$EvidenceReference$NewScope<I = unknown> = $Omit<
-  $work$EvidenceReference$CheckScope<I>,
-  "self"
-> & {
+export type $work$EvidenceReference$NewScope<
+  I = unknown,
+  S = $work$EvidenceReference$Loaded,
+> = $Omit<$work$EvidenceReference$CheckScope<I, S>, "self"> & {
   self: $DeepReadonly<
-    $Omit<$work$EvidenceReference$Loaded, "kind" | "locator" | "recordedById" | "recordedBy"> & {
-      [K in "kind" | "locator" | "recordedById" | "recordedBy"]:
-        | $work$EvidenceReference$Loaded[K]
-        | null;
+    $Omit<S, "kind" | "locator" | "recordedById" | "recordedBy"> & {
+      [K in ("kind" | "locator" | "recordedById" | "recordedBy") & keyof S]: S[K] | null;
     }
   >;
 };
@@ -60,7 +62,10 @@ export const $expressions = {
   ) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/work/evidence-reference.mesh.mx:26:17)
   "record.step.1.publish": (
-    $s: $work$EvidenceReference$Scope<$work$EvidenceReference$RecordEvidenceReferenceInput>,
+    $s: $work$EvidenceReference$Scope<
+      $work$EvidenceReference$RecordEvidenceReferenceInput,
+      $work$EvidenceReference$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const EvidenceReferenceRecorded: typeof $work$EvidenceReferenceRecorded$class =
@@ -79,13 +84,19 @@ export const $expressions = {
     $.or($.isSystem($s.context), () => $.isNotNull($s.actor?.role)),
   // policy :isMember authorize-if, plain (awaits-helper) (src/domain/work/evidence-reference.mesh.mx:31:20)
   "policy.isMember.authorize-if.0": (
-    $s: $work$EvidenceReference$NewScope<$work$EvidenceReference$RecordEvidenceReferenceInput>,
+    $s: $work$EvidenceReference$NewScope<
+      $work$EvidenceReference$RecordEvidenceReferenceInput,
+      $work$EvidenceReference$Record
+    >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
   },
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/work/evidence-reference.mesh.mx:33:20)
   "policy.ownerOrMember.authorize-if.0": (
-    $s: $work$EvidenceReference$NewScope<$work$EvidenceReference$RecordEvidenceReferenceInput>,
+    $s: $work$EvidenceReference$NewScope<
+      $work$EvidenceReference$RecordEvidenceReferenceInput,
+      $work$EvidenceReference$Record
+    >,
   ) => {
     return (async ({ actor, context }) =>
       Mesh.isSystem(context) || (await roleIn(actor.id, ["owner", "member"])))($s);

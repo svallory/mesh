@@ -17,8 +17,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Completion reads; `I` is the input of the action it runs in. */
-export type $work$Completion$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Completion$Loaded>;
+export type $work$Completion$Scope<I = unknown, S = $work$Completion$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -29,21 +29,23 @@ export type $work$Completion$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Completion$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Completion$StoredScope<I = unknown> = $work$Completion$Scope<I> & {
-  before: $DeepReadonly<$work$Completion$Record>;
-};
+export type $work$Completion$StoredScope<
+  I = unknown,
+  S = $work$Completion$Loaded,
+> = $work$Completion$Scope<I, S> & { before: $DeepReadonly<$work$Completion$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Completion$CheckScope<I = unknown> = $Omit<$work$Completion$Scope<I>, "before">;
+export type $work$Completion$CheckScope<I = unknown, S = $work$Completion$Loaded> = $Omit<
+  $work$Completion$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Completion$NewScope<I = unknown> = $Omit<
-  $work$Completion$CheckScope<I>,
+export type $work$Completion$NewScope<I = unknown, S = $work$Completion$Loaded> = $Omit<
+  $work$Completion$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
-    $Omit<$work$Completion$Loaded, "rule" | "taskId" | "task" | "completedById" | "completedBy"> & {
-      [K in "rule" | "taskId" | "task" | "completedById" | "completedBy"]:
-        | $work$Completion$Loaded[K]
-        | null;
+    $Omit<S, "rule" | "taskId" | "task" | "completedById" | "completedBy"> & {
+      [K in ("rule" | "taskId" | "task" | "completedById" | "completedBy") & keyof S]: S[K] | null;
     }
   >;
 };
@@ -55,7 +57,7 @@ export const $expressions = {
   ) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/work/completion.mesh.mx:25:17)
   "record.step.1.publish": (
-    $s: $work$Completion$Scope<$work$Completion$RecordCompletionInput>,
+    $s: $work$Completion$Scope<$work$Completion$RecordCompletionInput, $work$Completion$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const TaskCompleted: typeof $work$TaskCompleted$class = $work$TaskCompleted$class;

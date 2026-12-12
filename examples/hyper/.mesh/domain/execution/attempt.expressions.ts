@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -40,8 +42,8 @@ import type {
 import type { $Omit } from "../../$globals";
 
 /** What every expression of Attempt reads; `I` is the input of the action it runs in. */
-export type $execution$Attempt$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$execution$Attempt$Loaded>;
+export type $execution$Attempt$Scope<I = unknown, S = $execution$Attempt$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -52,22 +54,23 @@ export type $execution$Attempt$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$execution$Attempt$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $execution$Attempt$StoredScope<I = unknown> = $execution$Attempt$Scope<I> & {
-  before: $DeepReadonly<$execution$Attempt$Record>;
-};
+export type $execution$Attempt$StoredScope<
+  I = unknown,
+  S = $execution$Attempt$Loaded,
+> = $execution$Attempt$Scope<I, S> & { before: $DeepReadonly<$execution$Attempt$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $execution$Attempt$CheckScope<I = unknown> = $Omit<
-  $execution$Attempt$Scope<I>,
+export type $execution$Attempt$CheckScope<I = unknown, S = $execution$Attempt$Loaded> = $Omit<
+  $execution$Attempt$Scope<I, S>,
   "before"
 >;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $execution$Attempt$NewScope<I = unknown> = $Omit<
-  $execution$Attempt$CheckScope<I>,
+export type $execution$Attempt$NewScope<I = unknown, S = $execution$Attempt$Loaded> = $Omit<
+  $execution$Attempt$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
     $Omit<
-      $execution$Attempt$Loaded,
+      S,
       | "number"
       | "runId"
       | "run"
@@ -78,7 +81,7 @@ export type $execution$Attempt$NewScope<I = unknown> = $Omit<
       | "delegatorId"
       | "delegator"
     > & {
-      [K in
+      [K in (
         | "number"
         | "runId"
         | "run"
@@ -87,7 +90,9 @@ export type $execution$Attempt$NewScope<I = unknown> = $Omit<
         | "performerId"
         | "performer"
         | "delegatorId"
-        | "delegator"]: $execution$Attempt$Loaded[K] | null;
+        | "delegator"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
@@ -95,27 +100,39 @@ export type $execution$Attempt$NewScope<I = unknown> = $Omit<
 export const $expressions = {
   // check :claimer that, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:49:16)
   "start.check.claimer.that": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     const $now = () => $.now($s);
     return (async ({ input, actor }) => await claimerOf(input.run, actor.id, $now()))($s);
   },
   // check :runRunning that, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:54:16)
   "start.check.runRunning.that": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (async ({ input }) => await runRunningOf(input.run))($s);
   },
   // check :stepIdle that, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:59:16)
   "start.check.stepIdle.that": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     const $self = $s.self;
     return (async ({ input }) => await stepIdleOf(input.run, input.step ?? $self.step))($s);
   },
   // check :sessionExists that, plain (uses-privileged) (src/domain/execution/attempt.mesh.mx:64:16)
   "start.check.sessionExists.that": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     const SessionReference: $execution$SessionReference$ReadOnly =
       $execution$SessionReference$value;
@@ -130,7 +147,10 @@ export const $expressions = {
   },
   // check :machineRetired that, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:69:16)
   "start.check.machineRetired.that": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (async ({ input }) => input.machine == null || (await machineActiveOf(input.machine)))(
       $s,
@@ -145,21 +165,107 @@ export const $expressions = {
     $s.self.run?.taskId,
   // set &number, plain (reads-record-in-helper) (src/domain/execution/attempt.mesh.mx:77:19)
   "start.step.0.set.number": (
-    $s: $execution$Attempt$Scope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$Scope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record & {
+        run: $Narrow<
+          $RowOf<$execution$Attempt$Loaded>["run"],
+          "task" | "responsible" | "startedBy" | "parentRun",
+          {
+            attempts: $Narrow<
+              $RowOf<$RowOf<$execution$Attempt$Loaded>["run"]>["attempts"],
+              "run" | "task" | "performer" | "delegator" | "machine" | "session"
+            >;
+          }
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (() => nextNumber($self.run.attempts, $self.step))();
   },
   // set &delegator, plain (reads-record-in-helper) (src/domain/execution/attempt.mesh.mx:78:22)
   "start.step.0.set.delegator": (
-    $s: $execution$Attempt$Scope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$Scope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record & {
+        run: $Narrow<
+          $RowOf<$execution$Attempt$Loaded>["run"],
+          "responsible" | "startedBy" | "parentRun" | "attempts",
+          {
+            task: $Narrow<
+              $RowOf<$RowOf<$execution$Attempt$Loaded>["run"]>["task"],
+              | "parent"
+              | "creator"
+              | "children"
+              | "dependencies"
+              | "dependents"
+              | "prerequisites"
+              | "claims"
+              | "submissions"
+              | "completions"
+              | "childrenSettled"
+              | "claimed"
+              | "lapsedClaim"
+              | "inReview"
+              | "assigned"
+              | "blocked"
+              | "maxFence"
+              | "derivedState",
+              {
+                assignments: $Narrow<
+                  $RowOf<$RowOf<$RowOf<$execution$Attempt$Loaded>["run"]>["task"]>["assignments"],
+                  "task" | "assignee" | "delegator"
+                >;
+              }
+            >;
+          }
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (() => delegatorFor($self.run.task.assignments, $self.run.startedById))();
   },
   // set &claimFence, plain (reads-record-in-helper) (src/domain/execution/attempt.mesh.mx:79:23)
   "start.step.0.set.claimFence": (
-    $s: $execution$Attempt$Scope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$Scope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record & {
+        run: $Narrow<
+          $RowOf<$execution$Attempt$Loaded>["run"],
+          "responsible" | "startedBy" | "parentRun" | "attempts",
+          {
+            task: $Narrow<
+              $RowOf<$RowOf<$execution$Attempt$Loaded>["run"]>["task"],
+              | "parent"
+              | "creator"
+              | "children"
+              | "dependencies"
+              | "dependents"
+              | "prerequisites"
+              | "assignments"
+              | "submissions"
+              | "completions"
+              | "childrenSettled"
+              | "claimed"
+              | "lapsedClaim"
+              | "inReview"
+              | "assigned"
+              | "blocked"
+              | "maxFence"
+              | "derivedState",
+              {
+                claims: $Narrow<
+                  $RowOf<$RowOf<$RowOf<$execution$Attempt$Loaded>["run"]>["task"]>["claims"],
+                  "task" | "holder" | "lapsed"
+                >;
+              }
+            >;
+          }
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     const $now = () => $.now($s);
@@ -175,13 +281,19 @@ export const $expressions = {
   ) => $.or($.eq($s.input?.result, "failed"), () => $.isNull($s.input?.error)),
   // check :evidence that, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:94:16)
   "finish.check.evidence.that": (
-    $s: $execution$Attempt$CheckScope<$execution$Attempt$FinishAttemptInput>,
+    $s: $execution$Attempt$CheckScope<
+      $execution$Attempt$FinishAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (async ({ input }) => (await missingEvidenceOf(input.evidence ?? [])).length === 0)($s);
   },
   // check :evidence details, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:97:19)
   "finish.check.evidence.details": (
-    $s: $execution$Attempt$CheckScope<$execution$Attempt$FinishAttemptInput>,
+    $s: $execution$Attempt$CheckScope<
+      $execution$Attempt$FinishAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (async ({ input }) => ({ missing: await missingEvidenceOf(input.evidence ?? []) }))($s);
   },
@@ -195,14 +307,20 @@ export const $expressions = {
   ) => $.now($s),
   // set &outcome, plain (unsupported-construct) (src/domain/execution/attempt.mesh.mx:104:20)
   "finish.step.1.set.outcome": (
-    $s: $execution$Attempt$StoredScope<$execution$Attempt$FinishAttemptInput>,
+    $s: $execution$Attempt$StoredScope<
+      $execution$Attempt$FinishAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (({ input }) =>
       attemptOutcome({ outputs: input.outputs, evidence: input.evidence, error: input.error }))($s);
   },
   // run, plain (run-step) (src/domain/execution/attempt.mesh.mx:105:28)
   "finish.step.2.run": (
-    $s: $execution$Attempt$StoredScope<$execution$Attempt$FinishAttemptInput>,
+    $s: $execution$Attempt$StoredScope<
+      $execution$Attempt$FinishAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     const Run: $execution$Run$ReadOnly = $execution$Run$value;
     return (async function ({ self, input, context }) {
@@ -224,7 +342,10 @@ export const $expressions = {
   ) => $.now($s),
   // set &outcome, plain (unsupported-construct) (src/domain/execution/attempt.mesh.mx:120:20)
   "reportStopped.step.1.set.outcome": (
-    $s: $execution$Attempt$StoredScope<$execution$Attempt$ReportStoppedAttemptInput>,
+    $s: $execution$Attempt$StoredScope<
+      $execution$Attempt$ReportStoppedAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (({ input }) => attemptOutcome({ reason: input.reason }))($s);
   },
@@ -238,7 +359,10 @@ export const $expressions = {
   ) => $.now($s),
   // set &outcome, plain (unsupported-construct) (src/domain/execution/attempt.mesh.mx:131:20)
   "abandon.step.1.set.outcome": (
-    $s: $execution$Attempt$StoredScope<$execution$Attempt$AbandonAttemptInput>,
+    $s: $execution$Attempt$StoredScope<
+      $execution$Attempt$AbandonAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (({ input }) => attemptOutcome({ note: input.note }))($s);
   },
@@ -247,20 +371,29 @@ export const $expressions = {
     $.or($.isSystem($s.context), () => $.isNotNull($s.actor?.role)),
   // policy :isMember authorize-if, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:136:20)
   "policy.isMember.authorize-if.0": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
   },
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:138:20)
   "policy.ownerOrMember.authorize-if.0": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     return (async ({ actor, context }) =>
       Mesh.isSystem(context) || (await roleIn(actor.id, ["owner", "member"])))($s);
   },
   // policy :attemptClaimer authorize-if, plain (awaits-helper) (src/domain/execution/attempt.mesh.mx:141:20)
   "policy.attemptClaimer.authorize-if.0": (
-    $s: $execution$Attempt$NewScope<$execution$Attempt$StartAttemptInput>,
+    $s: $execution$Attempt$NewScope<
+      $execution$Attempt$StartAttemptInput,
+      $execution$Attempt$Record
+    >,
   ) => {
     const $now = () => $.now($s);
     return (async ({ input, actor, context }) =>

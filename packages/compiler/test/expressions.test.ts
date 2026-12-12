@@ -2023,12 +2023,13 @@ ${actions}`;
       expect(signature(text, "make.step.0.set.m")).toBe("$Item$Scope");
       expect(signature(text, "make.step.1.run")).toBe("$Item$Scope");
       expect(signature(text, "go.step.0.set.m")).toBe("$Item$StoredScope");
-      expect(squash(text)).toContain(squash('export type $Item$CheckScope<I = unknown> = $Omit<$Item$Scope<I>, "before">;'));
-      expect(squash(text)).toContain(squash('export type $Item$NewScope<I = unknown> = $Omit<$Item$CheckScope<I>, "self"> & { self: $DeepReadonly<$Omit<$Item$Loaded, "n" | "ownerId" | "owner"> & { [K in "n" | "ownerId" | "owner"]: $Item$Loaded[K] | null }> };'));
+      expect(squash(text)).toContain(squash('export type $Item$CheckScope<I = unknown, S = $Item$Loaded> = $Omit<$Item$Scope<I, S>, "before">;'));
+      expect(squash(text)).toContain(squash('export type $Item$NewScope<I = unknown, S = $Item$Loaded> = $Omit<$Item$CheckScope<I, S>, "self"> & { self: $DeepReadonly<$Omit<S, "n" | "ownerId" | "owner"> & { [K in ("n" | "ownerId" | "owner") & keyof S]: S[K] | null }> };'));
       expect(text).not.toContain("$Item$CreateScope");
       // No computed field has a body, so no scope is declared for one.
       expect(text).not.toContain("$Item$ComputedScope");
       await writeFile(resolve(root, "check.ts"), `import type { $Item$CheckScope, $Item$NewScope } from "./generated/domain/item.expressions";
+import type { Item as $Item$Record } from "./generated/domain/item.types";
 declare const check: $Item$CheckScope<unknown>;
 declare const fresh: $Item$NewScope<unknown>;
 export const stored: number = check.self.n;
@@ -2039,6 +2040,13 @@ export const notYet: number = fresh.self.n;
 export const maybe: number | null = fresh.self.n;
 export const id: string = fresh.self.id;
 export const state: "open" | "done" = fresh.self.state;
+// A plain function's self (D66): the record alone keeps the nulls of the new instance and has no relationship.
+declare const narrowed: $Item$NewScope<unknown, $Item$Record>;
+export const narrowedMaybe: number | null = narrowed.self.n;
+// @ts-expect-error on a create, n is null until the input is applied, in a narrowed self too
+export const narrowedNotYet: number = narrowed.self.n;
+// @ts-expect-error a relationship the function does not read is not on a narrowed self
+export const notLoaded = narrowed.self.owner;
 `);
       const paths = files.map((f) => f.path).filter((path) => path.endsWith(".ts") && !path.endsWith("index.ts") && !path.endsWith("binding.ts"));
       expect(await checkTypes(root, [...paths, "generated/schema.ts", "check.ts"])).toEqual({ code: 0, output: "" });
@@ -2047,7 +2055,7 @@ export const state: "open" | "done" = fresh.self.state;
       const computed = "  computed\n    integer :double() { return &n * 2 }\n    integer :twice() { return &double + 1 }\n    integer :viaOwner() { return &owner.n }\n    boolean :isUnset() { return &n === null }\n    integer :orZero() { return &n ?? 0 }\n    integer :orSelf() { return &n ?? &double }\n    boolean :isOpen() { return &state === :open }\n    integer :plain({ self }) { const q = self.n; return q + 1 }\n  actions auto=[:read]";
       const source = item(make(checkOf("({ input }) => input.n > 0")) + go("")).replace("  actions auto=[:read]", computed);
       const { root, text, files } = await generated(source);
-      expect(squash(text).replace(":|", ":")).toContain(squash('self: $DeepReadonly<$Omit<$Item$Loaded, "n" | "ownerId" | "owner" | "double" | "twice" | "viaOwner" | "orSelf"> & { [K in "n" | "ownerId" | "owner" | "double" | "twice" | "viaOwner" | "orSelf"]: $Item$Loaded[K] | null }>'));
+      expect(squash(text).replace(":|", ":")).toContain(squash('self: $DeepReadonly<$Omit<S, "n" | "ownerId" | "owner" | "double" | "twice" | "viaOwner" | "orSelf"> & { [K in ("n" | "ownerId" | "owner" | "double" | "twice" | "viaOwner" | "orSelf") & keyof S]: S[K] | null }>'));
       await writeFile(resolve(root, "check.ts"), `import type { $Item$NewScope, $Item$Scope } from "./generated/domain/item.expressions";
 declare const fresh: $Item$NewScope<unknown>;
 declare const stored: $Item$Scope<unknown>;
@@ -2080,7 +2088,7 @@ export const set: number = stored.self.double;
       expect(signature(text, "computed.double")).toBe("$Item$ComputedScope");
       expect(signature(text, "computed.anonymous")).toBe("$Item$ComputedScope");
       expect(signature(text, "make.step.0.set.m")).toBe("$Item$Scope");
-      expect(squash(text)).toContain(squash('export type $Item$ComputedScope<I = unknown> = $Omit<$Item$Scope<I>, "actor" | "context"> & { actor: $Item$Scope<I>["actor"] | undefined; context: $Partial<$ActionContext> };'));
+      expect(squash(text)).toContain(squash('export type $Item$ComputedScope<I = unknown, S = $Item$Loaded> = $Omit<$Item$Scope<I, S>, "actor" | "context"> & { actor: $Item$Scope<I, S>["actor"] | undefined; context: $Partial<$ActionContext> };'));
       expect(text).toMatch(/import type \{[^}]*\$Omit[^}]*\$Partial[^}]*\} from "\.\.\/\$globals";/);
       // This project declares no `ActionContext` key: `actor` is `undefined` in every scope and `context` holds the reserved
       // `system` key alone. `packages/cli/test/scope-roots-typing.test.ts` checks a project that declares a required actor.
@@ -2104,7 +2112,7 @@ export const before: number | undefined = computed.before?.n;
       expect(signature(text, "make.check.c.that")).toBe("$Item$NewScope");
       expect(signature(text, "make.step.0.set.m")).toBe("$Item$CreateScope");
       expect(signature(text, "make.step.1.run")).toBe("$Item$Scope");
-      expect(squash(text)).toContain(squash('export type $Item$CreateScope<I = unknown> = $Omit<$Item$Scope<I>, "self"> & { self: $DeepReadonly<$Omit<$Item$Loaded, "seq"> & { [K in "seq"]: $Item$Loaded[K] | null }> };'));
+      expect(squash(text)).toContain(squash('export type $Item$CreateScope<I = unknown, S = $Item$Loaded> = $Omit<$Item$Scope<I, S>, "self"> & { self: $DeepReadonly<$Omit<S, "seq"> & { [K in "seq" & keyof S]: S[K] | null }> };'));
       await writeFile(resolve(root, "check.ts"), `import type { $Item$CreateScope, $Item$Scope } from "./generated/domain/item.expressions";
 declare const creating: $Item$CreateScope<unknown>;
 declare const written: $Item$Scope<unknown>;

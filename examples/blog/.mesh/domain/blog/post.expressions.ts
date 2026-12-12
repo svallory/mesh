@@ -20,8 +20,8 @@ import type {
 import type { $Omit, $Partial } from "../../$globals";
 
 /** What every expression of Post reads; `I` is the input of the action it runs in. */
-export type $blog$Post$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$blog$Post$Loaded>;
+export type $blog$Post$Scope<I = unknown, S = $blog$Post$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -32,28 +32,34 @@ export type $blog$Post$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$blog$Post$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $blog$Post$StoredScope<I = unknown> = $blog$Post$Scope<I> & {
+export type $blog$Post$StoredScope<I = unknown, S = $blog$Post$Loaded> = $blog$Post$Scope<I, S> & {
   before: $DeepReadonly<$blog$Post$Record>;
 };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $blog$Post$CheckScope<I = unknown> = $Omit<$blog$Post$Scope<I>, "before">;
+export type $blog$Post$CheckScope<I = unknown, S = $blog$Post$Loaded> = $Omit<
+  $blog$Post$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $blog$Post$NewScope<I = unknown> = $Omit<$blog$Post$CheckScope<I>, "self"> & {
+export type $blog$Post$NewScope<I = unknown, S = $blog$Post$Loaded> = $Omit<
+  $blog$Post$CheckScope<I, S>,
+  "self"
+> & {
   self: $DeepReadonly<
-    $Omit<$blog$Post$Loaded, "title" | "authorId" | "author"> & {
-      [K in "title" | "authorId" | "author"]: $blog$Post$Loaded[K] | null;
+    $Omit<S, "title" | "authorId" | "author"> & {
+      [K in ("title" | "authorId" | "author") & keyof S]: S[K] | null;
     }
   >;
 };
 /** What a computed field's body reads: a read with no context computes it too, so `actor` may be undefined and every key of `context` is optional. */
-export type $blog$Post$ComputedScope<I = unknown> = $Omit<
-  $blog$Post$Scope<I>,
+export type $blog$Post$ComputedScope<I = unknown, S = $blog$Post$Loaded> = $Omit<
+  $blog$Post$Scope<I, S>,
   "actor" | "context"
-> & { actor: $blog$Post$Scope<I>["actor"] | undefined; context: $Partial<$ActionContext> };
+> & { actor: $blog$Post$Scope<I, S>["actor"] | undefined; context: $Partial<$ActionContext> };
 
 export const $expressions = {
   // computed excerpt, plain (unsupported-construct) (src/domain/blog/post.mesh.mx:23:20)
-  "computed.excerpt": ($s: $blog$Post$ComputedScope<unknown>) => {
+  "computed.excerpt": ($s: $blog$Post$ComputedScope<unknown, $blog$Post$Record>) => {
     const $self = $s.self;
     return (function () {
       return ($self.body ?? "").slice(0, 200);
