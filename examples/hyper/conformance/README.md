@@ -1,20 +1,20 @@
 # Conformance cases
 
-This folder holds copies of the Hyper engine specification's conformance suite: its harness, its protocol schemas and the cases this daemon passes. They were copied from the specification at commit `ccc00f9` (`ccc00f9abf6f330877f393193a09c457b97056e7`, 2026-09-29).
+This folder holds copies of the Hyper engine specification's conformance suite: its harness, its protocol schemas and the cases this daemon passes. They are synced with the specification's `main` at commit `ae55031` (`ae550313aa3fc00b814933602e8c40891bcf8e07`, 2026-12-12), which merged its pull requests #7 and #8.
 
-These copies are the gate for Mesh 1.0 (ruled on 2026-10-14). `bun run conformance` runs them against `main.ts`, and `bun run verify` runs that step on every pull request; it never skips. The specification repository is internal and will be deleted, so nothing here is ever synced back to it: a change to a copied file is a change to the gate, made and reviewed in this repository.
+These copies are the gate for Mesh 1.0 (ruled on 2026-10-14). `bun run conformance` runs them against `main.ts`, and `bun run verify` runs that step on every pull request; it never skips. The specification lives at svallory/hyper-engine-spec and is kept: a change to a copied file is a change to the gate, so it is made in the specification too, in a pull request there, and the copies here stay byte for byte the specification's files except where the table below says "edited".
 
 The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, name sections of the specification's own documents, which are not copied.
 
 ## What is copied
 
-| Here | Source path at `ccc00f9` | Copy |
+| Here | Source path at `ae55031` | Copy |
 | --- | --- | --- |
-| `harness/engine.ts` | `harness/engine.ts` | edited |
+| `harness/engine.ts` | `harness/engine.ts` | whole |
 | `harness/rpc.ts` | `harness/rpc.ts` | whole |
 | `harness/world.ts` | `harness/world.ts` | whole |
-| `harness/validate.ts` | `harness/validate.ts` | edited |
-| `schemas/protocol.ts` | `schemas/protocol.ts` | edited |
+| `harness/validate.ts` | `harness/validate.ts` | whole |
+| `schemas/protocol.ts` | `schemas/protocol.ts` | whole |
 | `cases/_setup.ts` | `conformance/_setup.ts` | whole |
 | `cases/01-bootstrap-transport.test.ts` | `conformance/01-bootstrap-transport.test.ts` | whole |
 | `cases/02-permissions.test.ts` | `conformance/02-permissions.test.ts` | whole |
@@ -23,14 +23,12 @@ The bracketed references in the case names, such as `[PROTOCOL.md#transport]`, n
 | `cases/05-claims.test.ts` | `conformance/05-claims.test.ts` | whole |
 | `cases/06-review-completion.test.ts` | `conformance/06-review-completion.test.ts` | whole |
 | `cases/07-idempotency-versions.test.ts` | `conformance/07-idempotency-versions.test.ts` | whole |
-| `cases/08-events-subscriptions.test.ts` | `conformance/08-events-subscriptions.test.ts` | edited |
+| `cases/08-events-subscriptions.test.ts` | `conformance/08-events-subscriptions.test.ts` | whole |
 | `cases/09-scenarios.test.ts` | `conformance/09-scenarios.test.ts` | whole |
 | `tsconfig.json` | `tsconfig.json` | edited |
 
-The source's `conformance/` folder is `cases/` here, and `harness/` and `schemas/` keep their places beside it, so every relative import is the source's. A whole copy is the source file byte for byte: every case of groups 01 to 09 is here, 120 in all (the source's 119 and one added below), and every one passes.
+The source's `conformance/` folder is `cases/` here, and `harness/` and `schemas/` keep their places beside it, so every relative import is the source's. A whole copy is the source file byte for byte: every case of groups 01 to 09 is here, 120 in all, and every one passes.
 
-- `schemas/protocol.ts`, `harness/validate.ts` and `cases/08-events-subscriptions.test.ts` add the `events.ended` notification, which ends one subscription the engine ends on its own (operator ruling D61, 2026-12-11; bead `mesh-rc17`): the `SubscriptionEndReason` and `EndedNotification` schemas, a `checkNotification` validator, and the 08.2 case "events.ended: an unsubscribed or a healthy subscription never gets it, and every notification validates". The same change is proposed to the specification (svallory/hyper-engine-spec, branch `feat/events-ended`), whose `PROTOCOL.md` §1 and §8 gain the rule.
-- `harness/engine.ts` runs its periodic `ps -A` scan (`ProcessTree`, which tracks the engine's descendants so cleanup can kill them) with `Bun.spawn` instead of `Bun.spawnSync`, one scan at a time (bead `mesh-oj8g`). On a loaded Mac `ps -A` sometimes takes 3 to 5 seconds, and the synchronous call froze the test process for that long every time it happened: a `claim.expired` notification that the engine sent on time was read seconds late (05.3, "delivered within 1250 ms of expiresAt"), and a 400 ms lease ran out between two commands of one case. The scans that run just before cleanup stay synchronous. The specification's copy has the same problem.
 - `tsconfig.json` drops the `paths` entry for `@hyper/plugin-sdk`, which no copied file imports. `bun run typecheck` checks this folder with it (`tsc --noEmit -p conformance`), under the specification's own compiler options.
 
 Until the event log (Mesh's M6) the files of groups 01 to 07 were edited copies that removed the cases reading the events a command returns or the event log, and the cases of command-id idempotency (`07.1`); groups 08 and 09 were not copied. The Hyper port on domain events (M6 PR 6) copied all nine files whole.

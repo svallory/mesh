@@ -171,7 +171,7 @@ suite("08.2 subscriptions [domain/core/event.md#subscriptions, architecture/pers
     expect(s.events[0]!.payload).toMatchObject({ title: "seen" });
   });
 
-  test("events.ended: an unsubscribed or a healthy subscription never gets it, and every notification validates", async () => {
+  test("events.stopped: an unsubscribed or a healthy subscription never gets it, and every notification validates", async () => {
     const o = w().owner;
     const conn = await o.reconnect();
     const seen: { method: string; params: any }[] = [];
@@ -185,8 +185,8 @@ suite("08.2 subscriptions [domain/core/event.md#subscriptions, architecture/pers
     await until(async () => kept.events.length >= 2);
     await Bun.sleep(200);
     off();
-    // PROTOCOL.md#subscriptions: events.ended is only for a subscription the engine ends on its own.
-    expect(seen.filter((n) => n.method === "events.ended")).toEqual([]);
+    // PROTOCOL.md#subscriptions: events.stopped is only for a subscription the engine stops on its own.
+    expect(seen.filter((n) => n.method === "events.stopped")).toEqual([]);
     for (const n of seen) expect(checkNotification(n.method, n.params)).toEqual([]);
     expect(dropped.events.map((e) => e.payload)).toEqual([expect.objectContaining({ title: "both see this" })]);
     // The connection stays usable after an unsubscribe.
