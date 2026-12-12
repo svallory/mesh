@@ -23,6 +23,7 @@ const build: AdapterBuild = {
     "db push": async ({ args, stdout, config }) => {
       calls.push([...args]);
       stdout(`fake push ${config.data.name} ${args.join(" ")}\n`);
+      if (args.includes("--throw")) throw new Error("planted push failure");
       return args.includes("--fail") ? 1 : 0;
     },
   },

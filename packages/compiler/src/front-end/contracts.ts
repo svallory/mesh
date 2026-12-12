@@ -858,6 +858,8 @@ for (const kind of ["process", "listen"] as const)
  * in `build.ts`): a tag file's contract carries no `analyze` hook, and the dialect's `afterLower` sees no call's tag
  * parameters, so the build makes that check there, in the same words.
  */
+/** The prefix of every code Mesh emits, which no author's `code=` may start with, in any letter case. */
+export const RESERVED_CODE = /^mesh_/i;
 export const SYNTAX_MESSAGES = Object.freeze({
   params: "tag parameters and variable bindings are not entity declarations",
   bound: "bound options are not entity declarations",
@@ -937,6 +939,13 @@ for (const contract of Object.values(contracts)) {
           !a.value.trim()
         ) {
           ctx.report(`${key} cannot be empty`, { at: a.loc, code: "mesh_option_text" });
+          reported.add(a);
+          continue;
+        }
+        // An author's code (`code=` on a check, or on an attribute, argument or field line) shares no namespace with
+        // Mesh's own codes, which all start `mesh_` (rulings D76, D80): any letter case of that prefix is Mesh's alone.
+        if (key === "code" && declaration.type === "string" && a.kind === "static" && typeof a.value === "string" && RESERVED_CODE.test(a.value)) {
+          ctx.report(`code ${JSON.stringify(a.value)} starts with \`mesh_\`, which is reserved for Mesh's own codes: choose a code of your own, such as ${JSON.stringify(a.value.replace(RESERVED_CODE, "") || "rule_failed")}`, { at: a.loc, code: "mesh_option_reserved_code" });
           reported.add(a);
         }
       }

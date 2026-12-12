@@ -65,6 +65,31 @@ src/domain/todo/todo.mesh.mx:22:9 error mesh_reference_unknown_member &titel is 
 
 The same shape is used for an unknown declaration, one the build does not implement, a duplicate input name, a free variable in an expression and a capability the adapter does not declare. Nothing is silently dropped.
 
+### The command line's own codes
+
+A failure the `mesh` command finds itself, rather than in an entity file, has a code of the `cli` category, `mesh_cli_<what>`, at line 1 of the file or path it is about. A usage mistake (an unknown command, a missing or extra argument) has no code: it prints one line and exits `2`.
+
+| Code | Command | Raised when |
+| --- | --- | --- |
+| `mesh_cli_generated_stale` | `build --check`, the guard before an adapter command | A generated file's bytes differ from what the build produces |
+| `mesh_cli_generated_missing` | `build --check`, the guard | A file the build produces is missing from the output folder |
+| `mesh_cli_generated_extra` | `build`, `build --check`, the guard | A file in the output folder that the build does not produce |
+| `mesh_cli_generated_entry_kind` | `build`, `build --check`, the guard | A symlink, a directory where a generated file belongs, or an entry that is neither a file nor a directory |
+| `mesh_cli_generated_access` | `build`, `build --check`, the guard | A path of the output folder cannot be inspected, listed, read or written (its error code, such as `EACCES`, is in the message) |
+| `mesh_cli_build_threw` | `build`, `inspect`, `explain` | The build threw an error it does not report itself; the message carries it |
+| `mesh_cli_unknown_entity` | `inspect`, `explain` | The entity name matches no entity; the message lists them |
+| `mesh_cli_ambiguous_entity` | `inspect`, `explain` | The entity name matches several entities; the message lists them |
+| `mesh_cli_unknown_action` | `explain` | The entity has no action of that name; the message lists them |
+| `mesh_cli_export_entry_kind` | `export generators` | `.mesh-generators/` or a template in it is a symlink, or not a directory or regular file |
+| `mesh_cli_export_conflict` | `export generators` | A template in `.mesh-generators/` differs from Mesh's, so nothing was written |
+| `mesh_cli_export_access` | `export generators` | A template cannot be read or created |
+| `mesh_cli_export_threw` | `export generators` | The export threw an error with no file-system code |
+| `mesh_cli_adapter_command_unknown` | a data adapter's command (`db push`) | The configured data adapter does not provide the command |
+| `mesh_cli_adapter_command_threw` | a data adapter's command | The adapter's command threw an error |
+| `mesh_cli_events_no_data_layer` | `events` | The configured data adapter is not a data layer the command can open |
+| `mesh_cli_events_single_process` | `events adopt`, `events keep` | The configured bus does not declare `multi-process` |
+| `mesh_cli_events_threw` | `events` | The runtime refused the change (a live handler, a live process) or the database failed; the message says which |
+
 ## The guard
 
 ```bash

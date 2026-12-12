@@ -33,8 +33,8 @@ export async function exportGenerators(root: string, adapterGenerators: readonly
   const diagnostics: Diagnostic[] = [];
   const folder = join(root, PROJECT_TEMPLATES_DIR);
   const folderInfo = await entry(folder);
-  if (folderInfo?.isSymbolicLink()) diagnostics.push(diagnostic(PROJECT_TEMPLATES_DIR, `"${PROJECT_TEMPLATES_DIR}" is a symlink; make it a real directory`));
-  else if (folderInfo && !folderInfo.isDirectory()) diagnostics.push(diagnostic(PROJECT_TEMPLATES_DIR, `"${PROJECT_TEMPLATES_DIR}" is not a directory; delete or move it`));
+  if (folderInfo?.isSymbolicLink()) diagnostics.push(diagnostic("mesh_cli_export_entry_kind", PROJECT_TEMPLATES_DIR, `"${PROJECT_TEMPLATES_DIR}" is a symlink; make it a real directory`));
+  else if (folderInfo && !folderInfo.isDirectory()) diagnostics.push(diagnostic("mesh_cli_export_entry_kind", PROJECT_TEMPLATES_DIR, `"${PROJECT_TEMPLATES_DIR}" is not a directory; delete or move it`));
   if (diagnostics.length) return { written: [], diagnostics };
 
   const pending: { path: string; contents: string }[] = [];
@@ -43,14 +43,14 @@ export async function exportGenerators(root: string, adapterGenerators: readonly
     const contents = await readFile(join(templateDir, template), "utf8");
     const info = folderInfo ? await entry(join(root, path)) : null;
     if (info === null) pending.push({ path, contents });
-    else if (info.isSymbolicLink()) diagnostics.push(diagnostic(path, "Is a symlink; export never writes through one. Delete or move it, then export again"));
-    else if (!info.isFile()) diagnostics.push(diagnostic(path, "Is not a regular file; delete or move it, then export again"));
+    else if (info.isSymbolicLink()) diagnostics.push(diagnostic("mesh_cli_export_entry_kind", path, "Is a symlink; export never writes through one. Delete or move it, then export again"));
+    else if (!info.isFile()) diagnostics.push(diagnostic("mesh_cli_export_entry_kind", path, "Is not a regular file; delete or move it, then export again"));
     else {
       let existing: Buffer;
       try { existing = await readFile(join(root, path)); }
-      catch (cause) { diagnostics.push(diagnostic(path, `Cannot read it to compare (${errorCode(cause)}); fix its permissions`)); continue; }
+      catch (cause) { diagnostics.push(diagnostic("mesh_cli_export_access", path, `Cannot read it to compare (${errorCode(cause)}); fix its permissions`)); continue; }
       if (!existing.equals(Buffer.from(contents, "utf8")))
-        diagnostics.push(diagnostic(path, "Differs from Mesh's template; nothing was exported. Move your template aside to export Mesh's, or keep it and export nothing"));
+        diagnostics.push(diagnostic("mesh_cli_export_conflict", path, "Differs from Mesh's template; nothing was exported. Move your template aside to export Mesh's, or keep it and export nothing"));
     }
   }
   if (diagnostics.length) return { written: [], diagnostics };
@@ -67,7 +67,7 @@ export async function exportGenerators(root: string, adapterGenerators: readonly
       // Files already written are kept (they are Mesh's templates, byte for byte)
       // and named, so a failed export never leaves an unreported change.
       const kept = written.length ? `; already written: ${written.join(", ")}` : "; nothing was written";
-      return { written, diagnostics: [diagnostic(path, `Cannot create it (${errorCode(cause)})${kept}`)] };
+      return { written, diagnostics: [diagnostic("mesh_cli_export_access", path, `Cannot create it (${errorCode(cause)})${kept}`)] };
     }
     written.push(path);
   }

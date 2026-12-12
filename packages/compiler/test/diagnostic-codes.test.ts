@@ -261,6 +261,7 @@ describe("no old-style code in the repository", () => {
     MESH_TEST_REDIS_URL: { what: "environment variable: the Redis server of the tests" },
     MESH_X: { what: "placeholder for an old-style code in this test's comment", files: [SELF] },
     MESH_ANYTHING: { what: "a code the MX map passes through as it is", files: ["packages/compiler/test/mx-codes.test.ts"] },
+    MESH_TITLE: { what: "an authored code in upper case, refused as reserved", files: ["packages/compiler/test/reserved-code.test.ts"] },
     MESH_DELIVERY_PROCESS: { what: "an upper-case table name that clashes with a Mesh table", files: ["packages/data-postgres/test/schema.test.ts", "packages/data-sqlite/test/schema.test.ts"] },
     MESH_OUTBOX_STATE: { what: "an upper-case table name the outbox test looks for", files: ["packages/data-sqlite/test/outbox.test.ts"] },
   };
