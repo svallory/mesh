@@ -512,7 +512,7 @@ entity :Invoice
         ]
 ```
 
-A line rule carries Mesh's standard code and message, and the issue points at the line that holds the rule: `string :title min=1` reports `too_short` and "must be at least 1 character". `message="..."` and `code="..."` on the same line replace them for every rule of that line; one you leave out keeps the standard value of whichever rule failed. `string :slug match=/^[a-z-]+$/ message="use lower-case letters and hyphens" code="bad_slug"` reports `bad_slug` and that message, and `integer :quantity min=1 max=99 code="quantity"` reports `quantity` with "must be at least 1" or "must be at most 99". Both are fixed text, never blank (`mesh_option_text`), and a line with none of `min=`, `max=` and `match=` cannot carry them (`mesh_model_attribute_rule`): a check is where a rule of your own, with its own message, goes.
+A line rule carries Mesh's standard code and message, and the issue points at the line that holds the rule: `string :title min=1` reports `too_short` and "must be at least 1 character". `message="..."` and `code="..."` on the same line replace them for every rule of that line; one you leave out keeps the standard value of whichever rule failed. `string :slug match=/^[a-z-]+$/ message="use lower-case letters and hyphens" code="bad_slug"` reports `bad_slug` and that message, and `integer :quantity min=1 max=99 code="quantity"` reports `quantity` with "must be at least 1" or "must be at most 99". Both are fixed text, never blank (`mesh_option_text`), a code never starts with `mesh_`, in any letter case, since that prefix is Mesh's own (`mesh_option_reserved_code`), and a line with none of `min=`, `max=` and `match=` cannot carry them (`mesh_model_attribute_rule`): a check is where a rule of your own, with its own message, goes.
 
 | Rule | Type | Code | Message |
 |:--|:--|:--|:--|
@@ -529,7 +529,7 @@ The atom after `check` names the rule and is the label the caller sees. Name wha
 | Option | Meaning |
 |:--|:--|
 | `that=` | A function returning a boolean |
-| `code=` | The caller-facing code, as text, on the issue rather than the error; write a number as a string (`code="42"`) |
+| `code=` | The caller-facing code, as text, on the issue rather than the error; write a number as a string (`code="42"`). It may not start with `mesh_`, in any letter case: every code Mesh emits does, so the build refuses it (`mesh_option_reserved_code`) |
 | `message=` | The sentence the caller sees: fixed text, or a function of the same arguments as `that=` that returns it |
 | `when=` | Apply this check only when the condition holds |
 | `details=` | A function returning data the caller receives on the issue, such as the reasons a task is not ready |
