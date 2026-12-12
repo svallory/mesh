@@ -721,20 +721,20 @@ export const EventNotification = T.Object({
 });
 
 /**
- * Why the engine ended a subscription on its own (PROTOCOL.md#subscriptions). `overflow`: the subscriber fell too far
- * behind, so the engine ended the stream rather than skip events. `unavailable`: this engine no longer delivers events
+ * Why the engine stopped a subscription on its own (PROTOCOL.md#subscriptions). `overflow`: the subscriber fell too far
+ * behind, so the engine stopped the stream rather than skip events. `unavailable`: this engine no longer delivers events
  * (another process took delivery over, or it is stopping). `error`: delivering failed in the engine.
  */
-export const SubscriptionEndReason = T.Union([T.Literal("overflow"), T.Literal("unavailable"), T.Literal("error")]);
+export const SubscriptionStopReason = T.Union([T.Literal("overflow"), T.Literal("unavailable"), T.Literal("error")]);
 
 /**
- * Notification the engine sends once when it ends a subscription on its own: after the last `events.event` of that
+ * Notification the engine sends once when it stops a subscription on its own: after the last `events.event` of that
  * subscription, and never after `events.unsubscribe` or a connection close. The connection stays open.
  */
-export const EndedNotification = T.Object({
+export const StoppedNotification = T.Object({
   jsonrpc: T.Literal("2.0"),
-  method: T.Literal("events.ended"),
-  params: T.Object({ subscriptionId: Id, reason: SubscriptionEndReason }),
+  method: T.Literal("events.stopped"),
+  params: T.Object({ subscriptionId: Id, reason: SubscriptionStopReason }),
 });
 
 // ---------------------------------------------------------------------------
@@ -822,7 +822,7 @@ export type Completion = Static<typeof Completion>;
 export type LateResult = Static<typeof LateResult>;
 export type EvidenceReference = Static<typeof EvidenceReference>;
 export type Event = Static<typeof Event>;
-export type SubscriptionEndReason = Static<typeof SubscriptionEndReason>;
+export type SubscriptionStopReason = Static<typeof SubscriptionStopReason>;
 export type ErrorData = Static<typeof ErrorData>;
 export type RpcError = Static<typeof RpcError>;
 export type HookFailure = Static<typeof HookFailure>;

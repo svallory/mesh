@@ -565,7 +565,7 @@ describe("event delivery in the daemon", () => {
     expect(subscriptionRows(db)).toEqual([]);
   }, TIMEOUT_MS);
 
-  test("a subscription Mesh ends on its own (its queue overflows) gets events.ended, is logged and its row dropped; the connection stays open", async () => {
+  test("a subscription Mesh stops on its own (its queue overflows) gets events.stopped, is logged and its row dropped; the connection stays open", async () => {
     const { socket, db } = scratch();
     // Bootstrap's three events are more than a queue of one holds, so the backlog overflows it at once.
     const engine = launch([TEST_DAEMON, socket, db], { MESH_TEST_DELIVERY_TIMING: JSON.stringify({ maxQueue: 1 }) });
@@ -573,11 +573,11 @@ describe("event delivery in the daemon", () => {
     const client = await connect(socket);
     const owner: string = (await client.call("workspace.get", {})).result!.owners[0].id;
     const { subscriptionId } = (await client.call("events.subscribe", { actor: owner, caller: "test", after: 0 })).result!;
-    await engine.logged(`subscription ${subscriptionId} ended on its own`);
+    await engine.logged(`subscription ${subscriptionId} stopped on its own`);
     expect(engine.err()).toContain("MESH_SUBSCRIPTION_OVERFLOW");
     await eventually(() => subscriptionRows(db).length === 0, "the overflowed subscription's row is gone");
-    await eventually(() => client.notifications.some((n) => n.method === "events.ended"), "events.ended arrived");
-    expect(client.notifications.filter((n) => n.params.subscriptionId === subscriptionId)).toEqual([{ method: "events.ended", params: { subscriptionId, reason: "overflow" } }]);
+    await eventually(() => client.notifications.some((n) => n.method === "events.stopped"), "events.stopped arrived");
+    expect(client.notifications.filter((n) => n.params.subscriptionId === subscriptionId)).toEqual([{ method: "events.stopped", params: { subscriptionId, reason: "overflow" } }]);
     // The same connection still answers.
     expect((await client.call("workspace.get", {})).result!.owners[0].id).toBe(owner);
     client.close();
