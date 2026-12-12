@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { offsetOf, originAt, type GeneratedFile } from "@meshfw/compiler";
 import type { Diagnostic } from "@meshfw/model";
+import type { CliCode } from "./diagnostics.ts";
 
 /**
  * `mesh check`: `tsc` over the project, its errors as Mesh diagnostics (bead mesh-k34s; design
@@ -20,8 +21,9 @@ export function findTsc(root: string): string | undefined {
   return undefined;
 }
 
+const CODE: CliCode = "mesh_cli_typecheck";
 const typecheck = (position: Diagnostic["position"], message: string): Diagnostic =>
-  ({ severity: "error", code: "mesh_cli_typecheck", message, position, hint: null });
+  ({ severity: "error", code: CODE, message, position, hint: null });
 
 /** A `tsc --pretty false` line: `path(line,column): error TS2322: message`. */
 const LINE = /^(.+?)\((\d+),(\d+)\): (error|warning|message) (TS\d+): (.*)$/;

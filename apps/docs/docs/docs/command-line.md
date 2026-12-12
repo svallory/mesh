@@ -68,7 +68,7 @@ The same shape is used for an unknown declaration, one the build does not implem
 
 ### The command line's own codes
 
-A failure the `mesh` command finds itself, rather than in an entity file, has a code of the `cli` category, `mesh_cli_<what>`, at line 1 of the file or path it is about. A usage mistake (an unknown command, a missing or extra argument) has no code: it prints one line and exits `2`.
+A failure the `mesh` command finds itself, rather than in an entity file, has a code of the `cli` category, `mesh_cli_<what>`, at line 1 of the file or path it is about (`mesh_cli_typecheck` is at the line of the error). A usage mistake (an unknown command, a missing or extra argument) has no code: it prints one line and exits `2`.
 
 | Code | Command | Raised when |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ A failure the `mesh` command finds itself, rather than in an entity file, has a 
 | `mesh_cli_events_no_data_layer` | `events` | The configured data adapter is not a data layer the command can open |
 | `mesh_cli_events_single_process` | `events adopt`, `events keep` | The configured bus does not declare `multi-process` |
 | `mesh_cli_events_threw` | `events` | The runtime refused the change (a live handler, a live process) or the database failed; the message says which |
+| `mesh_cli_typecheck` | `check` | `tsc` reported an error, placed where `tsc` put it or at the entity file's line it came from (see [check](#check)), or `tsc` could not run (no `tsconfig.json`, no `typescript` package) |
 
 ## The guard
 
