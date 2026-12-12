@@ -1,5 +1,6 @@
 import { lazyOperands, type ExprNode, type Expression } from "@meshfw/model";
 import { bindingsOf } from "./views/globals.ts";
+import type { CodeMap, CodeSegment } from "./origins.ts";
 
 /**
  * Prints an expression as TypeScript over `@meshfw/runtime`'s `expr` namespace (imported as
@@ -101,17 +102,44 @@ const NOTHING: NamedInTypes = { roots: [], values: [], types: [] };
 
 /** The whole function of one expression: `(s: Scope) => ...`. */
 export function printExpression(e: Expression, scopeType: string, boolean: boolean, async = false, entities: EntityLocals = NO_ENTITIES, inTypes: NamedInTypes = NOTHING, emitted: Emitted = emittedNothing(), returns = "", rootNames: readonly string[] = ROOTS): string {
+  return printMapped(e, scopeType, boolean, async, entities, inTypes, emitted, returns, rootNames).code;
+}
+
+/**
+ * `printExpression`, with where each range of the code came from in the authored text (`CodeMap`, bead mesh-k34s):
+ * authored characters map one to one, an edit's replacement to the edit's start (the member of `$self.body` to the
+ * member of `&body`), and everything Mesh wraps around the text, or a translated expression whole, to the function's
+ * start.
+ */
+export function printMapped(e: Expression, scopeType: string, boolean: boolean, async = false, entities: EntityLocals = NO_ENTITIES, inTypes: NamedInTypes = NOTHING, emitted: Emitted = emittedNothing(), returns = "", rootNames: readonly string[] = ROOTS): { code: string; map: CodeMap } {
   // The parameter is `_$s` unless the printed body reads it: an unused parameter fails `noUnusedParameters`.
   // `returns` is the return type a function must have (a `publish` step: `DomainEvent | Promise<DomainEvent>`).
   const withScope = (body: string) => `(${emitted.scope ? SCOPE : `_${SCOPE}`}: ${scopeType})${returns ? `: ${returns}` : ""} => ${body}`;
-  if (e.tree) return withScope(printTree(e.tree, boolean, emitted));
+  const whole = (code: string) => ({ code, map: { text: e.source, position: e.position, segments: [{ from: 0, to: code.length, source: 0, exact: false }] } });
+  if (e.tree) return whole(withScope(printTree(e.tree, boolean, emitted)));
   const plain = e.plain!;
-  let text = e.source;
-  for (const edit of [...plain.edits].sort((a, b) => b.from - a.from))
-    text = text.slice(0, edit.from) + edit.text + text.slice(edit.to);
+  // The edited text, and its segments relative to its own start.
+  let text = "";
+  const textSegments: CodeSegment[] = [];
+  const authoredRun = (from: number, to: number) => {
+    if (to > from) textSegments.push({ from: text.length, to: text.length + to - from, source: from, exact: true });
+    text += e.source.slice(from, to);
+  };
+  let read = 0;
+  for (const edit of [...plain.edits].sort((a, b) => a.from - b.from)) {
+    authoredRun(read, edit.from);
+    const member = edit.member !== undefined && edit.text.endsWith(edit.member) && e.source.slice(edit.to - edit.member.length, edit.to) === edit.member ? edit.member : "";
+    const head = edit.text.length - member.length;
+    if (head > 0) textSegments.push({ from: text.length, to: text.length + head, source: edit.from, exact: false });
+    if (member) textSegments.push({ from: text.length + head, to: text.length + edit.text.length, source: edit.to - member.length, exact: true });
+    text += edit.text;
+    read = edit.to;
+  }
+  authoredRun(read, e.source.length);
   // A `run` body may await: it is the one plain function that is async (a returned promise is awaited by the action).
   const authored = plain.method ? `function ${text}` : text;
   const fn = async && !/^\s*async\b/.test(authored) ? `async ${authored}` : authored;
+  const textAt = fn.length - text.length;
   // The scope names the function reads without its parameters binding them: the front end found the ones read as values
   // in the syntax tree, `typeNames` the ones read only in a type.
   // `rootNames` are the roots the scope holds, in the order a function binds them: a handler body's are `event` and `context`.
@@ -142,7 +170,15 @@ export function printExpression(e: Expression, scopeType: string, boolean: boole
     }).join("") +
     // An entity named as a type is its record type, as the barrel exports it with the value.
     inTypes.types.map((name) => `type ${name} = ${entities(name).record}; `).join("");
-  return withScope(`{ ${declare}return (${fn})(${e.takesScope || e.params.length ? SCOPE : ""}); }`);
+  const head = withScope(`{ ${declare}return (`);
+  const code = `${head}${fn})(${e.takesScope || e.params.length ? SCOPE : ""}); }`;
+  const start = head.length + textAt;
+  const segments: CodeSegment[] = [
+    { from: 0, to: start, source: 0, exact: false },
+    ...textSegments.map((segment) => ({ ...segment, from: segment.from + start, to: segment.to + start })),
+    { from: start + text.length, to: code.length, source: 0, exact: false },
+  ];
+  return { code, map: { text: e.source, position: e.position, segments } };
 }
 
 /** How the expressions file imports `cloneValue`, which a function that calls the global `structuredClone` binds under that name. */

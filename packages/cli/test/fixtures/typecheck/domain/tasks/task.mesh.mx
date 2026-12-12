@@ -1,0 +1,23 @@
+entity :Task
+  attributes
+    uuid :id primary-key
+    string :title
+    integer :size default=0
+  actions auto=[:read]
+    create :make
+      input
+        &title
+    update :finish
+      do
+        run({ self }) {
+          const words = self.title.split(" ")
+          const count: string = words.length
+          return count
+        }
+    update :round
+      do
+        set
+          &size=() => Math.round(&title)
+  policies
+    policy :open
+      authorize-if=() => true
