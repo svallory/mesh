@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { diagnostic, printDiagnostics, sortDiagnostics } from "../src/diagnostics.ts";
+import { CLI_CODES, diagnostic, printDiagnostics, sortDiagnostics } from "../src/diagnostics.ts";
 
 test("diagnostics sort by file, line, column, then message without mutating the input", () => {
   const at = (file: string, line: number, column: number, message: string) => ({
-    ...diagnostic(file, message), position: { file, line, column, offset: 0 },
+    ...diagnostic("mesh_cli_generated_stale", file, message), position: { file, line, column, offset: 0 },
   });
   const input = [at("z.mx", 1, 0, "a"), at("a.mx", 2, 1, "a"), at("a.mx", 1, 2, "a"),
     at("a.mx", 1, 0, "z"), at("a.mx", 1, 0, "a")];
@@ -11,14 +11,14 @@ test("diagnostics sort by file, line, column, then message without mutating the 
   expect(input[0]!.position.file).toBe("z.mx");
   const output: string[] = [];
   printDiagnostics(input, (text) => { output.push(text); });
-  expect(output.join("")).toBe("a.mx:1:1 error mesh_cli_failed a\na.mx:1:1 error mesh_cli_failed z\na.mx:1:3 error mesh_cli_failed a\na.mx:2:2 error mesh_cli_failed a\nz.mx:1:1 error mesh_cli_failed a\n5 errors, 0 warnings\n");
+  expect(output.join("")).toBe("a.mx:1:1 error mesh_cli_generated_stale a\na.mx:1:1 error mesh_cli_generated_stale z\na.mx:1:3 error mesh_cli_generated_stale a\na.mx:2:2 error mesh_cli_generated_stale a\nz.mx:1:1 error mesh_cli_generated_stale a\n5 errors, 0 warnings\n");
 });
 
 test("summary counts both severities after all diagnostics", () => {
   const output: string[] = [];
-  printDiagnostics([diagnostic("a.mx", "bad"), { ...diagnostic("b.mx", "notice"), severity: "warning" }],
+  printDiagnostics([diagnostic("mesh_cli_generated_stale", "a.mx", "bad"), { ...diagnostic("mesh_cli_generated_extra", "b.mx", "notice"), severity: "warning" }],
     (text) => { output.push(text); });
-  expect(output.join("")).toBe("a.mx:1:1 error mesh_cli_failed bad\nb.mx:1:1 warning mesh_cli_failed notice\n1 error, 1 warning\n");
+  expect(output.join("")).toBe("a.mx:1:1 error mesh_cli_generated_stale bad\nb.mx:1:1 warning mesh_cli_generated_extra notice\n1 error, 1 warning\n");
 });
 
 test("each line prints its own code: a Mesh error, a Mesh warning and an MX code, in the unchanged sort order", () => {
@@ -40,7 +40,19 @@ test("each line prints its own code: a Mesh error, a Mesh warning and an MX code
 
 test("a diagnostic that arrives without a code prints without one, and invents none", () => {
   const output: string[] = [];
-  const { code: _code, ...noCode } = diagnostic("a.mx", "odd");
+  const { code: _code, ...noCode } = diagnostic("mesh_cli_build_threw", "a.mx", "odd");
   printDiagnostics([noCode as never], (text) => { output.push(text); });
   expect(output.join("")).toBe("a.mx:1:1 error odd\n1 error, 0 warnings\n");
+});
+
+test("every CLI code is mesh_cli_<what>, lowercase words joined by _, and each says what it means", () => {
+  const codes = Object.entries(CLI_CODES);
+  expect(codes.length).toBeGreaterThan(10);
+  for (const [code, meaning] of codes) {
+    expect(code).toMatch(/^mesh_cli(_[a-z0-9]+)+$/);
+    expect(meaning.trim()).not.toBe("");
+  }
+  // The one generic code these replaced (ruling D76: no catch-all code) is gone.
+  expect(Object.hasOwn(CLI_CODES, "mesh_cli_failed")).toBe(false);
+  expect(diagnostic("mesh_cli_unknown_action", "mesh.config.ts", "x").code).toBe("mesh_cli_unknown_action");
 });

@@ -59,7 +59,7 @@ export async function runEvents(args: readonly string[], root: string, io: Io): 
     }
     return withLayer(root, io, "adopt", async (layer, multiProcess) => {
       if (!multiProcess) {
-        printDiagnostics([diagnostic("mesh.config.ts", "mesh events adopt applies to a project whose bus declares multi-process, such as localBus({ processes: \"many\" })")], io.stderr);
+        printDiagnostics([diagnostic("mesh_cli_events_single_process", "mesh.config.ts", "mesh events adopt applies to a project whose bus declares multi-process, such as localBus({ processes: \"many\" })")], io.stderr);
         return 1;
       }
       const adopted = await adoptByName(layer, name, { drop, multiProcess });
@@ -78,7 +78,7 @@ export async function runEvents(args: readonly string[], root: string, io: Io): 
     if (extra.length > 0) return usage(`Extra argument for mesh events keep; use ${KEEP}`);
     return withLayer(root, io, "keep", async (layer, multiProcess) => {
       if (!multiProcess) {
-        printDiagnostics([diagnostic("mesh.config.ts", "mesh events keep applies to a project whose bus declares multi-process, such as localBus({ processes: \"many\" })")], io.stderr);
+        printDiagnostics([diagnostic("mesh_cli_events_single_process", "mesh.config.ts", "mesh events keep applies to a project whose bus declares multi-process, such as localBus({ processes: \"many\" })")], io.stderr);
         return 1;
       }
       const change = await keepByValue(layer, keep, { multiProcess });
@@ -101,7 +101,7 @@ async function withLayer(root: string, io: Io, verb: string, action: Action): Pr
     if (!loaded.config || diagnostics.some((d) => d.severity === "error")) { printDiagnostics(diagnostics, io.stderr); return 1; }
     const data: unknown = loaded.config.data;
     if (!isDataLayer(data)) {
-      printDiagnostics([diagnostic("mesh.config.ts", `the data adapter "${loaded.config.data.name}" is not a data layer this command can open`)], io.stderr);
+      printDiagnostics([diagnostic("mesh_cli_events_no_data_layer", "mesh.config.ts", `the data adapter "${loaded.config.data.name}" is not a data layer this command can open`)], io.stderr);
       return 1;
     }
     layer = data;
@@ -109,7 +109,7 @@ async function withLayer(root: string, io: Io, verb: string, action: Action): Pr
     const multiProcess = loaded.config.events?.bus?.manifest.capabilities.includes("multi-process") === true;
     return await action(layer, multiProcess, io);
   } catch (cause) {
-    printDiagnostics([...diagnostics, diagnostic("mesh.config.ts", `events ${verb} failed: ${cause instanceof Error ? cause.message : String(cause)}`)], io.stderr);
+    printDiagnostics([...diagnostics, diagnostic("mesh_cli_events_threw", "mesh.config.ts", `events ${verb} failed: ${cause instanceof Error ? cause.message : String(cause)}`)], io.stderr);
     return 1;
   } finally {
     await layer?.close();

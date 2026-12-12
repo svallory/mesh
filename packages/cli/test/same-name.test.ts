@@ -91,7 +91,7 @@ describe("two entities named List in modules a and b", () => {
     expect(JSON.parse(b.stdout)).toMatchObject({ name: "List", fqn: "b.List", module: "b", file: "domain/b/list.mesh.mx", table: "b_list" });
     expect(a.stdout).not.toBe(b.stdout);
     expect(await mesh(root, "inspect", "List")).toEqual({
-      code: 1, stdout: "", stderr: 'mesh.config.ts:1:1 error mesh_cli_failed Entity name "List" is ambiguous. Did you mean a.List or b.List?\n1 error, 0 warnings\n',
+      code: 1, stdout: "", stderr: 'mesh.config.ts:1:1 error mesh_cli_ambiguous_entity Entity name "List" is ambiguous. Did you mean a.List or b.List?\n1 error, 0 warnings\n',
     });
   }, 30_000);
 

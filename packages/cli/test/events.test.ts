@@ -954,10 +954,10 @@ describe("mesh events forget", () => {
     expect(await mesh(dir, "events", "forget", "crashed")).toEqual({ code: 0, stdout: "forgot the subscription crashed, which was at position 6\n", stderr: "" });
     const running = await mesh(dir, "events", "forget", "running");
     expect(running.code).toBe(1);
-    expect(running.stderr).toContain('events forget failed: The handler "running" is registered by the live deliverer (generation 3), so its progress is not dropped');
+    expect(running.stderr).toContain('error mesh_cli_events_threw events forget failed: The handler "running" is registered by the live deliverer (generation 3), so its progress is not dropped');
     const open = await mesh(dir, "events", "forget", "open");
     expect(open.code).toBe(1);
-    expect(open.stderr).toContain('events forget failed: The subscription "open" is open in the deliverer\'s process (generation 3); close it there first');
+    expect(open.stderr).toContain('error mesh_cli_events_threw events forget failed: The subscription "open" is open in the deliverer\'s process (generation 3); close it there first');
     const both = await mesh(dir, "events", "forget", "both");
     expect(both.code).toBe(1);
     expect(both.stderr).toContain('The name "both" is held by a handler\'s progress row and by a subscription\'s row');
@@ -989,10 +989,10 @@ describe("mesh events forget", () => {
     await layer.close();
     const running = await mesh(dir, "events", "forget", "running");
     expect(running.code).toBe(1);
-    expect(running.stderr).toContain('events forget failed: The handler "running" is registered by a live process (pid 4242 on host api-1), so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart every process first');
+    expect(running.stderr).toContain('error mesh_cli_events_threw events forget failed: The handler "running" is registered by a live process (pid 4242 on host api-1), so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart every process first');
     const open = await mesh(dir, "events", "forget", "open");
     expect(open.code).toBe(1);
-    expect(open.stderr).toContain('events forget failed: The subscription "open" is open in a live process (pid 4242 on host api-1); close it there first');
+    expect(open.stderr).toContain('error mesh_cli_events_threw events forget failed: The subscription "open" is open in a live process (pid 4242 on host api-1); close it there first');
     // the lease and the owner name a process with no row: a crash's leftovers
     expect(await mesh(dir, "events", "forget", "removed")).toEqual({ code: 0, stdout: "forgot the handler removed, which was at position 2\n", stderr: "" });
     expect(await mesh(dir, "events", "forget", "crashed")).toEqual({ code: 0, stdout: "forgot the subscription crashed, which was at position 6\n", stderr: "" });
@@ -1050,13 +1050,13 @@ describe("mesh events adopt and mesh events keep", () => {
     await live();
     const listed = await mesh(dir, "events", "adopt", "h", "--drop", "billing.InvoicePaid");
     expect(listed.code).toBe(1);
-    expect(listed.stderr).toContain('events adopt failed: billing.InvoicePaid is listed for "h" by a live process (pid 4242 on host api-1), so it is not dropped: stop that process first');
+    expect(listed.stderr).toContain('error mesh_cli_events_threw events adopt failed: billing.InvoicePaid is listed for "h" by a live process (pid 4242 on host api-1), so it is not dropped: stop that process first');
     const absent = await mesh(dir, "events", "adopt", "h", "--drop", "billing.Nothing");
     expect(absent.code).toBe(1);
-    expect(absent.stderr).toContain('events adopt failed: billing.Nothing is not in the registered union of "h" (billing.InvoicePaid, billing.InvoiceVoided), so there is nothing to drop');
+    expect(absent.stderr).toContain('error mesh_cli_events_threw events adopt failed: billing.Nothing is not in the registered union of "h" (billing.InvoicePaid, billing.InvoiceVoided), so there is nothing to drop');
     const nobody = await mesh(dir, "events", "adopt", "nobody");
     expect(nobody.code).toBe(1);
-    expect(nobody.stderr).toContain('events adopt failed: No live process registers the handler "nobody", so there is no list to adopt: if it was removed, drop its progress with `mesh events forget nobody`');
+    expect(nobody.stderr).toContain('error mesh_cli_events_threw events adopt failed: No live process registers the handler "nobody", so there is no list to adopt: if it was removed, drop its progress with `mesh events forget nobody`');
     expect(await union()).toEqual(["billing.InvoicePaid", "billing.InvoiceVoided"]);
     await live();
     // --drop repeats; an event named twice is dropped once.
@@ -1074,7 +1074,7 @@ describe("mesh events adopt and mesh events keep", () => {
     await live("all");
     const refused = await mesh(dir, "events", "keep", "until-delivered");
     expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain('events keep failed: The process pid 4242 on host api-1 delivers with keep: "all", so the recorded keep stays "all": stop it, or change its configuration, first');
+    expect(refused.stderr).toContain('error mesh_cli_events_threw events keep failed: The process pid 4242 on host api-1 delivers with keep: "all", so the recorded keep stays "all": stop it, or change its configuration, first');
     const open = await layer();
     await open.transaction((tx) => tx.deleteProcess!(LIVE));
     await open.close();
@@ -1086,10 +1086,10 @@ describe("mesh events adopt and mesh events keep", () => {
     await writeFile(join(dir, "mesh.config.ts"), CONFIG_FILE);
     const adopt = await mesh(dir, "events", "adopt", "h");
     expect(adopt.code).toBe(1);
-    expect(adopt.stderr).toContain('mesh events adopt applies to a project whose bus declares multi-process, such as localBus({ processes: "many" })');
+    expect(adopt.stderr).toContain('error mesh_cli_events_single_process mesh events adopt applies to a project whose bus declares multi-process, such as localBus({ processes: "many" })');
     const keep = await mesh(dir, "events", "keep", "all");
     expect(keep.code).toBe(1);
-    expect(keep.stderr).toContain('mesh events keep applies to a project whose bus declares multi-process, such as localBus({ processes: "many" })');
+    expect(keep.stderr).toContain('error mesh_cli_events_single_process mesh events keep applies to a project whose bus declares multi-process, such as localBus({ processes: "many" })');
   }, 30_000);
 
   test("a usage mistake is exit 2 and touches nothing", async () => {

@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { join } from "node:path";
 import { EmitError, explainAction, RESERVED_COMMAND_WORDS, buildEmitters, generatedImportDiagnostics, generateFiles, loadAdapterBuild, loadConfig, loadProject, resolveName, stableJsonStringify, writeGeneratedFiles, writeProjectTsconfig, DEFAULT_TARGET, type AdapterBuild, type ResolvedConfig } from "@meshfw/compiler";
 import type { Diagnostic } from "@meshfw/model";
-import { compareText, diagnostic, printDiagnostics } from "./diagnostics.ts";
+import { compareText, diagnostic, printDiagnostics, type CliCode } from "./diagnostics.ts";
 import { runEvents } from "./events.ts";
 import { exportGenerators } from "./export.ts";
 import { checkGeneratedFiles, projectPath } from "./guard.ts";
@@ -100,12 +100,12 @@ export async function runCli(args: string[], root = process.cwd(), io = {
         const files = await generateFiles({ config, document: built.document }, adapter.build);
         if (command.kind === "explain") {
           const resolved = resolveName(built.document, command.entity!);
-          if (resolved.kind !== "found") diagnostics.push(diagnostic("mesh.config.ts", resolved.message));
+          if (resolved.kind !== "found") diagnostics.push(diagnostic(unresolved(resolved.kind), "mesh.config.ts", resolved.message));
           else {
             const entity = resolved.entity;
             const plan = explainAction(entity, command.action!, built.document, config.data.capabilities?.capabilities ?? []);
             if (plan) json = `${plan.join("\n")}\n`;
-            else diagnostics.push(diagnostic("mesh.config.ts", `Unknown action "${command.action}" of ${entity.fqn}; known actions: ${effectiveNames(entity).join(", ")}`));
+            else diagnostics.push(diagnostic("mesh_cli_unknown_action", "mesh.config.ts", `Unknown action "${command.action}" of ${entity.fqn}; known actions: ${effectiveNames(entity).join(", ")}`));
           }
         } else if (command.kind === "inspect") {
           if (command.entity === undefined) {
@@ -116,7 +116,7 @@ export async function runCli(args: string[], root = process.cwd(), io = {
           } else {
             const resolved = resolveName(built.document, command.entity);
             if (resolved.kind === "found") json = `${stableJsonStringify(resolved.entity)}\n`;
-            else diagnostics.push(diagnostic("mesh.config.ts", resolved.message));
+            else diagnostics.push(diagnostic(unresolved(resolved.kind), "mesh.config.ts", resolved.message));
           }
         } else {
           errorFile = projectPath(root, config.output);
@@ -136,9 +136,9 @@ export async function runCli(args: string[], root = process.cwd(), io = {
     else if (cause instanceof Error && "path" in cause && typeof cause.path === "string" && "code" in cause) {
       // Filesystem exception prose embeds absolute paths. Use its structured
       // identity and code, not that prose, for Mesh's own output diagnostics.
-      diagnostics.push(diagnostic(projectPath(root, cause.path),
+      diagnostics.push(diagnostic("mesh_cli_generated_access", projectPath(root, cause.path),
         `Cannot access generated path (${String(cause.code)}); fix the output path or permissions and rebuild`));
-    } else diagnostics.push(diagnostic(errorFile,
+    } else diagnostics.push(diagnostic("mesh_cli_build_threw", errorFile,
       `Build failed: ${cause instanceof Error ? cause.message : String(cause)}`));
   }
   printDiagnostics(diagnostics, io.stderr);
@@ -147,6 +147,9 @@ export async function runCli(args: string[], root = process.cwd(), io = {
   if (wroteTsconfig !== undefined) io.stdout(`wrote tsconfig.json (target ${wroteTsconfig})\n`);
   return 0;
 }
+
+/** The code of an entity name that `resolveName` did not resolve. */
+const unresolved = (kind: "unknown" | "ambiguous"): CliCode => kind === "ambiguous" ? "mesh_cli_ambiguous_entity" : "mesh_cli_unknown_entity";
 
 function effectiveNames(entity: { actions: { name: string }[]; auto: string[] }): string[] {
   return [...entity.actions.map((action) => action.name), ...entity.auto].sort(compareText);
@@ -169,9 +172,9 @@ async function runExport(root: string, io: { stdout: (text: string) => void; std
     }
   } catch (cause) {
     const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : null;
-    diagnostics.push(diagnostic(".mesh-generators", code
-      ? `Export failed (${code}); fix the permissions of .mesh-generators/ and export again`
-      : `Export failed: ${cause instanceof Error ? cause.message : String(cause)}`));
+    diagnostics.push(code
+      ? diagnostic("mesh_cli_export_access", ".mesh-generators", `Export failed (${code}); fix the permissions of .mesh-generators/ and export again`)
+      : diagnostic("mesh_cli_export_threw", ".mesh-generators", `Export failed: ${cause instanceof Error ? cause.message : String(cause)}`));
   }
   printDiagnostics(diagnostics, io.stderr);
   if (diagnostics.some((d) => d.severity === "error")) return 1;
@@ -227,7 +230,7 @@ async function runAdapterCommand(args: string[], root: string, io: Io): Promise<
       const known = names.some((candidate) => candidate.split(" ")[0] === args[0]);
       if (!known && args[0] !== "db") { io.stderr(`Unknown command "${args[0]}"; use mesh --help\n`); return 2; }
       const asked = args.slice(0, 2).filter((word) => !word.startsWith("-")).join(" ");
-      printDiagnostics([diagnostic("mesh.config.ts", `the data adapter "${config.data.name}" does not provide "${asked}"`)], io.stderr);
+      printDiagnostics([diagnostic("mesh_cli_adapter_command_unknown", "mesh.config.ts", `the data adapter "${config.data.name}" does not provide "${asked}"`)], io.stderr);
       return 1;
     }
     const built = await loadProject(config);
@@ -242,7 +245,7 @@ async function runAdapterCommand(args: string[], root: string, io: Io): Promise<
     return await build.commands![name]!({ projectRoot: config.root, config, args: args.slice(name.split(" ").length), stdout: io.stdout, stderr: io.stderr });
   } catch (cause) {
     if (cause instanceof EmitError) diagnostics.push(cause.diagnostic);
-    else diagnostics.push(diagnostic("mesh.config.ts", `${args.slice(0, 2).join(" ")} failed: ${cause instanceof Error ? cause.message : String(cause)}`));
+    else diagnostics.push(diagnostic("mesh_cli_adapter_command_threw", "mesh.config.ts", `${args.slice(0, 2).join(" ")} failed: ${cause instanceof Error ? cause.message : String(cause)}`));
     printDiagnostics(diagnostics, io.stderr);
     return 1;
   }
