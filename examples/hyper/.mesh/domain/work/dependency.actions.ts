@@ -262,6 +262,7 @@ export function bindDependency(
               const $value = await $expressions["add.step.0.set.createdBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &createdBy (src/domain/work/dependency.mesh.mx:53:22) produced no value, and the relationship createdBy is required",
                 );
               $changes.createdById = $record.createdById = $value;
@@ -312,6 +313,7 @@ export function bindDependency(
             const $result = await tx.selectByKey(tables.dependencies, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Dependency#add: a step after the write deleted the row this action returns",
               );
             return $result as Dependency;

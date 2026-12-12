@@ -72,7 +72,7 @@ export function {{ readsBindName }}(layer: $DataLayer, {{ readsOptionsName }}: $
     async {{ body.name }}{{ body.generics }}(input: {{ body.inputType }}{{ body.contextParam }}): $Promise<{{ body.returnType }}> {
       @if(body.unsupported)
       await $castInput(layer, {{ body.validator }}, input);
-      return $failJoined(layer, new $FrameworkError({{ body.unsupported }}));
+      return $failJoined(layer, new $FrameworkError("mesh_query_unavailable", {{ body.unsupported }}));
       @else
       @if(body.usesParsed)~
       // enter, cast: only the declared input passes; a failed cast inside a transaction fails it. The read action casts it
@@ -118,7 +118,7 @@ export function {{ bindName }}(layer: $DataLayer, {{ optionsName }}: $BindOption
       @else
       @if(method.unsupported)
       await $castInput(layer, {{ method.validator }}, input);
-      return $failJoined(layer, new $FrameworkError({{ method.unsupported }}));
+      return $failJoined(layer, new $FrameworkError("mesh_query_unavailable", {{ method.unsupported }}));
       @else
       @if(method.usesParsed)~
       // enter, cast: the call arrives with its context, and only the declared input passes; a failed cast inside a transaction fails it

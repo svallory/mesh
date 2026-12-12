@@ -45,16 +45,16 @@ describe("redisOutlet's options", () => {
     ["an onError that is no function", { ...base, onError: "log" }, `redisOutlet: onError is the function called with each Redis error and with the reason the outlet stopped, and is "log"`],
   ])("%s is a FrameworkError", async (_what, options, message) => {
     const { binding } = await freshBinding(project());
-    expect(await rejection(redisOutlet(binding, options as RedisOutletOptions))).toEqual(new FrameworkError(message));
+    expect(await rejection(redisOutlet(binding, options as RedisOutletOptions))).toEqual(new FrameworkError("mesh_config_invalid_option", message));
   });
 
   test("an event the domain does not declare is refused, naming the nearest declared FQN, before Redis is reached", async () => {
     const { binding } = await freshBinding(project());
     // The URL names no server: the check comes first.
     const options = { ...base, url: "redis://127.0.0.1:1" };
-    expect(await rejection(redisOutlet(binding, { ...options, events: ["billing.InvoicePayed"] }))).toEqual(new FrameworkError(
+    expect(await rejection(redisOutlet(binding, { ...options, events: ["billing.InvoicePayed"] }))).toEqual(new FrameworkError("mesh_outlet_unknown_event", 
       `redisOutlet: events lists "billing.InvoicePayed", which is not a declared event: did you mean ${PAID}? The project declares ${DRAFTED}, ${PAID}`));
-    expect(await rejection(redisOutlet(binding, { ...options, events: [PAID, "shipping.Parcel"] }))).toEqual(new FrameworkError(
+    expect(await rejection(redisOutlet(binding, { ...options, events: [PAID, "shipping.Parcel"] }))).toEqual(new FrameworkError("mesh_outlet_unknown_event", 
       `redisOutlet: events lists "shipping.Parcel", which is not a declared event. The project declares ${DRAFTED}, ${PAID}`));
   });
 
@@ -85,7 +85,7 @@ describe("redisOutlet's options", () => {
   });
 
   test("a value bind() did not make is refused", async () => {
-    expect(await rejection(redisOutlet({} as never, base))).toEqual(new FrameworkError("Not a binding made by bind()"));
+    expect(await rejection(redisOutlet({} as never, base))).toEqual(new FrameworkError("mesh_usage_invalid_argument", "Not a binding made by bind()"));
   });
 });
 
@@ -204,8 +204,8 @@ describeServer("redisOutlet against Redis", () => {
     await newer.binding.deliver();
     const reason = await outlet.done;
     const message = `redisOutlet: the stream ${stream} holds entries this outbox did not write (its top id is at or above position 2, and entry 2-0 is the event ${kept!.fields.id} (${PAID})); a restored or reset database, or two applications on one stream key: use a new stream key`;
-    expect(reason).toEqual(new FrameworkError(message));
-    expect(errors).toEqual([new FrameworkError(message)]);
+    expect(reason).toEqual(new FrameworkError("mesh_outlet_foreign_stream", message));
+    expect(errors).toEqual([new FrameworkError("mesh_outlet_foreign_stream", message)]);
     expect(await position(newer.binding, outlet.name)).toBe(0);
     expect(await entries(client, stream)).toEqual([kept!]);
     // The stop closed the client without close().
@@ -221,7 +221,7 @@ describeServer("redisOutlet against Redis", () => {
     const outlet = await redisOutlet(binding, { url: redisUrl!, stream, events: [PAID], maxLength: 1000, onError: () => undefined });
     await paid();
     await binding.deliver();
-    expect(await outlet.done).toEqual(new FrameworkError(
+    expect(await outlet.done).toEqual(new FrameworkError("mesh_outlet_foreign_stream", 
       `redisOutlet: the stream ${stream} holds entries this outbox did not write (its top id is at or above position 2, and entry 2-0 is missing); a restored or reset database, or two applications on one stream key: use a new stream key`));
     expect(await position(binding, outlet.name)).toBe(0);
   });
@@ -349,7 +349,7 @@ describeServer("redisOutlet against Redis", () => {
     const { binding } = await freshBinding(project());
     const stream = key("twice");
     const outlet = await redisOutlet(binding, { url: redisUrl!, stream, events: [PAID], maxLength: 1000 });
-    expect(await rejection(redisOutlet(binding, { url: redisUrl!, stream, events: [PAID], maxLength: 1000 }))).toEqual(new FrameworkError(
+    expect(await rejection(redisOutlet(binding, { url: redisUrl!, stream, events: [PAID], maxLength: 1000 }))).toEqual(new FrameworkError("mesh_delivery_name_in_use", 
       `A subscription named "outlet:redis:${stream}" is open in this process already: two readers acknowledging under one row would pass each other's rows`));
     await outlet.close();
   });

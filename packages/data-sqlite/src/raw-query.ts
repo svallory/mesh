@@ -33,7 +33,7 @@ function unbindable(value: unknown): string | undefined {
 export function bindable(values: readonly unknown[]): SQLQueryBindings[] {
   return values.map((value, index) => {
     const kind = unbindable(value);
-    if (kind !== undefined) throw new FrameworkError(`A raw query's value number ${index + 1} is ${kind}, which @meshfw/data-sqlite cannot bind`);
+    if (kind !== undefined) throw new FrameworkError("mesh_query_raw_refused", `A raw query's value number ${index + 1} is ${kind}, which @meshfw/data-sqlite cannot bind`);
     if (value instanceof Date) return value.getTime();
     if (typeof value === "boolean") return value ? 1 : 0;
     return value as SQLQueryBindings;
@@ -47,10 +47,10 @@ const WORD_PART = /[A-Za-z0-9_$\u0080-￿]/;
 const PARAMETER_NAME = /[A-Za-z0-9_$\u0080-￿]/;
 const DIGIT = /[0-9]/;
 
-const firstWord = (what: string) => new FrameworkError(`A raw query runs one select, with or values statement, and this one ${what}`);
-const textParameter = (token: string) => new FrameworkError(`A raw query's text holds the parameter ${token}: every value goes in a \${…}, never in the text`);
+const firstWord = (what: string) => new FrameworkError("mesh_query_raw_refused", `A raw query runs one select, with or values statement, and this one ${what}`);
+const textParameter = (token: string) => new FrameworkError("mesh_query_raw_refused", `A raw query's text holds the parameter ${token}: every value goes in a \${…}, never in the text`);
 const quotedValue = (n: number) =>
-  new FrameworkError(`A raw query's \${…} number ${n} stands inside a quoted string, a quoted name or a comment, where it would not be bound: put it outside the quotes, as in lower(title) like \${pattern}`);
+  new FrameworkError("mesh_query_raw_refused", `A raw query's \${…} number ${n} stands inside a quoted string, a quoted name or a comment, where it would not be bound: put it outside the quotes, as in lower(title) like \${pattern}`);
 
 /**
  * The statement's text for SQLite: the pieces joined with `?`, lexed as one text. Not a SQL parser: it knows the token
@@ -105,7 +105,7 @@ export function sqliteText(statement: RawStatement): string {
     if (end >= 0) {
       noneInside(at + 1, end);
       if (first) throw firstWord(comment ? "starts with a comment" : `starts with ${char}`);
-      if (ended && !comment) throw new FrameworkError("A raw query runs one statement, and its text holds a second one after \";\"");
+      if (ended && !comment) throw new FrameworkError("mesh_query_raw_refused", "A raw query runs one statement, and its text holds a second one after \";\"");
       at = end;
       continue;
     }
@@ -115,7 +115,7 @@ export function sqliteText(statement: RawStatement): string {
       at++;
       continue;
     }
-    if (ended) throw new FrameworkError("A raw query runs one statement, and its text holds a second one after \";\"");
+    if (ended) throw new FrameworkError("mesh_query_raw_refused", "A raw query runs one statement, and its text holds a second one after \";\"");
     if (WORD_START.test(char)) {
       let stop = at + 1;
       while (stop < text.length && WORD_PART.test(text[stop]!)) stop++;
@@ -180,11 +180,11 @@ export function rawQuery(connection: Database, statement: RawStatement, lex: (st
   try {
     // `prepare`, not `query`: `query` keeps every distinct text cached for the connection's life.
     prepared = connection.prepare(text);
-    if (prepared.paramsCount !== values.length) throw new FrameworkError("A raw query's text holds a parameter the adapter did not place: every value goes in a ${…}, never in the text");
+    if (prepared.paramsCount !== values.length) throw new FrameworkError("mesh_query_raw_refused", "A raw query's text holds a parameter the adapter did not place: every value goes in a ${…}, never in the text");
     const seen = new Set<string>();
     for (const name of prepared.columnNames) {
       if (seen.has(name))
-        throw new FrameworkError(`A raw query's result names the column ${name} twice, and a row keeps one value per name: give each column its own alias`);
+        throw new FrameworkError("mesh_query_raw_refused", `A raw query's result names the column ${name} twice, and a row keeps one value per name: give each column its own alias`);
       seen.add(name);
     }
     // Per statement: the connection reads integers as numbers, which rounds one beyond 2^53.
@@ -193,13 +193,13 @@ export function rawQuery(connection: Database, statement: RawStatement, lex: (st
     rows = prepared.all(...values) as Record<string, unknown>[];
   } catch (cause) {
     if (cause instanceof MeshError || coded(cause, "SQLITE_BUSY", "SQLITE_LOCKED")) throw cause;
-    if (coded(cause, "SQLITE_READONLY")) throw new FrameworkError("A raw query cannot write: the database refused the statement as a write", { cause });
-    throw new FrameworkError(databaseMessage(cause instanceof Error ? cause.message : String(cause), bound), { cause });
+    if (coded(cause, "SQLITE_READONLY")) throw new FrameworkError("mesh_query_raw_refused", "A raw query cannot write: the database refused the statement as a write", { cause });
+    throw new FrameworkError("mesh_database_failed", databaseMessage(cause instanceof Error ? cause.message : String(cause), bound), { cause });
   } finally {
     prepared?.finalize();
     connection.run("PRAGMA query_only = OFF");
   }
-  if (!connection.inTransaction) throw new FrameworkError("A raw query ended the transaction it ran in: the data layer's connection is in an unknown state");
+  if (!connection.inTransaction) throw new FrameworkError("mesh_database_unusable", "A raw query ended the transaction it ran in: the data layer's connection is in an unknown state");
   for (const row of rows)
     for (const [name, value] of Object.entries(row))
       if (typeof value === "bigint" && Number.isSafeInteger(Number(value)))

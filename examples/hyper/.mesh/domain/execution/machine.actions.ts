@@ -452,7 +452,7 @@ export function bindMachine(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/execution/machine.mesh.mx", line: 52, column: 9 },
@@ -596,7 +596,7 @@ export function bindMachine(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/execution/machine.mesh.mx", line: 64, column: 9 },

@@ -328,12 +328,12 @@ function typeScriptTarget(value: unknown, fail: (field: string, message: string,
 
 /**
  * The checks of the `events` key (spec, Events and commands, "Configuration and the events module"), each a
- * `MESH_EVENTS_CONFIG`: an object whose `keep` is one of its values, a period of whole days or a rule per event (`keepProblem`, which refuses a period and the per-event form on a bus that delivers from several processes; `eventsDiagnostics` checks the per-event form's names against the declared events), whose `load` is a function, whose `bus` is an event
+ * `mesh_config_events`: an object whose `keep` is one of its values, a period of whole days or a rule per event (`keepProblem`, which refuses a period and the per-event form on a bus that delivers from several processes; `eventsDiagnostics` checks the per-event form's names against the declared events), whose `load` is a function, whose `bus` is an event
  * bus, whose `requires` lists capabilities, and whose `renamed` is an object of non-empty former FQNs to non-empty event
  * names (`renamedShapeProblems`; `eventsDiagnostics` checks it against the declared events).
  */
 function checkEvents(events: unknown, at: (field: string) => Diagnostic["position"], diagnostics: Diagnostic[]): void {
-  const fail = (field: string, message: string, fix: string) => diagnostics.push(error("MESH_EVENTS_CONFIG", message, at(field), fix));
+  const fail = (field: string, message: string, fix: string) => diagnostics.push(error("mesh_config_events", message, at(field), fix));
   if (!record(events)) {
     fail("events", "Configuration field `events` must be an object", "Set events: { bus, load, keep, requires, renamed }; bus is needed once an event is declared");
     return;

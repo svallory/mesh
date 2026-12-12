@@ -253,7 +253,7 @@ export async function acceptedSubmissionOf(taskId: string, submissionId: string)
   const [submission] = await Mesh.privileged(Submission).read({ filter: { id: { eq: submissionId } } });
   const named = await Mesh.privileged(Completion).read({ filter: { submissionId: { eq: submissionId } }, limit: 1 });
   if (!submission || submission.taskId !== taskId || submission.state !== "accepted" || named.length > 0)
-    throw new FrameworkError(`a review-accepted completion of Task ${taskId} names submission ${submissionId}, which is not an accepted submission of that Task that no completion names yet`);
+    throw new FrameworkError("mesh_usage_wrong_state", `a review-accepted completion of Task ${taskId} names submission ${submissionId}, which is not an accepted submission of that Task that no completion names yet`);
   return submission.id;
 }
 
@@ -543,6 +543,6 @@ export async function reviewsSubmissionOf(submissionId: string, actorId: string)
  */
 export async function taskOfSubmission(submissionId: string): Promise<string> {
   const [submission] = await Mesh.privileged(Submission).read({ filter: { id: { eq: submissionId } }, limit: 1 });
-  if (submission === undefined) throw new FrameworkError(`submission ${submissionId} not found`);
+  if (submission === undefined) throw new FrameworkError("mesh_usage_invalid_argument", `submission ${submissionId} not found`);
   return submission.taskId;
 }

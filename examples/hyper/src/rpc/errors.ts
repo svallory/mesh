@@ -135,9 +135,18 @@ function asDetails(value: unknown): Readonly<Record<string, unknown>> | undefine
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
+/**
+ * The spec's check id of an issue: the issue's own code, which the port's checks write as the spec's ids, except the
+ * issue of a `lock &version` step, whose code is Mesh's (`expected_version`, label `lock`): on the wire it is the
+ * spec's `expected-version` (PROTOCOL.md:255). Mesh's codes never reach the wire as they are.
+ */
+function checkOf(issue: Issue): string {
+  return issue.label === "lock" && issue.code === "expected_version" ? "expected-version" : issue.code!;
+}
+
 function failureOf(issue: Issue): Failure {
   const details = asDetails(issue.details);
-  return { check: issue.code!, reason: issue.message, ...(details ? { details } : {}) };
+  return { check: checkOf(issue), reason: issue.message, ...(details ? { details } : {}) };
 }
 
 function schemaFailure(path: readonly (string | number)[], message: string): Failure {
@@ -164,7 +173,7 @@ function invalidInput(error: InvalidInputError): RpcError | undefined {
       check: "exists", reason: `no evidence-reference with id ${id}; record it with evidence-reference.record first`, details: { recordType: "evidence-reference", id },
     })));
   }
-  if (error.issues.some((issue) => !contentChecks.has(issue.code!))) return undefined;
+  if (error.issues.some((issue) => !contentChecks.has(checkOf(issue)))) return undefined;
   const failures = error.issues.map(failureOf);
   const code = failures.some((failure) => failure.check === "expected-version") ? specCodes.versionConflict : specCodes.ruleViolation;
   return rejection(code, "content", failures);
@@ -269,7 +278,7 @@ function cursorAhead(error: CursorAheadError): RpcError {
 
 /**
  * The `error` option of `serve`. The server's own `-32601` and `-32602` get a phase and failures like every other
- * rejection, and so does a cursor above the log's head (`MESH_CURSOR_AHEAD`); any other `RpcError` is already in the
+ * rejection, and so does a cursor above the log's head (`mesh_outbox_cursor_ahead`); any other `RpcError` is already in the
  * spec's shape; anything else is rethrown, which the server answers `-32603` and logs.
  */
 export function wireError(error: unknown, call: Call): ErrorObject {

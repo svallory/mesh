@@ -221,8 +221,8 @@ export function outboxConformance(makeLayer: () => Promise<OutboxFixture>, manif
         // On SQLite the second may get the lock once the first commits, within its wait; read 2 comes after both settle.
         const besideOutcome = await beside;
         const r2 = await read(0, 100);
-        assert(besideOutcome === "committed" || (besideOutcome instanceof MeshError && besideOutcome.code === "MESH_DATABASE_BUSY"),
-          `the transaction beside the open one either commits or is MESH_DATABASE_BUSY, and gave ${String(besideOutcome)}`);
+        assert(besideOutcome === "committed" || (besideOutcome instanceof MeshError && besideOutcome.code === "mesh_database_busy"),
+          `the transaction beside the open one either commits or is mesh_database_busy, and gave ${String(besideOutcome)}`);
         const top = Math.max(0, ...positions(r1));
         const seen = new Set(positions(r1));
         const skipped = positions(r2).filter((position) => position < top && !seen.has(position));
@@ -308,7 +308,7 @@ export function retentionConformance(makeLayer: () => Promise<OutboxFixture>): R
     "dead letters: a written failure reads back whole, with its own id, the handler, the error and the database's failedAt": withLayer(async (layer) => {
       const row = outboxRow(7, { causedBy: "00000000-0000-7000-8000-00000000beef" });
       const before = Date.now();
-      await write(layer, failureOf(42, row, "receipts", { code: "MESH_FORBIDDEN", message: "denied" }));
+      await write(layer, failureOf(42, row, "receipts", { code: "mesh_access_forbidden", message: "denied" }));
       const [read1, ...rest] = await read(layer, "receipts", null, 10);
       assert(read1 !== undefined && rest.length === 0, "one failure was written and one is to be read");
       assert(Number.isSafeInteger(read1.failure) && read1.failure > 0, `failure is the row's id, a positive whole number, and is ${String(read1.failure)}`);
@@ -316,7 +316,7 @@ export function retentionConformance(makeLayer: () => Promise<OutboxFixture>): R
         && read1.action === row.action && read1.causedBy === row.causedBy && JSON.stringify(read1.key) === JSON.stringify(row.key)
         && JSON.stringify(read1.metadata) === JSON.stringify(row.metadata) && JSON.stringify(read1.payload) === JSON.stringify(row.payload)
         && read1.occurredAt instanceof Date && read1.occurredAt.getTime() === row.occurredAt.getTime(), `the failure read back as ${JSON.stringify(read1)}`);
-      assert(read1.error.code === "MESH_FORBIDDEN" && read1.error.message === "denied", `error read back as ${JSON.stringify(read1.error)}`);
+      assert(read1.error.code === "mesh_access_forbidden" && read1.error.message === "denied", `error read back as ${JSON.stringify(read1.error)}`);
       assert(read1.failedAt instanceof Date && Math.abs(read1.failedAt.getTime() - before) < 60_000, `failedAt is the database's clock now, and is ${String(read1.failedAt)}`);
       await write(layer, failureOf(43, outboxRow(8), "receipts", { code: null, message: "plain" }));
       const second = (await read(layer, "receipts", null, 10))[1]!;

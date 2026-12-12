@@ -231,7 +231,7 @@ export async function serve<C, T extends Record<string, unknown>>(options: Serve
       },
     });
   } catch (error) {
-    throw new FrameworkError(`cannot listen on the Unix socket ${settings.socket}: ${describe(error)}`, { cause: error });
+    throw new FrameworkError("mesh_rpc_socket_unavailable", `cannot listen on the Unix socket ${settings.socket}: ${describe(error)}`, { cause: error });
   } finally {
     process.umask(umask);
   }
@@ -323,10 +323,10 @@ async function dispatch<C>(
 async function validate<P>(schema: StandardSchemaV1<unknown, P>, value: unknown, message: string): Promise<P> {
   const result = await schema["~standard"].validate(value);
   if (typeof result !== "object" || result === null || !("value" in result || "issues" in result)) {
-    throw new FrameworkError("Malformed Standard Schema result: expected an object containing value or issues");
+    throw new FrameworkError("mesh_usage_invalid_schema_result", "Malformed Standard Schema result: expected an object containing value or issues");
   }
   if (result.issues !== undefined) {
-    if (!Array.isArray(result.issues)) throw new FrameworkError("Malformed Standard Schema result: issues must be an array");
+    if (!Array.isArray(result.issues)) throw new FrameworkError("mesh_usage_invalid_schema_result", "Malformed Standard Schema result: issues must be an array");
     const issues: ParamsIssue[] = result.issues.map((issue: StandardSchemaV1.Issue) => ({
       message: issue.message,
       path: issue.path?.map((segment) => {
@@ -412,15 +412,15 @@ class Peer implements Connection {
   }
 
   notify(method: string, params: Record<string, unknown>): void {
-    if (typeof method !== "string" || method === "") throw new FrameworkError("connection.notify needs a method name");
+    if (typeof method !== "string" || method === "") throw new FrameworkError("mesh_usage_invalid_argument", "connection.notify needs a method name");
     if (typeof params !== "object" || params === null || Array.isArray(params)) {
-      throw new FrameworkError(`connection.notify(${JSON.stringify(method)}) needs params that are an object`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `connection.notify(${JSON.stringify(method)}) needs params that are an object`);
     }
     let line: string;
     try {
       line = notificationLine(method, params);
     } catch (error) {
-      throw new FrameworkError(`connection.notify(${JSON.stringify(method)}) got params that have no JSON form`, { cause: error });
+      throw new FrameworkError("mesh_usage_invalid_argument", `connection.notify(${JSON.stringify(method)}) got params that have no JSON form`, { cause: error });
     }
     this.send(line);
   }
@@ -521,35 +521,35 @@ class Peer implements Connection {
 }
 
 function checkOptions<C>(options: ServeOptions<C>): Settings<C> {
-  if (typeof options !== "object" || options === null) throw new FrameworkError("serve() needs an options object");
+  if (typeof options !== "object" || options === null) throw new FrameworkError("mesh_config_invalid_option", "serve() needs an options object");
   const { socket, mode, methods, context, binding, error, messages, log, maxLineBytes } = options;
-  if (typeof socket !== "string" || socket === "") throw new FrameworkError("serve() needs `socket`, the socket's file path");
+  if (typeof socket !== "string" || socket === "") throw new FrameworkError("mesh_config_invalid_option", "serve() needs `socket`, the socket's file path");
   if (mode !== undefined && !(Number.isInteger(mode) && mode >= 0 && mode <= 0o777)) {
-    throw new FrameworkError("serve() needs `mode` to be permission bits, an integer from 0 to 0o777");
+    throw new FrameworkError("mesh_config_invalid_option", "serve() needs `mode` to be permission bits, an integer from 0 to 0o777");
   }
   if (typeof methods !== "object" || methods === null || Array.isArray(methods)) {
-    throw new FrameworkError("serve() needs `methods`, an object of method name to entry");
+    throw new FrameworkError("mesh_config_invalid_option", "serve() needs `methods`, an object of method name to entry");
   }
   const table = new Map<string, Method<C, unknown>>();
   for (const name of Object.keys(methods)) {
     const entry: unknown = (methods as Record<string, unknown>)[name];
     if (typeof entry !== "object" || entry === null || typeof (entry as Method<C>).run !== "function") {
-      throw new FrameworkError(`method ${JSON.stringify(name)} needs a \`run\` function`);
+      throw new FrameworkError("mesh_config_invalid_option", `method ${JSON.stringify(name)} needs a \`run\` function`);
     }
     const schema = (entry as Method<C>).params;
     if (schema !== undefined && typeof (schema as Partial<StandardSchemaV1>)?.["~standard"]?.validate !== "function") {
-      throw new FrameworkError(`method ${JSON.stringify(name)} has \`params\` that is not a Standard Schema validator`);
+      throw new FrameworkError("mesh_config_invalid_option", `method ${JSON.stringify(name)} has \`params\` that is not a Standard Schema validator`);
     }
     table.set(name, entry as Method<C, unknown>);
   }
-  if (typeof context !== "function") throw new FrameworkError("serve() needs `context`, a function that builds each call's context");
+  if (typeof context !== "function") throw new FrameworkError("mesh_config_invalid_option", "serve() needs `context`, a function that builds each call's context");
   if (binding !== undefined && typeof binding?.run !== "function") {
-    throw new FrameworkError("serve() needs `binding` to have a `run` function, as a binding from `bind` has");
+    throw new FrameworkError("mesh_config_invalid_option", "serve() needs `binding` to have a `run` function, as a binding from `bind` has");
   }
-  if (error !== undefined && typeof error !== "function") throw new FrameworkError("serve() needs `error` to be a function");
-  if (log !== undefined && typeof log !== "function") throw new FrameworkError("serve() needs `log` to be a function");
+  if (error !== undefined && typeof error !== "function") throw new FrameworkError("mesh_config_invalid_option", "serve() needs `error` to be a function");
+  if (log !== undefined && typeof log !== "function") throw new FrameworkError("mesh_config_invalid_option", "serve() needs `log` to be a function");
   if (maxLineBytes !== undefined && !(Number.isSafeInteger(maxLineBytes) && maxLineBytes > 0)) {
-    throw new FrameworkError("serve() needs `maxLineBytes` to be a positive integer");
+    throw new FrameworkError("mesh_config_invalid_option", "serve() needs `maxLineBytes` to be a positive integer");
   }
   return {
     socket,
@@ -568,16 +568,16 @@ function checkOptions<C>(options: ServeOptions<C>): Settings<C> {
 function checkMessages(messages: unknown): Readonly<Record<ReservedCode, string>> {
   if (messages === undefined) return standardMessages;
   if (typeof messages !== "object" || messages === null || Array.isArray(messages)) {
-    throw new FrameworkError("serve() needs `messages` to be an object of error code to message");
+    throw new FrameworkError("mesh_config_invalid_option", "serve() needs `messages` to be an object of error code to message");
   }
   const merged: Record<ReservedCode, string> = { ...standardMessages };
   for (const key of Object.keys(messages)) {
     if (!Object.hasOwn(standardMessages, key)) {
-      throw new FrameworkError(`serve() got a message for ${key}; \`messages\` takes only -32700, -32600, -32601, -32602 and -32603`);
+      throw new FrameworkError("mesh_config_invalid_option", `serve() got a message for ${key}; \`messages\` takes only -32700, -32600, -32601, -32602 and -32603`);
     }
     const message: unknown = (messages as Record<string, unknown>)[key];
     if (typeof message !== "string" || message === "") {
-      throw new FrameworkError(`serve() needs the message for ${key} to be a non-empty string`);
+      throw new FrameworkError("mesh_config_invalid_option", `serve() needs the message for ${key} to be a non-empty string`);
     }
     merged[Number(key) as ReservedCode] = message;
   }
@@ -610,9 +610,9 @@ async function prepareSocketPath(path: string): Promise<void> {
     isSocket = (await lstat(path)).isSocket();
   } catch (error) {
     if (codeOf(error) === "ENOENT") return;
-    throw new FrameworkError(`cannot inspect ${path}: ${describe(error)}`, { cause: error });
+    throw new FrameworkError("mesh_rpc_socket_unavailable", `cannot inspect ${path}: ${describe(error)}`, { cause: error });
   }
-  if (!isSocket) throw new FrameworkError(`${path} exists and is not a socket; remove it or choose another path`);
+  if (!isSocket) throw new FrameworkError("mesh_rpc_socket_unavailable", `${path} exists and is not a socket; remove it or choose another path`);
   try {
     const probe = await Bun.connect({ unix: path, socket: { data() {} } });
     probe.end();
@@ -620,18 +620,18 @@ async function prepareSocketPath(path: string): Promise<void> {
     const code = codeOf(error);
     if (code === "ENOENT") return;
     if (code !== "ECONNREFUSED") {
-      throw new FrameworkError(`cannot tell whether a server is listening at ${path}: ${describe(error)}`, { cause: error });
+      throw new FrameworkError("mesh_rpc_socket_unavailable", `cannot tell whether a server is listening at ${path}: ${describe(error)}`, { cause: error });
     }
     try {
       await unlink(path);
     } catch (unlinkError) {
       if (codeOf(unlinkError) !== "ENOENT") {
-        throw new FrameworkError(`cannot remove the stale socket ${path}: ${describe(unlinkError)}`, { cause: unlinkError });
+        throw new FrameworkError("mesh_rpc_socket_unavailable", `cannot remove the stale socket ${path}: ${describe(unlinkError)}`, { cause: unlinkError });
       }
     }
     return;
   }
-  throw new FrameworkError(`another server is listening at ${path}`);
+  throw new FrameworkError("mesh_rpc_socket_unavailable", `another server is listening at ${path}`);
 }
 
 /** The device and inode of a file, which tell this server's socket file from another one at the same path. */

@@ -296,6 +296,7 @@ export function bindSessionReference(
               const $value = await $expressions["record.step.0.set.recordedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &recordedBy (src/domain/execution/session-reference.mesh.mx:48:23) produced no value, and the relationship recordedBy is required",
                 );
               $changes.recordedById = $record.recordedById = $value;
@@ -398,7 +399,7 @@ export function bindSessionReference(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: {
@@ -565,7 +566,7 @@ export function bindSessionReference(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: {

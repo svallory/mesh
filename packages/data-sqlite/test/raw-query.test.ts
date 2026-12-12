@@ -82,7 +82,7 @@ describe("sqliteText, the lexer", () => {
     ["select $$ as v", PARAMETER("$$")],
     ["select 1 where 1 = @$", PARAMETER("@$")],
   ])("refuses %j", (input, message) => {
-    expect(() => sqliteText(one(input))).toThrow(new FrameworkError(message));
+    expect(() => sqliteText(one(input))).toThrow(new FrameworkError("mesh_query_raw_refused", message));
   });
 
   test.each([
@@ -96,15 +96,15 @@ describe("sqliteText, the lexer", () => {
     // an unterminated quote runs to the end of the text, so a value after its opening is inside it
     [["select 'abc ", ""], 1],
   ])("refuses a value inside quotes or a comment: %j", (text, n) => {
-    expect(() => sqliteText(pieces(...text))).toThrow(new FrameworkError(INSIDE(n)));
+    expect(() => sqliteText(pieces(...text))).toThrow(new FrameworkError("mesh_query_raw_refused", INSIDE(n)));
   });
 
   test("a placed ? that the next piece turns into a numbered parameter is refused", () => {
-    expect(() => sqliteText(pieces("select ", "1"))).toThrow(new FrameworkError(PARAMETER("?1")));
+    expect(() => sqliteText(pieces("select ", "1"))).toThrow(new FrameworkError("mesh_query_raw_refused", PARAMETER("?1")));
   });
 
   test("an author's ? beside placed ones is refused even when the counts would match", () => {
-    expect(() => sqliteText({ text: ["select ", ", ?1, ", ""], values: ["a", "b"] })).toThrow(new FrameworkError(PARAMETER("?1")));
+    expect(() => sqliteText({ text: ["select ", ", ?1, ", ""], values: ["a", "b"] })).toThrow(new FrameworkError("mesh_query_raw_refused", PARAMETER("?1")));
   });
 
   test("an unterminated quote with no value inside is left for SQLite's syntax error", () => {
@@ -190,7 +190,7 @@ describe("rawQuery on a connection", () => {
     try {
       connection.run("begin immediate");
       expect(() => rawQuery(connection, { text: ["select json_extract('{}', 'nope') as v"], values: [] }))
-        .toThrow(new FrameworkError("The raw query failed in the database: bad JSON path: 'nope'"));
+        .toThrow(new FrameworkError("mesh_database_failed", "The raw query failed in the database: bad JSON path: 'nope'"));
     } finally { connection.close(); }
   });
 
@@ -199,7 +199,7 @@ describe("rawQuery on a connection", () => {
     try {
       connection.run("begin immediate");
       expect(() => rawQuery(connection, { text: ["select ", " from nope"], values: ["secret-ssn-123"] }))
-        .toThrow(new FrameworkError("The raw query failed in the database: no such table: nope"));
+        .toThrow(new FrameworkError("mesh_database_failed", "The raw query failed in the database: no such table: nope"));
     } finally { connection.close(); }
   });
 
@@ -208,7 +208,7 @@ describe("rawQuery on a connection", () => {
     try {
       connection.run("begin immediate");
       expect(() => rawQuery(connection, one("select :a as v"), (statement) => statement.text.join("?")))
-        .toThrow(new FrameworkError("A raw query's text holds a parameter the adapter did not place: every value goes in a ${…}, never in the text"));
+        .toThrow(new FrameworkError("mesh_query_raw_refused", "A raw query's text holds a parameter the adapter did not place: every value goes in a ${…}, never in the text"));
       expect(connection.inTransaction).toBe(true);
     } finally { connection.close(); }
   });
@@ -217,7 +217,7 @@ describe("rawQuery on a connection", () => {
     const connection = new Database(":memory:");
     try {
       connection.run("begin immediate");
-      expect(() => rawQuery(connection, one("commit"))).toThrow(new FrameworkError(STARTS("starts with commit")));
+      expect(() => rawQuery(connection, one("commit"))).toThrow(new FrameworkError("mesh_query_raw_refused", STARTS("starts with commit")));
       expect(connection.inTransaction).toBe(true);
     } finally { connection.close(); }
   });
@@ -225,7 +225,7 @@ describe("rawQuery on a connection", () => {
   test("outside a transaction the guard refuses the result: the connection is in an unknown state", () => {
     const connection = new Database(":memory:");
     try {
-      expect(() => rawQuery(connection, one("select 1"))).toThrow(new FrameworkError("A raw query ended the transaction it ran in: the data layer's connection is in an unknown state"));
+      expect(() => rawQuery(connection, one("select 1"))).toThrow(new FrameworkError("mesh_database_unusable", "A raw query ended the transaction it ran in: the data layer's connection is in an unknown state"));
     } finally { connection.close(); }
   });
 

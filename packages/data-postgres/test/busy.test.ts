@@ -44,7 +44,7 @@ describeServer("transient errors on Postgres are DatabaseBusyError with a reason
     const [one, two] = await Promise.all([first, second]);
     expect(one).toMatchObject({ value: { seq: 1, label: "a" } });
     expect("error" in two && two.error).toBeInstanceOf(DatabaseBusyError);
-    expect((two as { error: DatabaseBusyError }).error).toMatchObject({ code: "MESH_DATABASE_BUSY", reason: "serialization", sqlstate: "40001", retryable: true });
+    expect((two as { error: DatabaseBusyError }).error).toMatchObject({ code: "mesh_database_busy", reason: "serialization", sqlstate: "40001", retryable: true });
     // The caller may repeat the call, and the repeat succeeds.
     expect(await b.transaction((tx) => tx.insert(counters, { label: "b" }))).toMatchObject({ seq: 2 });
   }, 30_000);
@@ -321,7 +321,7 @@ describeServer("transient errors in delivery on Postgres", () => {
       expect(killed).toBeGreaterThan(0);
       expect(seen).toEqual([1, 2]);
       expect(stopped).toEqual([]);
-      expect(logged.filter((line) => line.includes("MESH_HANDLER_STOPPED"))).toEqual([]);
+      expect(logged.filter((line) => line.includes("mesh_handler_stopped"))).toEqual([]);
     } finally { await killer.close(); }
   }, 60_000);
 

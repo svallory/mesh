@@ -114,7 +114,7 @@ const states = new WeakMap<DataLayer, State>();
 /** Internal bridge for schema preparation: the same queue and pool. */
 export function postgresState(layer: DataLayer, caller = "createSchema"): State {
   const state = states.get(layer);
-  if (!state) throw new FrameworkError(`${caller} requires a data layer made by postgres()`);
+  if (!state) throw new FrameworkError("mesh_config_missing", `${caller} requires a data layer made by postgres()`);
   return state;
 }
 
@@ -126,7 +126,7 @@ export function postgresTable(handle: TableHandle): PgTable {
 function entityTable(handle: TableHandle): PgTable {
   const table = postgresTable(handle);
   const name = getTableName(table);
-  if (CORE_TABLE_NAMES.has(name)) throw new FrameworkError(`The table ${name} is Mesh's own: the outbox is written by publish and read through rows() and readEvents, never through data operations`);
+  if (CORE_TABLE_NAMES.has(name)) throw new FrameworkError("mesh_schema_reserved_table", `The table ${name} is Mesh's own: the outbox is written by publish and read through rows() and readEvents, never through data operations`);
   return table;
 }
 
@@ -159,9 +159,9 @@ export function postgres(options: PostgresOptions): PostgresLayer {
 /** `postgres()` with internal settings; tests use it for a shorter lock wait and a schema of their own. */
 export function postgresWith(options: PostgresOptions, tuning: Tuning): PostgresLayer {
   if (typeof options !== "object" || options === null || (options.url !== undefined && typeof options.url !== "string")) {
-    throw new FrameworkError(`postgres requires { url }: a postgres:// URL string, or undefined while it is not configured; got ${describeValue(options)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `postgres requires { url }: a postgres:// URL string, or undefined while it is not configured; got ${describeValue(options)}`);
   }
-  if (tuning.schema !== undefined && !SCHEMA_NAME.test(tuning.schema)) throw new FrameworkError(`A test schema must be a lowercase identifier of at most 51 bytes (its NOTIFY channel mesh_outbox_<schema> must fit Postgres's 63), not ${JSON.stringify(tuning.schema)}`);
+  if (tuning.schema !== undefined && !SCHEMA_NAME.test(tuning.schema)) throw new FrameworkError("mesh_config_invalid_option", `A test schema must be a lowercase identifier of at most 51 bytes (its NOTIFY channel mesh_outbox_<schema> must fit Postgres's 63), not ${JSON.stringify(tuning.schema)}`);
   const configured: PostgresOptions = Object.freeze({ url: options.url });
   const defaultWaitMs = tuning.waitMs ?? DEFAULT_WAIT_MS;
   const named = databaseName(configured.url);
@@ -184,7 +184,7 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
 
   const url = (caller: string): string => {
     if (configured.url === undefined || configured.url.trim() === "") {
-      throw new FrameworkError(caller === "db push"
+      throw new FrameworkError("mesh_config_missing", caller === "db push"
         ? "db push needs a database url: set data: postgres({ url: process.env.DATABASE_URL }) and define the variable"
         : `postgres needs a url, and was given ${configured.url === undefined ? "undefined" : "an empty string"}: set data: postgres({ url: process.env.DATABASE_URL }) and define DATABASE_URL. Mesh never guesses a database`);
     }
@@ -378,7 +378,7 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
       }
       if (generation !== renewals) {
         void Promise.resolve().then(() => reserved.close()).catch(() => undefined);
-        throw new FrameworkError("This renewal was given up past its deadline");
+        throw new FrameworkError("mesh_database_unusable", "This renewal was given up past its deadline");
       }
       renewConnection = reserved;
     }
@@ -399,7 +399,7 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
     await query(`SET lock_timeout = '${waitMs}ms'`);
     return statement(query);
   };
-  const noSequence = () => Promise.reject(new FrameworkError("A renewal reads no sequence"));
+  const noSequence = () => Promise.reject(new FrameworkError("mesh_internal_invariant", "A renewal reads no sequence"));
   /**
    * One renewal on the renewal connection, outside the queue, given up `RENEW_ABANDON_MS` past its deadline. `turn`
    * (the claim's: `ClaimRowOrder`) runs once the renewals before it are done and may move the deadline.
@@ -408,14 +408,14 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
     // The row lock it may wait for can be this transaction's own (a release in it, or the state row it read), which
     // holds until it ends.
     if (queue.insideTransaction()) {
-      return Promise.reject(new FrameworkError(`${method} cannot run inside a transaction of this layer: it renews on a connection of its own, which may wait for a lock this transaction holds`));
+      return Promise.reject(new FrameworkError("mesh_transaction_inside", `${method} cannot run inside a transaction of this layer: it renews on a connection of its own, which may wait for a lock this transaction holds`));
     }
     const run = renewing.then(async () => (turn ? turn(given) : given)).then((deadline) => new Promise<boolean>((resolve, reject) => {
       const timer = setTimeout(() => {
         abandonRenewal();
         reject(new DatabaseBusyError(label, 0, {
           reason: "connection",
-          cause: new FrameworkError(`The renewal's connection did not answer within ${RENEW_ABANDON_MS} ms of the renewal's deadline, so it was closed`),
+          cause: new FrameworkError("mesh_database_unusable", `The renewal's connection did not answer within ${RENEW_ABANDON_MS} ms of the renewal's deadline, so it was closed`),
         }));
       }, Math.max(0, deadline - Date.now()) + RENEW_ABANDON_MS);
       renewOnce(statement, deadline).then(resolve, reject).finally(() => clearTimeout(timer));
@@ -439,7 +439,7 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
     readOutbox(after, limit) {
       // The read sees committed rows only; inside a transaction it is refused rather than run beside it.
       if (queue.insideTransaction()) {
-        return Promise.reject(new FrameworkError("The outbox cannot be read inside a transaction: the read sees committed rows only, and a transaction's own events come from published() (from #mesh)"));
+        return Promise.reject(new FrameworkError("mesh_transaction_inside", "The outbox cannot be read inside a transaction: the read sees committed rows only, and a transaction's own events come from published() (from #mesh)"));
       }
       const read = reading.then(() => readOnce(after, limit));
       reading = read.catch(() => undefined);
@@ -455,7 +455,7 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
     onAppended: (listener) => appended.add(listener),
     async close() {
       const { running, queued } = queue.counts();
-      if (running || queued) throw new FrameworkError(`Cannot close Postgres data layer: ${running} running and ${queued} queued; wait for transactions to settle`);
+      if (running || queued) throw new FrameworkError("mesh_usage_wrong_state", `Cannot close Postgres data layer: ${running} running and ${queued} queued; wait for transactions to settle`);
       await reading;
       // Bounded: a renewal settles, or is given up, at most RENEW_ABANDON_MS past its deadline.
       await renewing;
@@ -478,7 +478,7 @@ export function postgresWith(options: PostgresOptions, tuning: Tuning): Postgres
 
 /** R27's error: a statement failed, so Postgres aborted the transaction, and nothing it wrote was committed. */
 export function abortedError(cause: unknown): FrameworkError {
-  return new FrameworkError("A statement of this transaction failed, so Postgres aborted the transaction even though its callback caught the error", cause === undefined ? undefined : { cause });
+  return new FrameworkError("mesh_transaction_aborted", "A statement of this transaction failed, so Postgres aborted the transaction even though its callback caught the error", cause === undefined ? undefined : { cause });
 }
 
 /**
@@ -508,7 +508,7 @@ function refuseJsonFilters(operations: DataOperations): DataOperations {
         if (!column || !is(column, PgJsonb) || value === undefined) continue;
         const operators = typeof value === "object" && value !== null ? Object.keys(value) : [];
         if (operators.length > 0 && operators.every((operator) => operator === "nil")) continue;
-        throw new FrameworkError(`Filter on "${key}": a json column takes only nil on Postgres, since a filter compares scalars and a jsonb value is not one`);
+        throw new FrameworkError("mesh_query_unavailable", `Filter on "${key}": a json column takes only nil on Postgres, since a filter compares scalars and a jsonb value is not one`);
       }
     };
     walk(filter, 0);

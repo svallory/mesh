@@ -124,7 +124,7 @@ const DELIVERY_OPERATIONS = [
 export function operations(tx: DataOperations): DeliveryOperations {
   for (const name of DELIVERY_OPERATIONS)
     if (typeof tx[name] !== "function")
-      throw new FrameworkError(`The data layer's transactions have no ${name}: delivering events needs a data adapter with the delivery operations (DeliveryOperations in @meshfw/runtime)`);
+      throw new FrameworkError("mesh_adapter_contract", `The data layer's transactions have no ${name}: delivering events needs a data adapter with the delivery operations (DeliveryOperations in @meshfw/runtime)`);
   return tx as DataOperations & DeliveryOperations;
 }
 
@@ -138,7 +138,7 @@ const FAILURE_OPERATIONS = ["writeFailure", "readFailures", "deleteFailure", "re
 export function failureOperations(tx: DataOperations | DeliveryOperations, why: string): FailureOperations {
   for (const name of FAILURE_OPERATIONS)
     if (typeof (tx as Partial<FailureOperations>)[name] !== "function")
-      throw new FrameworkError(`The data layer's transactions have no ${name}: ${why}, which needs a data adapter with the dead-letter operations (FailureOperations in @meshfw/runtime)`);
+      throw new FrameworkError("mesh_adapter_contract", `The data layer's transactions have no ${name}: ${why}, which needs a data adapter with the dead-letter operations (FailureOperations in @meshfw/runtime)`);
   return tx as unknown as FailureOperations;
 }
 
@@ -161,7 +161,7 @@ export function retentionOperations(
 ): RetentionOperations {
   const missing = needed.find((name) => typeof (tx as Partial<RetentionOperations>)[name] !== "function");
   if (missing !== undefined)
-    throw new FrameworkError(`The data layer's transactions have no ${missing}: ${why}, which needs a data adapter with the retention operations (RetentionOperations in @meshfw/runtime)`);
+    throw new FrameworkError("mesh_adapter_contract", `The data layer's transactions have no ${missing}: ${why}, which needs a data adapter with the retention operations (RetentionOperations in @meshfw/runtime)`);
   return tx as unknown as RetentionOperations;
 }
 
@@ -207,7 +207,7 @@ export function holderOf(database: string, claim: DelivererClaim, now: Date): Cl
   };
 }
 
-/** `MESH_DELIVERER_TAKEN` for a claim another binding or round of this process holds. */
+/** `mesh_delivery_taken` for a claim another binding or round of this process holds. */
 function takenHere(db: DatabaseState, holder: Deliverer | undefined): DelivererTakenError {
   const renewedAt = holder?.renewedAt ?? Date.now();
   return new DelivererTakenError({
@@ -250,24 +250,24 @@ export function declaredHandlers(module: EventsModule, bus: EventBus, events: Re
       }
       seen.set(name, kind);
       sources.set(name, sourceOf(name, fromSection));
-      if (typeof handler !== "object" || handler === null) throw new FrameworkError(`${where} is ${describe(handler)}: it must be a handler, Mesh.handler({ events, run })`);
-      if (typeof handler.run !== "function") throw new FrameworkError(`${where} has no run function: a handler is Mesh.handler({ events: [...], run: (event, { context }) => ... })`);
+      if (typeof handler !== "object" || handler === null) throw new FrameworkError("mesh_handler_invalid", `${where} is ${describe(handler)}: it must be a handler, Mesh.handler({ events, run })`);
+      if (typeof handler.run !== "function") throw new FrameworkError("mesh_handler_invalid", `${where} has no run function: a handler is Mesh.handler({ events: [...], run: (event, { context }) => ... })`);
       if (!Array.isArray(handler.events) || handler.events.length === 0)
-        throw new FrameworkError(`${where} lists no event: its events must be a non-empty array of event classes, such as [InvoicePaid]`);
+        throw new FrameworkError("mesh_handler_invalid", `${where} lists no event: its events must be a non-empty array of event classes, such as [InvoicePaid]`);
       const fqns: string[] = [];
       for (const listed of handler.events) {
         const declaration = (listed as { [DECLARATION]?: Declaration } | null)?.[DECLARATION];
         if (typeof listed !== "function" || declaration?.kind !== "event")
-          throw new FrameworkError(`${where} lists ${describe(listed)}: its events must be event classes from #mesh/domain/<module>`);
+          throw new FrameworkError("mesh_handler_invalid", `${where} lists ${describe(listed)}: its events must be event classes from #mesh/domain/<module>`);
         if (events.get(declaration.fqn) !== listed)
-          throw new FrameworkError(`${where} lists the event ${declaration.fqn}, which is not one of this binding's domain: import it from #mesh/domain/<module> of the same project`);
+          throw new FrameworkError("mesh_handler_invalid", `${where} lists the event ${declaration.fqn}, which is not one of this binding's domain: import it from #mesh/domain/<module> of the same project`);
         fqns.push(declaration.fqn);
       }
       const contributed = kindOf(name, handler);
       if (contributed !== undefined && contributed.name !== kind)
-        throw new FrameworkError(`The events module lists the ${contributed.name} handler ${JSON.stringify(name)} under handlers.${kind}: list it under handlers.${contributed.name}`);
+        throw new FrameworkError("mesh_handler_invalid", `The events module lists the ${contributed.name} handler ${JSON.stringify(name)} under handlers.${kind}: list it under handlers.${contributed.name}`);
       if (contributed === undefined && kind !== "process" && kind !== "listen")
-        throw new FrameworkError(`The events module's handlers has the kind ${JSON.stringify(kind)}, and its handler ${JSON.stringify(name)} is not one an extension made for that kind: the kinds are process, listen and those an extension's handlers carry, such as project from @meshfw/event-sourcing`);
+        throw new FrameworkError("mesh_handler_invalid", `The events module's handlers has the kind ${JSON.stringify(kind)}, and its handler ${JSON.stringify(name)} is not one an extension made for that kind: the kinds are process, listen and those an extension's handlers carry, such as project from @meshfw/event-sourcing`);
       const sorted = Object.freeze(sortedUnique(fqns));
       contributed?.check(Object.freeze({ name, events: sorted, handler }), bus.manifest);
       if (!capabilities.has("ordered-delivery"))
@@ -365,7 +365,7 @@ export async function handlerStart(
     else {
       const start: unknown = await kind.start(handler, registration);
       if (typeof start !== "number" || !Number.isSafeInteger(start) || start < registration.deletedThrough || start > registration.highest)
-        throw new FrameworkError(`The ${kind.name} kind of ${kind.owner} started the handler ${JSON.stringify(registered.name)} at ${typeof start === "number" ? String(start) : describe(start)}: a start is a position from the deleted-through position, ${registration.deletedThrough}, to the highest, ${registration.highest}`);
+        throw new FrameworkError("mesh_extension_contract", `The ${kind.name} kind of ${kind.owner} started the handler ${JSON.stringify(registered.name)} at ${typeof start === "number" ? String(start) : describe(start)}: a start is a position from the deleted-through position, ${registration.deletedThrough}, to the highest, ${registration.highest}`);
       position = start;
     }
   }
@@ -373,7 +373,7 @@ export async function handlerStart(
   if (kind && handler) {
     const named: unknown = kind.stored(handler, found, Object.freeze([...added]));
     if (storedKindProblem(kind, named))
-      throw new FrameworkError(`The ${kind.name} kind of ${kind.owner} stored the kind ${typeof named === "string" ? JSON.stringify(named) : describe(named)} for the handler ${JSON.stringify(registered.name)}: a stored kind is ${JSON.stringify(kind.name)}, or ${JSON.stringify(`${kind.name}:`)} followed by one lowercase word`);
+      throw new FrameworkError("mesh_extension_contract", `The ${kind.name} kind of ${kind.owner} stored the kind ${typeof named === "string" ? JSON.stringify(named) : describe(named)} for the handler ${JSON.stringify(registered.name)}: a stored kind is ${JSON.stringify(kind.name)}, or ${JSON.stringify(`${kind.name}:`)} followed by one lowercase word`);
     stored = named as string;
   }
   const row = { name: registered.name, kind: stored, position, events: registered.events };
@@ -473,7 +473,7 @@ export class Deliverer {
   readonly strategy: ClaimStrategy;
   /** True while this instance holds the claim. */
   holding = false;
-  /** When this process last claimed or renewed (`Date.now()`), for this process's own `MESH_DELIVERER_TAKEN`. */
+  /** When this process last claimed or renewed (`Date.now()`), for this process's own `mesh_delivery_taken`. */
   renewedAt = 0;
   lost: DelivererLostError | undefined;
   /** The handlers registered for the current claim, by name. */
@@ -538,7 +538,7 @@ export class Deliverer {
   /** The error to throw when the instance cannot go on: the loss, or a call made while no claim is held. */
   live(): void {
     if (this.lost) throw this.lost;
-    if (!this.holding) throw new FrameworkError("The bus called into core while its instance holds no claim: a bus calls core only between start() and stop(), or during deliver()");
+    if (!this.holding) throw new FrameworkError("mesh_adapter_contract", "The bus called into core while its instance holds no claim: a bus calls core only between start() and stop(), or during deliver()");
   }
 
   /** The names of every handler registered for the current claim, in name order. */
@@ -549,7 +549,7 @@ export class Deliverer {
   /** Claim and register through the strategy (spec, "The claim", "Registration"); this instance then holds the claim. */
   async claim(declared: readonly DeclaredHandler[]): Promise<void> {
     // This process's place is taken before the first await: another binding (or a round reusing this instance) that
-    // claims meanwhile sees it and is MESH_DELIVERER_TAKEN, instead of claiming under the same run id.
+    // claims meanwhile sees it and is mesh_delivery_taken, instead of claiming under the same run id.
     if (this.db.deliverer !== undefined) throw takenHere(this.db, this.db.deliverer);
     if (this.holding) throw takenHere(this.db, this);
     this.db.deliverer = this;
@@ -565,7 +565,7 @@ export class Deliverer {
         await this.layer.transaction(async (tx) => {
           retentionOperations(tx, "events.keep sets a rule per event ({ default, events })", PER_EVENT_OPERATIONS);
           if ((await operations(tx).readDeliveryState()).holes === undefined)
-            throw new FrameworkError("A per-event events.keep needs mesh_outbox_state.holes, which this database does not have: run mesh db push");
+            throw new FrameworkError("mesh_schema_missing", "A per-event events.keep needs mesh_outbox_state.holes, which this database does not have: run mesh db push");
         });
       this.#readHead = await this.strategy.register(declared);
       this.#handlers = new Map(declared.map((entry) => [entry.registered.name, entry]));
@@ -618,14 +618,14 @@ export class Deliverer {
     this.#entry(handler);
     this.strategy.enter(handler, undefined);
     const row = await this.layer.transaction(async (tx) => (await operations(tx).readHandlerProgress()).find((each) => each.name === handler.name));
-    if (!row) throw new FrameworkError(`The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
+    if (!row) throw new FrameworkError("mesh_handler_forgotten", `The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
     return row.position;
   }
 
   #entry(handler: RegisteredHandler, what = "runHandler"): DeclaredHandler {
     const entry = this.#handlers.get(handler?.name);
     if (!entry || entry.registered !== handler)
-      throw new FrameworkError(`${what} was handed ${typeof handler?.name === "string" ? `the handler ${JSON.stringify(handler.name)}, which is not` : "a value that is not"} one core registered for this claim: a bus feeds the handlers of core.handlers`);
+      throw new FrameworkError("mesh_adapter_contract", `${what} was handed ${typeof handler?.name === "string" ? `the handler ${JSON.stringify(handler.name)}, which is not` : "a value that is not"} one core registered for this claim: a bus feeds the handlers of core.handlers`);
     return entry;
   }
 
@@ -639,7 +639,7 @@ export class Deliverer {
     if (this.module.context === undefined) return { system: true } as ActionContext;
     const context = this.module.context(record);
     if (typeof context !== "object" || context === null)
-      throw new FrameworkError(`The events module's context function returned ${describe(context)} for the event ${record.name} at position ${record.position}: it must return the context handlers run with, an object`);
+      throw new FrameworkError("mesh_authored_invalid_result", `The events module's context function returned ${describe(context)} for the event ${record.name} at position ${record.position}: it must return the context handlers run with, an object`);
     return context;
   }
 
@@ -694,7 +694,7 @@ export class Deliverer {
    */
   async retry(handler: RegisteredHandler, row: OutboxRow, delays: readonly number[]): Promise<StoppedHandler | null> {
     if (!Array.isArray(delays) || delays.some((delay) => typeof delay !== "number" || !(delay >= 0)))
-      throw new FrameworkError("core.retry takes the bus's retry schedule, an array of delays in milliseconds, each 0 or more");
+      throw new FrameworkError("mesh_adapter_contract", "core.retry takes the bus's retry schedule, an array of delays in milliseconds, each 0 or more");
     row = renamedRow(row, this.renamed);
     for (let attempt = 0; ; attempt++) {
       try {
@@ -715,21 +715,21 @@ export class Deliverer {
    * `core.setAside` (spec, "Handler failures"): for a handler with `onFailure: "skip"` whose retries are used up (or whose
    * error says `retryable: false`), copy `row` whole into `mesh_outbox_failures` with the error and move the handler's
    * progress to it, in one transaction fenced as a handler transaction is; then warn once. Resolves at once when the
-   * handler has passed the row already. A row no declared event matches is never set aside (`MESH_EVENT_UNDECLARED`),
+   * handler has passed the row already. A row no declared event matches is never set aside (`mesh_outbox_undeclared_event`),
    * and a busy database, a lost claim or a lost lease is never a handler's failure.
    */
   async setAside(handler: RegisteredHandler, row: OutboxRow, error: unknown): Promise<void> {
     this.live();
     this.#entry(handler, "core.setAside");
     if (handler.onFailure !== "skip")
-      throw new FrameworkError(`core.setAside was handed the handler ${JSON.stringify(handler.name)}, whose onFailure is ${JSON.stringify(handler.onFailure)}: a bus sets aside only a handler with onFailure "skip"`);
+      throw new FrameworkError("mesh_adapter_contract", `core.setAside was handed the handler ${JSON.stringify(handler.name)}, whose onFailure is ${JSON.stringify(handler.onFailure)}: a bus sets aside only a handler with onFailure "skip"`);
     for (const kind of [DatabaseBusyError, DelivererLostError, HandlerLostError])
       if (error instanceof kind)
-        throw new FrameworkError(`core.setAside was handed ${(error as { code: string }).code} as the failure: ${kind === DatabaseBusyError ? "a busy database ends the round" : kind === DelivererLostError ? "a lost claim ends the instance" : "a lost lease ends the handler in this process"} and is never a handler's failure`);
+        throw new FrameworkError("mesh_adapter_contract", `core.setAside was handed ${(error as { code: string }).code} as the failure: ${kind === DatabaseBusyError ? "a busy database ends the round" : kind === DelivererLostError ? "a lost claim ends the instance" : "a lost lease ends the handler in this process"} and is never a handler's failure`);
     row = renamedRow(row, this.renamed);
     if (!this.events.has(row.name)) throw new EventUndeclaredError(row.name, row.position);
     if (!handler.events.includes(row.name))
-      throw new FrameworkError(`core.setAside was handed the ${row.name} at position ${row.position} for the handler ${JSON.stringify(handler.name)}, which does not list it: a bus sets aside only a row the handler failed on`);
+      throw new FrameworkError("mesh_adapter_contract", `core.setAside was handed the ${row.name} at position ${row.position} for the handler ${JSON.stringify(handler.name)}, which does not list it: a bus sets aside only a row the handler failed on`);
     let set: boolean;
     try {
       this.strategy.enter(handler, row);
@@ -764,7 +764,7 @@ export class Deliverer {
     const eventClass = this.events.get(name);
     if (!eventClass) return { cause: new EventUndeclaredError(name, failure.position) };
     if (!handler.events.includes(name))
-      return { cause: new FrameworkError(`retryFailed(${JSON.stringify(handler.name)}): the set-aside event at position ${failure.position} is ${name}, which the handler no longer lists; list it again, or delete the failure row`) };
+      return { cause: new FrameworkError("mesh_usage_wrong_state", `retryFailed(${JSON.stringify(handler.name)}): the set-aside event at position ${failure.position} is ${name}, which the handler no longer lists; list it again, or delete the failure row`) };
     const why = `retryFailed(${JSON.stringify(handler.name)}) replays set-aside events`;
     const label = `the ${handler.kind} handler ${handler.name}`;
     try {
@@ -1125,7 +1125,7 @@ class SingleClaim implements ClaimStrategy {
     if (row === undefined) return;
     if (!this.deliverer.events.has(row.name)) throw new EventUndeclaredError(row.name, row.position);
     if (!handler.events.includes(row.name))
-      throw new FrameworkError(`runHandler was handed the ${row.name} at position ${row.position} for the handler ${JSON.stringify(handler.name)}, which does not list it: a bus hands a handler only the rows core.lists says it lists`);
+      throw new FrameworkError("mesh_adapter_contract", `runHandler was handed the ${row.name} at position ${row.position} for the handler ${JSON.stringify(handler.name)}, which does not list it: a bus hands a handler only the rows core.lists says it lists`);
   }
 
   writeProgress(ops: DeliveryOperations, progress: HandlerProgressRow, position: number): Promise<void> {
@@ -1162,19 +1162,19 @@ class SingleClaim implements ClaimStrategy {
   async fenceHandler(ops: DeliveryOperations, handler: RegisteredHandler, row: OutboxRow): Promise<HandlerProgressRow | null> {
     await this.#checkGeneration(ops);
     const progress = (await ops.readHandlerProgress()).find((each) => each.name === handler.name);
-    if (!progress) throw new FrameworkError(`The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
+    if (!progress) throw new FrameworkError("mesh_handler_forgotten", `The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
     if (row.position <= progress.position) return null;
     // SQL over stored names: a row stored under a former FQN of a listed (or declared) event counts as that event.
     const skipped = await ops.firstOutboxRow(progress.position, row.position, this.deliverer.storedNames(handler.events), this.deliverer.storedNames(this.deliverer.declared));
     if (skipped !== null)
-      throw new FrameworkError(`runHandler was asked to handle position ${row.position} for the handler ${JSON.stringify(handler.name)}, whose low-water position is ${progress.position}, while the row at ${skipped}, which it lists, is not handled: a bus hands each handler its rows in order and never skips one`);
+      throw new FrameworkError("mesh_adapter_contract", `runHandler was asked to handle position ${row.position} for the handler ${JSON.stringify(handler.name)}, whose low-water position is ${progress.position}, while the row at ${skipped}, which it lists, is not handled: a bus hands each handler its rows in order and never skips one`);
     return progress;
   }
 
   async settleListen(ops: DeliveryOperations, handler: RegisteredHandler, row: OutboxRow): Promise<void> {
     await this.#checkGeneration(ops);
     const current = (await ops.readHandlerProgress()).find((each) => each.name === handler.name);
-    if (!current) throw new FrameworkError(`The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
+    if (!current) throw new FrameworkError("mesh_handler_forgotten", `The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
     if (current.position < row.position) await ops.writeHandlerProgress({ ...current, position: row.position });
   }
 
@@ -1253,15 +1253,15 @@ function matches(filter: SubscriptionFilter, row: OutboxRow, renamed: ReadonlyMa
 /** Delivery needs the layer to name its database (`DataLayer.database`): the claim and the registry are kept per database. */
 function requireDatabase(layer: DataLayer, what: string): void {
   if (typeof layer.database !== "string" || layer.database === "")
-    throw new FrameworkError(`${what} was called on a data layer that does not name its database (DataLayer.database): core keeps the claim and the subscription registry per database, so a layer that delivers must name it, the same for every layer object over one database`);
+    throw new FrameworkError("mesh_config_missing", `${what} was called on a data layer that does not name its database (DataLayer.database): core keeps the claim and the subscription registry per database, so a layer that delivers must name it, the same for every layer object over one database`);
 }
 
 /** What a binding needs to deliver, checked: its layer, event classes, configuration with a bus, and the events module. */
 async function prepare(binding: Binding, what: string) {
   const { layer, events, config, section } = bindingParts(binding);
   if (config?.bus === undefined)
-    throw new FrameworkError(`${what} was called on a binding with no event bus: configure events: { bus: localBus() } in mesh.config.ts, or pass it to bind(layer, { events })`);
-  if (insideTransaction(binding)) throw new FrameworkError(`${what} was called inside a transaction: delivery runs its own transactions, so call it outside any`);
+    throw new FrameworkError("mesh_config_missing", `${what} was called on a binding with no event bus: configure events: { bus: localBus() } in mesh.config.ts, or pass it to bind(layer, { events })`);
+  if (insideTransaction(binding)) throw new FrameworkError("mesh_transaction_inside", `${what} was called inside a transaction: delivery runs its own transactions, so call it outside any`);
   checkedBus(config.bus);
   requireDatabase(layer, what);
   const module = await loadEvents(config);
@@ -1271,7 +1271,7 @@ async function prepare(binding: Binding, what: string) {
 /** `binding.deliver()`: one round (spec, "Ways to run"). */
 export async function deliverRound(binding: Binding): Promise<void> {
   const delivery = deliveryOf(binding);
-  if (delivery.started) throw new FrameworkError("deliver() was called on a binding whose delivery is started: startDelivery() (or connect()) delivers on its own; stop it first");
+  if (delivery.started) throw new FrameworkError("mesh_usage_wrong_state", "deliver() was called on a binding whose delivery is started: startDelivery() (or connect()) delivers on its own; stop it first");
   const { layer, events, config, module, section } = await prepare(binding, "deliver()");
   const db = databases.get(layer);
   if (delivery.round || db.deliverer) throw takenHere(db, db.deliverer);
@@ -1358,12 +1358,12 @@ function filterOf(query: SubscribeQuery, events: ReadonlyMap<string, EventClass>
   const { names, entity, key } = query;
   if (names !== undefined) {
     if (!Array.isArray(names) || names.some((name) => typeof name !== "string"))
-      throw new FrameworkError("subscribe: names must be an array of event FQNs, such as [Mesh.fqnOf(InvoicePaid)]");
+      throw new FrameworkError("mesh_usage_invalid_argument", "subscribe: names must be an array of event FQNs, such as [Mesh.fqnOf(InvoicePaid)]");
     for (const name of names)
-      if (!events.has(name)) throw new FrameworkError(`subscribe: names lists ${JSON.stringify(name)}, which is not a declared event${renamedClause(renamed, name)}; the project declares ${[...events.keys()].join(", ") || "none"}`);
+      if (!events.has(name)) throw new FrameworkError("mesh_usage_invalid_argument", `subscribe: names lists ${JSON.stringify(name)}, which is not a declared event${renamedClause(renamed, name)}; the project declares ${[...events.keys()].join(", ") || "none"}`);
   }
-  if (entity !== undefined && typeof entity !== "string") throw new FrameworkError("subscribe: entity must be an entity's FQN, such as \"billing.Invoice\"");
-  if (key !== undefined && (typeof key !== "object" || key === null || Array.isArray(key))) throw new FrameworkError("subscribe: key must be a record's key, such as { id }");
+  if (entity !== undefined && typeof entity !== "string") throw new FrameworkError("mesh_usage_invalid_argument", "subscribe: entity must be an entity's FQN, such as \"billing.Invoice\"");
+  if (key !== undefined && (typeof key !== "object" || key === null || Array.isArray(key))) throw new FrameworkError("mesh_usage_invalid_argument", "subscribe: key must be a record's key, such as { id }");
   return JSON.parse(JSON.stringify({ ...(names ? { names: [...names].sort() } : {}), ...(entity !== undefined ? { entity } : {}), ...(key !== undefined ? { key } : {}) })) as SubscriptionFilter;
 }
 
@@ -1459,16 +1459,16 @@ class OpenSubscription implements LiveSubscription {
   }
 
   async ack(position: number): Promise<void> {
-    if (this.ended) throw new FrameworkError(`ack was called on the subscription ${JSON.stringify(this.name)}, which is ${this.#closing ? "closed" : "ended"}: open it again under its name to go on`);
-    if (!Number.isSafeInteger(position) || position < 0) throw new FrameworkError(`ack takes a position, a whole number, and was given ${describe(position)}`);
+    if (this.ended) throw new FrameworkError("mesh_usage_wrong_state", `ack was called on the subscription ${JSON.stringify(this.name)}, which is ${this.#closing ? "closed" : "ended"}: open it again under its name to go on`);
+    if (!Number.isSafeInteger(position) || position < 0) throw new FrameworkError("mesh_usage_invalid_argument", `ack takes a position, a whole number, and was given ${describe(position)}`);
     if (position > this.#handed)
-      throw new FrameworkError(`ack(${position}) is above the highest position handed to the callback of the subscription ${JSON.stringify(this.name)}, ${this.#handed}: acknowledge only what it has processed`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `ack(${position}) is above the highest position handed to the callback of the subscription ${JSON.stringify(this.name)}, ${this.#handed}: acknowledge only what it has processed`);
     const moved = await this.layer.transaction(async (tx) => {
       if (this.multiProcess) return ackOwned(multiOperations(tx), this.db.name, this.name, position);
       const ops = operations(tx);
       const state = await ops.readDeliveryState();
       const row = (await ops.readSubscriptionProgress()).find((each) => each.name === this.name);
-      if (!row) throw new FrameworkError(`The subscription ${JSON.stringify(this.name)} has no row: it was forgotten while open`);
+      if (!row) throw new FrameworkError("mesh_subscription_forgotten", `The subscription ${JSON.stringify(this.name)} has no row: it was forgotten while open`);
       if (row.generation !== state.generation) throw new DelivererLostError(this.db.name, `another process claimed the database (generation ${state.generation}) since the subscription ${JSON.stringify(this.name)} opened`);
       if (position <= row.position) return row.position;
       // seenAt left out: the database stamps it with its own now, as the spec's ack writes the position and seenAt.
@@ -1522,18 +1522,18 @@ export async function subscribe(binding: Binding, query: SubscribeQuery, callbac
   const { layer, events, config, renamed } = bindingParts(binding);
   const delivery = deliveryOf(binding);
   if (config?.bus === undefined || delivery.noDeliver)
-    throw new FrameworkError("subscribe was called in a process that does not deliver (connected with { deliver: false }, or bound with no bus): nothing would feed it. Subscribe in the deliverer's process");
+    throw new FrameworkError("mesh_delivery_not_delivering", "subscribe was called in a process that does not deliver (connected with { deliver: false }, or bound with no bus): nothing would feed it. Subscribe in the deliverer's process");
   if (!checkedBus(config.bus).manifest.capabilities.includes("subscribe"))
-    throw new FrameworkError(`subscribe was called, and the bus ${config.bus.manifest.adapter} does not declare subscribe`);
-  if (typeof query !== "object" || query === null) throw new FrameworkError(`subscribe takes { name, after, names, entity, key }, and was given ${describe(query)}`);
+    throw new FrameworkError("mesh_adapter_capability", `subscribe was called, and the bus ${config.bus.manifest.adapter} does not declare subscribe`);
+  if (typeof query !== "object" || query === null) throw new FrameworkError("mesh_usage_invalid_argument", `subscribe takes { name, after, names, entity, key }, and was given ${describe(query)}`);
   const { name, after } = query;
   if (typeof name !== "string" || name.trim() === "")
-    throw new FrameworkError("subscribe needs a name: the subscription's identity and the key of its row, so a client that comes back resumes from what it acknowledged");
-  if (typeof callback !== "function") throw new FrameworkError(`subscribe takes a callback, (event) => ..., and was given ${describe(callback)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", "subscribe needs a name: the subscription's identity and the key of its row, so a client that comes back resumes from what it acknowledged");
+  if (typeof callback !== "function") throw new FrameworkError("mesh_usage_invalid_argument", `subscribe takes a callback, (event) => ..., and was given ${describe(callback)}`);
   if (after !== undefined && (!Number.isSafeInteger(after) || after < 0))
     // A number is named by its value (-1, 1.5, NaN), since its type says nothing the caller does not know.
-    throw new FrameworkError(`subscribe: after must be a position, a whole number, and is ${typeof after === "number" ? String(after) : describe(after)}`);
-  if (insideTransaction(binding)) throw new FrameworkError("subscribe was called inside a transaction: a subscription never runs inside one");
+    throw new FrameworkError("mesh_usage_invalid_argument", `subscribe: after must be a position, a whole number, and is ${typeof after === "number" ? String(after) : describe(after)}`);
+  if (insideTransaction(binding)) throw new FrameworkError("mesh_transaction_inside", "subscribe was called inside a transaction: a subscription never runs inside one");
   requireDatabase(layer, "subscribe");
   const filter = filterOf(query, events, renamed);
   // Loaded here, not left to a delivery round: under bind(layer, { events }) a subscription can open before anything
@@ -1541,7 +1541,7 @@ export async function subscribe(binding: Binding, query: SubscribeQuery, callbac
   const { upcast } = await loadEvents(config);
   const db = databases.get(layer);
   if (db.subscriptions.has(name))
-    throw new FrameworkError(`A subscription named ${JSON.stringify(name)} is open in this process already: two readers acknowledging under one row would pass each other's rows`);
+    throw new FrameworkError("mesh_delivery_name_in_use", `A subscription named ${JSON.stringify(name)} is open in this process already: two readers acknowledging under one row would pass each other's rows`);
   const multiProcess = isMultiProcess(checkedBus(config.bus));
   const placeholder = new OpenSubscription(db, layer, events, name, filter, 0, callback, multiProcess, upcast);
   placeholder.opening = true;
@@ -1551,13 +1551,13 @@ export async function subscribe(binding: Binding, query: SubscribeQuery, callbac
       const ops = operations(tx);
       const state = await ops.readDeliveryState();
       if (state.claim !== null && state.claim.runId !== RUN_ID && !lapsed(state.claim, state.now))
-        throw new FrameworkError(`subscribe was called in a process that does not deliver: another process (pid ${state.claim.pid ?? "unknown"} on host ${state.claim.host ?? "unknown"}) holds ${db.name}'s deliverer claim, so nothing here would feed the subscription. Subscribe in the deliverer's process`);
+        throw new FrameworkError("mesh_delivery_not_delivering", `subscribe was called in a process that does not deliver: another process (pid ${state.claim.pid ?? "unknown"} on host ${state.claim.host ?? "unknown"}) holds ${db.name}'s deliverer claim, so nothing here would feed the subscription. Subscribe in the deliverer's process`);
       const row = (await ops.readSubscriptionProgress()).find((each) => each.name === name);
       let start: number;
       if (row) {
         // A row written before a rename names the event by its former FQN: the same filter, rewritten below with the new name.
         if (!sameFilter(renamedFilter(row.filter, renamed), filter))
-          throw new FrameworkError(`The subscription ${JSON.stringify(name)} was opened with the filter ${canonical(filter)}, and its row was reached with ${canonical(row.filter)}: an acknowledged position means something only under its filter. Forget it (forgetSubscription(${JSON.stringify(name)})), then open it with the new filter`);
+          throw new FrameworkError("mesh_subscription_filter_changed", `The subscription ${JSON.stringify(name)} was opened with the filter ${canonical(filter)}, and its row was reached with ${canonical(row.filter)}: an acknowledged position means something only under its filter. Forget it (forgetSubscription(${JSON.stringify(name)})), then open it with the new filter`);
         start = row.position;
       } else {
         start = after ?? state.highest;
@@ -1600,7 +1600,7 @@ function liveUnder(state: DeliveryState, generation: number): boolean {
 /** `forgetHandler(name)` of `#mesh`: drop an orphaned handler's progress row; refuses one the live deliverer registered. */
 export async function forgetHandler(binding: Binding, name: string): Promise<void> {
   const { layer, config } = bindingParts(binding);
-  if (typeof name !== "string" || name === "") throw new FrameworkError(`forgetHandler takes a handler's name, and was given ${describe(name)}`);
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", `forgetHandler takes a handler's name, and was given ${describe(name)}`);
   if (isMultiProcess(config?.bus)) {
     await forgetOwned(layer, name, "handler", "forgetHandler");
     return;
@@ -1609,9 +1609,9 @@ export async function forgetHandler(binding: Binding, name: string): Promise<voi
     const ops = operations(tx);
     const state = await ops.readDeliveryState();
     const row = (await ops.readHandlerProgress()).find((each) => each.name === name);
-    if (!row) throw new FrameworkError(`forgetHandler: no handler named ${JSON.stringify(name)} has a progress row`);
+    if (!row) throw new FrameworkError("mesh_delivery_unknown_name", `forgetHandler: no handler named ${JSON.stringify(name)} has a progress row`);
     if (liveUnder(state, row.generation))
-      throw new FrameworkError(`forgetHandler: the handler ${JSON.stringify(name)} is registered by the live deliverer, so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart first`);
+      throw new FrameworkError("mesh_usage_wrong_state", `forgetHandler: the handler ${JSON.stringify(name)} is registered by the live deliverer, so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart first`);
     await ops.deleteHandlerProgress(name);
   });
 }
@@ -1640,9 +1640,9 @@ export async function listSubscriptions(binding: Binding): Promise<readonly Subs
 /** `forgetSubscription(name)` of `#mesh`: drop a subscription's row; refuses one that is open in this process. */
 export async function forgetSubscription(binding: Binding, name: string): Promise<void> {
   const { layer, config } = bindingParts(binding);
-  if (typeof name !== "string" || name === "") throw new FrameworkError(`forgetSubscription takes a subscription's name, and was given ${describe(name)}`);
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", `forgetSubscription takes a subscription's name, and was given ${describe(name)}`);
   if (databases.get(layer).subscriptions.has(name))
-    throw new FrameworkError(`forgetSubscription: the subscription ${JSON.stringify(name)} is open in this process; close it first`);
+    throw new FrameworkError("mesh_usage_wrong_state", `forgetSubscription: the subscription ${JSON.stringify(name)} is open in this process; close it first`);
   if (isMultiProcess(config?.bus)) {
     await forgetOwned(layer, name, "subscription", "forgetSubscription");
     return;
@@ -1651,9 +1651,9 @@ export async function forgetSubscription(binding: Binding, name: string): Promis
     const ops = operations(tx);
     const state = await ops.readDeliveryState();
     const row = (await ops.readSubscriptionProgress()).find((each) => each.name === name);
-    if (!row) throw new FrameworkError(`forgetSubscription: no subscription named ${JSON.stringify(name)} has a row`);
+    if (!row) throw new FrameworkError("mesh_delivery_unknown_name", `forgetSubscription: no subscription named ${JSON.stringify(name)} has a row`);
     if (row.open && liveUnder(state, row.generation) && state.claim?.runId !== RUN_ID)
-      throw new FrameworkError(`forgetSubscription: the subscription ${JSON.stringify(name)} is open in the process that delivers; close it there first`);
+      throw new FrameworkError("mesh_usage_wrong_state", `forgetSubscription: the subscription ${JSON.stringify(name)} is open in the process that delivers; close it there first`);
     await ops.deleteSubscriptionProgress(name);
   });
 }
@@ -1665,18 +1665,18 @@ export async function forgetSubscription(binding: Binding, name: string): Promis
  * `deliver()` round feed every handler again on their own, so the call is a `FrameworkError` that says so.
  */
 export async function resumeHandler(binding: Binding, name: string): Promise<void> {
-  if (typeof name !== "string" || name === "") throw new FrameworkError(`resumeHandler takes a handler's name, and was given ${describe(name)}`);
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", `resumeHandler takes a handler's name, and was given ${describe(name)}`);
   const deliverer = deliveryOf(binding).started;
   if (!deliverer || deliverer.lost)
-    throw new FrameworkError(`resumeHandler(${JSON.stringify(name)}) was called on a binding whose delivery is not started in this process: it resumes a handler the running bus stopped. A stopped handler also resumes at the next start (connect() or startDelivery()) and in the next deliver() round`);
+    throw new FrameworkError("mesh_usage_wrong_state", `resumeHandler(${JSON.stringify(name)}) was called on a binding whose delivery is not started in this process: it resumes a handler the running bus stopped. A stopped handler also resumes at the next start (connect() or startDelivery()) and in the next deliver() round`);
   const resumed = await deliverer.strategy.resume(name);
   if (!resumed)
-    throw new FrameworkError(`resumeHandler: no handler named ${JSON.stringify(name)} is registered by this deliverer; it registers ${deliverer.registeredNames().map((each) => JSON.stringify(each)).join(", ") || "none"}`);
+    throw new FrameworkError("mesh_delivery_unknown_name", `resumeHandler: no handler named ${JSON.stringify(name)} is registered by this deliverer; it registers ${deliverer.registeredNames().map((each) => JSON.stringify(each)).join(", ") || "none"}`);
   // Delivery from several processes: a handler this process yielded or does not hold was resumed by the strategy.
   if (!resumed.forBus) return;
   const handler = resumed.handler;
   if (typeof deliverer.instance.resumeHandler !== "function")
-    throw new FrameworkError(`resumeHandler: the bus ${JSON.stringify(deliverer.bus.manifest.adapter)} cannot resume a handler while it runs (its instance has no resumeHandler); restart delivery to resume it`);
+    throw new FrameworkError("mesh_adapter_capability", `resumeHandler: the bus ${JSON.stringify(deliverer.bus.manifest.adapter)} cannot resume a handler while it runs (its instance has no resumeHandler); restart delivery to resume it`);
   deliverer.instance.resumeHandler(handler);
 }
 
@@ -1696,18 +1696,18 @@ const REPLAY_PAGE = 100;
  * `name` once on each of its set-aside events, in position order, removing each row as it is handled; stop at the first
  * that fails again (or that the handler no longer lists, or that no declared event matches) and resolve with it as
  * `failed`, keeping it and every later row. Runs only where delivery may run, under this process's claim: the started
- * delivery's when there is one, else a claim taken for the call (`MESH_DELIVERER_TAKEN` while another process holds it);
- * with a bus that declares `multi-process`, only while this process holds the handler's lease (`MESH_HANDLER_LOST`).
+ * delivery's when there is one, else a claim taken for the call (`mesh_delivery_taken` while another process holds it);
+ * with a bus that declares `multi-process`, only while this process holds the handler's lease (`mesh_handler_lost`).
  * A second call for the same handler while one runs in this process is refused.
  */
 export async function retryFailed(binding: Binding, name: string): Promise<RetryFailedResult> {
-  if (typeof name !== "string" || name === "") throw new FrameworkError(`retryFailed takes a handler's name, and was given ${describe(name)}`);
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", `retryFailed takes a handler's name, and was given ${describe(name)}`);
   const { config } = bindingParts(binding);
   const delivery = deliveryOf(binding);
   if (config?.bus === undefined || delivery.noDeliver)
-    throw new FrameworkError("retryFailed was called in a process that does not deliver (connected with { deliver: false }, or bound with no bus): call it in the deliverer's process");
+    throw new FrameworkError("mesh_delivery_not_delivering", "retryFailed was called in a process that does not deliver (connected with { deliver: false }, or bound with no bus): call it in the deliverer's process");
   if (!checkedBus(config.bus).manifest.capabilities.includes("dead-letters"))
-    throw new FrameworkError(`retryFailed was called, and the bus ${config.bus.manifest.adapter} does not declare dead-letters: no event is set aside without it`);
+    throw new FrameworkError("mesh_adapter_capability", `retryFailed was called, and the bus ${config.bus.manifest.adapter} does not declare dead-letters: no event is set aside without it`);
   const { layer, events, module, section } = await prepare(binding, "retryFailed");
   const db = databases.get(layer);
   const started = delivery.started && !delivery.started.lost ? delivery.started : undefined;
@@ -1715,12 +1715,12 @@ export async function retryFailed(binding: Binding, name: string): Promise<Retry
   if (!started) {
     declared = declaredHandlers(module, checkedBus(config.bus), events, section);
     if (!declared.some((entry) => entry.registered.name === name))
-      throw new FrameworkError(`retryFailed(${JSON.stringify(name)}): no handler named ${JSON.stringify(name)} is registered (by the events module or a handlers section); the handlers are ${declared.map((entry) => entry.registered.name).join(", ") || "none"}`);
+      throw new FrameworkError("mesh_delivery_unknown_name", `retryFailed(${JSON.stringify(name)}): no handler named ${JSON.stringify(name)} is registered (by the events module or a handlers section); the handlers are ${declared.map((entry) => entry.registered.name).join(", ") || "none"}`);
   } else if (!started.registered(name)) {
-    throw new FrameworkError(`retryFailed(${JSON.stringify(name)}): no handler named ${JSON.stringify(name)} is registered (by the events module or a handlers section); the handlers are ${started.registeredNames().join(", ") || "none"}`);
+    throw new FrameworkError("mesh_delivery_unknown_name", `retryFailed(${JSON.stringify(name)}): no handler named ${JSON.stringify(name)} is registered (by the events module or a handlers section); the handlers are ${started.registeredNames().join(", ") || "none"}`);
   }
   if (db.retrying.has(name))
-    throw new FrameworkError(`retryFailed(${JSON.stringify(name)}) is already running in this process: two runs would handle one set-aside event twice`);
+    throw new FrameworkError("mesh_usage_wrong_state", `retryFailed(${JSON.stringify(name)}) is already running in this process: two runs would handle one set-aside event twice`);
   db.retrying.add(name);
   try {
     let deliverer = started;
@@ -1779,7 +1779,7 @@ export interface Forgotten {
  * refused instead.
  */
 export async function forgetByName(layer: DataLayer, name: string, options?: { readonly multiProcess?: boolean }): Promise<Forgotten> {
-  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh events forget takes a handler's or a subscription's name");
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", "mesh events forget takes a handler's or a subscription's name");
   if (options?.multiProcess === true) return forgetOwned(layer, name, "either", "mesh events forget");
   return layer.transaction(async (tx) => {
     const ops = operations(tx);
@@ -1787,20 +1787,20 @@ export async function forgetByName(layer: DataLayer, name: string, options?: { r
     const handler = (await ops.readHandlerProgress()).find((each) => each.name === name);
     const subscription = (await ops.readSubscriptionProgress()).find((each) => each.name === name);
     if (handler && subscription)
-      throw new FrameworkError(`The name ${JSON.stringify(name)} is held by a handler's progress row and by a subscription's row: forget each from the application, with forgetHandler(${JSON.stringify(name)}) or forgetSubscription(${JSON.stringify(name)})`);
+      throw new FrameworkError("mesh_delivery_name_in_use", `The name ${JSON.stringify(name)} is held by a handler's progress row and by a subscription's row: forget each from the application, with forgetHandler(${JSON.stringify(name)}) or forgetSubscription(${JSON.stringify(name)})`);
     if (handler) {
       if (liveUnder(state, handler.generation))
-        throw new FrameworkError(`The handler ${JSON.stringify(name)} is registered by the live deliverer (generation ${handler.generation}), so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart the deliverer first`);
+        throw new FrameworkError("mesh_usage_wrong_state", `The handler ${JSON.stringify(name)} is registered by the live deliverer (generation ${handler.generation}), so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart the deliverer first`);
       await ops.deleteHandlerProgress(name);
       return { kind: "handler", name, position: handler.position };
     }
     if (subscription) {
       if (subscription.open && liveUnder(state, subscription.generation))
-        throw new FrameworkError(`The subscription ${JSON.stringify(name)} is open in the deliverer's process (generation ${subscription.generation}); close it there first`);
+        throw new FrameworkError("mesh_usage_wrong_state", `The subscription ${JSON.stringify(name)} is open in the deliverer's process (generation ${subscription.generation}); close it there first`);
       await ops.deleteSubscriptionProgress(name);
       return { kind: "subscription", name, position: subscription.position };
     }
-    throw new FrameworkError(`No handler and no subscription named ${JSON.stringify(name)} has a row in this database`);
+    throw new FrameworkError("mesh_delivery_unknown_name", `No handler and no subscription named ${JSON.stringify(name)} has a row in this database`);
   });
 }
 
@@ -1810,7 +1810,7 @@ export async function forgetByName(layer: DataLayer, name: string, options?: { r
 function dropList(what: string, options: { readonly drop?: readonly string[] } | undefined): readonly string[] {
   const drop: unknown = options?.drop ?? [];
   if (!Array.isArray(drop) || drop.some((event) => typeof event !== "string" || event === ""))
-    throw new FrameworkError(`${what}: drop is a list of event names, such as ["billing.InvoiceVoided"], and is ${describe(drop)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `${what}: drop is a list of event names, such as ["billing.InvoiceVoided"], and is ${describe(drop)}`);
   return drop as readonly string[];
 }
 
@@ -1822,20 +1822,20 @@ function dropList(what: string, options: { readonly drop?: readonly string[] } |
  * probed from the schema); in single mode there is no union to adopt.
  */
 export async function adoptByName(layer: DataLayer, name: string, options?: { readonly drop?: readonly string[]; readonly multiProcess?: boolean }): Promise<Adopted> {
-  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh events adopt takes a handler's name");
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", "mesh events adopt takes a handler's name");
   const drop = dropList("mesh events adopt", options);
   if (options?.multiProcess !== true)
-    throw new FrameworkError("mesh events adopt applies to a project whose bus declares multi-process: in single mode a handler's events are the list its one deliverer registered");
+    throw new FrameworkError("mesh_adapter_capability", "mesh events adopt applies to a project whose bus declares multi-process: in single mode a handler's events are the list its one deliverer registered");
   return adoptOwned(layer, name, drop, "mesh events adopt");
 }
 
 /** `adoptHandler(name, { drop })` of `#mesh`, in a project whose bus declares `multi-process`: `adoptByName` on the binding's layer. */
 export async function adoptHandler(binding: Binding, name: string, options?: { readonly drop?: readonly string[] }): Promise<Adopted> {
   const { layer, config } = bindingParts(binding);
-  if (typeof name !== "string" || name === "") throw new FrameworkError(`adoptHandler takes a handler's name, and was given ${describe(name)}`);
+  if (typeof name !== "string" || name === "") throw new FrameworkError("mesh_usage_invalid_argument", `adoptHandler takes a handler's name, and was given ${describe(name)}`);
   const drop = dropList("adoptHandler", options);
   if (!isMultiProcess(config?.bus))
-    throw new FrameworkError("adoptHandler applies to a project whose bus declares multi-process: in single mode a handler's events are the list its one deliverer registered");
+    throw new FrameworkError("mesh_adapter_capability", "adoptHandler applies to a project whose bus declares multi-process: in single mode a handler's events are the list its one deliverer registered");
   return adoptOwned(layer, name, drop, "adoptHandler");
 }
 
@@ -1846,8 +1846,8 @@ export async function adoptHandler(binding: Binding, name: string, options?: { r
  */
 export async function keepByValue(layer: DataLayer, keep: "until-delivered" | "all", options?: { readonly multiProcess?: boolean }): Promise<KeepChange> {
   if (keep !== "until-delivered" && keep !== "all")
-    throw new FrameworkError(`mesh events keep takes "until-delivered" or "all", and was given ${describe(keep)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `mesh events keep takes "until-delivered" or "all", and was given ${describe(keep)}`);
   if (options?.multiProcess !== true)
-    throw new FrameworkError("mesh events keep applies to a project whose bus declares multi-process: in single mode the deliverer's own keep is the one in force");
+    throw new FrameworkError("mesh_adapter_capability", "mesh events keep applies to a project whose bus declares multi-process: in single mode the deliverer's own keep is the one in force");
   return keepOwned(layer, keep);
 }

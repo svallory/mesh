@@ -510,12 +510,12 @@ describe("the outbox", () => {
       // a cursor past the highest position
       const ahead = await failure(read({ after: 9 }));
       expect(ahead).toBeInstanceOf(CursorAheadError);
-      expect(ahead).toMatchObject({ code: "MESH_CURSOR_AHEAD", retryable: false });
+      expect(ahead).toMatchObject({ code: "mesh_outbox_cursor_ahead", retryable: false });
       // rows deleted between two reads: a cursor behind them is refused, one at them reads on
       await layer.transaction(async (tx) => tx.deleteOutboxThrough(2));
       const deleted = await failure(read({ after: 1 }));
       expect(deleted).toBeInstanceOf(EventsDeletedError);
-      expect(deleted).toMatchObject({ code: "MESH_EVENTS_DELETED", retryable: false });
+      expect(deleted).toMatchObject({ code: "mesh_outbox_deleted", retryable: false });
       expect((await read({ after: 2 })).events.map((record) => record.position)).toEqual([3]);
       // the next publish takes the next position, never a deleted one
       await binding.run(() => billing.Invoice.pay({ id: ID }, {}));
@@ -577,7 +577,7 @@ describe("the outbox", () => {
       await binding.run(() => billing.Invoice.pay({ id: ID2 }, {}));
       const stopped = await failure(deliver());
       expect(stopped).toBeInstanceOf(HandlerStoppedError);
-      expect(stopped).toMatchObject({ code: "MESH_HANDLER_STOPPED", retryable: false, stopped: [{ handler: "refundOnPay", position: 3, event: "billing.InvoicePaid" }] });
+      expect(stopped).toMatchObject({ code: "mesh_handler_stopped", retryable: false, stopped: [{ handler: "refundOnPay", position: 3, event: "billing.InvoicePaid" }] });
       expect(seen.slice(2)).toEqual(["3 billing.InvoicePaid"]);
       expect(await names(layer)).toEqual(["billing.InvoicePaid"]);
       // the next round retries it, and once it succeeds the rows go

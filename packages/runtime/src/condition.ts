@@ -1,6 +1,6 @@
 import type { CapabilityManifest } from "./capabilities.ts";
 import type { RollupFn, Scalar, Sort, TableHandle } from "./data-layer.ts";
-import { FrameworkError } from "./errors.ts";
+import { FrameworkError, type MeshErrorOptions } from "./errors.ts";
 import { asBool, expr } from "./expr.ts";
 
 /**
@@ -132,7 +132,7 @@ function fits(value: unknown, cls: ValueClass): boolean {
 }
 
 function classOf(cls: unknown, what: string): ValueClass {
-  if (typeof cls !== "string" || !CLASSES.has(cls)) throw new FrameworkError(`${what} has a node of unknown class ${JSON.stringify(cls)}`);
+  if (typeof cls !== "string" || !CLASSES.has(cls)) throw new FrameworkError("mesh_generated_mismatch", `${what} has a node of unknown class ${JSON.stringify(cls)}`);
   return cls as ValueClass;
 }
 
@@ -209,7 +209,11 @@ function fold(fn: SqlFunction, args: readonly Condition[]): Condition {
  * compared with a text column, a list, an object). A `FrameworkError`, so a read that binds a caller's filter or a
  * policy's condition fails as before; a guarded write catches it and takes its read path, where the check runs in memory.
  */
-export class UnfitParameterError extends FrameworkError {}
+export class UnfitParameterError extends FrameworkError {
+  constructor(message: string, options?: MeshErrorOptions) {
+    super("mesh_query_unfit_parameter", message, options);
+  }
+}
 
 /**
  * Compute the literal's parameters on `scope` (inside `mark` when given: the authorizer passes
@@ -224,7 +228,7 @@ export function bindCondition<S>(tableOf: TableOf, literal: ConditionLiteral<S>,
   const what = literal.what;
   const compute = () => literal.params(scope);
   const raw = mark ? mark(compute) : compute();
-  if (!Array.isArray(raw)) throw new FrameworkError(`${what}: its parameters must be a list, not ${described(raw)}`);
+  if (!Array.isArray(raw)) throw new FrameworkError("mesh_generated_mismatch", `${what}: its parameters must be a list, not ${described(raw)}`);
   const params = raw.map((v) => (v === undefined ? null : v));
 
   const checked = (v: unknown, cls: ValueClass, source: string, side: Side): Value => {
@@ -241,23 +245,23 @@ export function bindCondition<S>(tableOf: TableOf, literal: ConditionLiteral<S>,
     ...(h.through ? { through: { table: tableOf(h.through.table), entry: h.through.entry, exit: h.through.exit } } : {}),
   });
   const bind = (part: LiteralNode, depth: number, side?: Side): Condition => {
-    if (depth > 256) throw new FrameworkError(`${what} is nested more than 256 levels deep`);
-    if (typeof part !== "object" || part === null) throw new FrameworkError(`${what} has a node that is not an object`);
+    if (depth > 256) throw new FrameworkError("mesh_generated_mismatch", `${what} is nested more than 256 levels deep`);
+    if (typeof part !== "object" || part === null) throw new FrameworkError("mesh_generated_mismatch", `${what} has a node that is not an object`);
     switch (part.kind) {
       case "column": return { kind: "column", depth: part.depth, name: part.name, class: classOf(part.class, what) };
       case "value": return checked(part.value, classOf(part.class, what), "a literal value", side);
       case "param": {
         if (!Number.isInteger(part.index) || part.index < 0 || part.index >= params.length) {
-          throw new FrameworkError(`${what} reads parameter ${String(part.index)}, and its parameters are ${params.length}`);
+          throw new FrameworkError("mesh_generated_mismatch", `${what} reads parameter ${String(part.index)}, and its parameters are ${params.length}`);
         }
         return checked(params[part.index], classOf(part.class, what), part.source ?? `parameter ${part.index}`, side);
       }
       case "call": {
         const arity = Object.hasOwn(SQL_FUNCTION_ARITY, part.fn) ? SQL_FUNCTION_ARITY[part.fn] : undefined;
-        if (arity === undefined) throw new FrameworkError(`${what} calls ${JSON.stringify(part.fn)}, which is no SQL function`);
+        if (arity === undefined) throw new FrameworkError("mesh_generated_mismatch", `${what} calls ${JSON.stringify(part.fn)}, which is no SQL function`);
         const many = part.fn === "and" || part.fn === "or";
         if (!Array.isArray(part.args) || (many ? part.args.length < 2 : part.args.length !== arity)) {
-          throw new FrameworkError(`${what} calls ${part.fn} with ${Array.isArray(part.args) ? part.args.length : "no"} arguments`);
+          throw new FrameworkError("mesh_generated_mismatch", `${what} calls ${part.fn} with ${Array.isArray(part.args) ? part.args.length : "no"} arguments`);
         }
         return fold(part.fn, part.args.map((a, i) => bind(a, depth + 1, sideOf(part.fn, part.args, i))));
       }
@@ -269,12 +273,12 @@ export function bindCondition<S>(tableOf: TableOf, literal: ConditionLiteral<S>,
         : { kind: "count", hop: hop(part.hop), where: bind(part.where, depth + 1) };
       case "first": return { kind: "first", hop: hop(part.hop), where: bind(part.where, depth + 1), value: bind(part.value, depth + 1) };
       case "rollup": {
-        if (typeof part.fn !== "string" || !ROLLUP_FNS.has(part.fn)) throw new FrameworkError(`${what} has a rollup of unknown function ${JSON.stringify(part.fn)}`);
-        if (!Array.isArray(part.hops) || part.hops.length === 0) throw new FrameworkError(`${what} has a rollup with no hops`);
+        if (typeof part.fn !== "string" || !ROLLUP_FNS.has(part.fn)) throw new FrameworkError("mesh_generated_mismatch", `${what} has a rollup of unknown function ${JSON.stringify(part.fn)}`);
+        if (!Array.isArray(part.hops) || part.hops.length === 0) throw new FrameworkError("mesh_generated_mismatch", `${what} has a rollup with no hops`);
         const rollup = { kind: "rollup", fn: part.fn, depth: part.depth, hops: part.hops.map(hop), value: part.value, class: classOf(part.class, what) } as const;
         return part.where === undefined ? rollup : { ...rollup, where: bind(part.where, depth + 1) };
       }
-      default: throw new FrameworkError(`${what} has a node of unknown kind ${JSON.stringify((part as { kind?: unknown }).kind)}`);
+      default: throw new FrameworkError("mesh_generated_mismatch", `${what} has a node of unknown kind ${JSON.stringify((part as { kind?: unknown }).kind)}`);
     }
   };
   const bound = bind(literal.tree, 0);
@@ -344,17 +348,17 @@ export function hasHop(part: Condition): boolean {
 export function whereFor(layer: object, where: Where): Condition | undefined {
   if (where === true) return undefined;
   if (where === false) {
-    throw new FrameworkError("A read whose condition is false returns no row without running the query; whereFor was handed false, so the caller ran it");
+    throw new FrameworkError("mesh_generated_mismatch", "A read whose condition is false returns no row without running the query; whereFor was handed false, so the caller ran it");
   }
   const condition: Condition = where;
   const manifest = (layer as { capabilities?: CapabilityManifest }).capabilities;
   const declared: readonly string[] = Array.isArray(manifest?.capabilities) ? manifest.capabilities : [];
   const adapter = typeof manifest?.adapter === "string" ? `the data adapter "${manifest.adapter}"` : "the data layer, which has no capability manifest,";
   if (!declared.includes("conditions")) {
-    throw new FrameworkError(`A read runs a condition as SQL, and ${adapter} does not declare the conditions capability, so it would ignore it: use a data adapter that declares conditions`);
+    throw new FrameworkError("mesh_adapter_capability", `A read runs a condition as SQL, and ${adapter} does not declare the conditions capability, so it would ignore it: use a data adapter that declares conditions`);
   }
   if (hasHop(condition) && !declared.includes("joins")) {
-    throw new FrameworkError(`A read's condition crosses a relationship, which runs as a subquery, and ${adapter} does not declare the joins capability: use a data adapter that declares joins`);
+    throw new FrameworkError("mesh_adapter_capability", `A read's condition crosses a relationship, which runs as a subquery, and ${adapter} does not declare the joins capability: use a data adapter that declares joins`);
   }
   return condition;
 }
@@ -375,20 +379,20 @@ export function orderOf<S>(
   computed: Readonly<Record<string, ConditionLiteral<S>>> = {},
 ): readonly OrderKey[] | undefined {
   if (callerSort !== undefined && (!Array.isArray(callerSort) || callerSort.some((field) => typeof field !== "string"))) {
-    throw new FrameworkError('sort must be a list of attribute names, "-name" for descending');
+    throw new FrameworkError("mesh_query_invalid", 'sort must be a list of attribute names, "-name" for descending');
   }
   const order: OrderKey[] = [];
   const sorted = new Set<string>();
   for (const field of callerSort ?? []) {
     const desc = field.startsWith("-");
     const name = desc ? field.slice(1) : field;
-    if (name === "") throw new FrameworkError('A sort field needs a name: "title" or "-title"');
+    if (name === "") throw new FrameworkError("mesh_query_invalid", 'A sort field needs a name: "title" or "-title"');
     if (Object.hasOwn(computed, name)) {
       const by = bindCondition(tableOf, computed[name]!, scope);
       if (!(by === true || by === false || by === null || by.kind === "value")) order.push({ by, desc });
       continue;
     }
-    if (!Object.hasOwn(classes, name)) throw new FrameworkError(`Cannot sort by "${name}": it is not an attribute a caller may sort by`);
+    if (!Object.hasOwn(classes, name)) throw new FrameworkError("mesh_query_invalid", `Cannot sort by "${name}": it is not an attribute a caller may sort by`);
     sorted.add(name);
     order.push({ by: { kind: "column", depth: 0, name, class: classes[name]! }, desc });
   }
@@ -462,11 +466,11 @@ export function callerQuery<F, S>(
   const kind = (name: string): CallerComputed | undefined => (Object.hasOwn(computed, name) ? computed[name] : undefined);
   const refuse = (name: string, what: "filter" | "sort", field: CallerComputed) => {
     if (field === "rollup") {
-      throw new FrameworkError(`A ${what} by ${entity}#${name} is not available: ${name} is a rollup, which a caller's filter and sort cannot name; a read's own filter= and sort can`);
+      throw new FrameworkError("mesh_query_unavailable", `A ${what} by ${entity}#${name} is not available: ${name} is a rollup, which a caller's filter and sort cannot name; a read's own filter= and sort can`);
     }
-    if (field === "plain") throw new FrameworkError(`A ${what} by ${entity}#${name} is not available: ${name} is a computed field Mesh runs in memory`);
+    if (field === "plain") throw new FrameworkError("mesh_query_unavailable", `A ${what} by ${entity}#${name} is not available: ${name} is a computed field Mesh runs in memory`);
     // The build passes the read's SQL options whenever a field translates, so this is a framework fault, not the caller's.
-    if (!sql) throw new FrameworkError(`callerQuery needs the read's SQL options to translate ${entity}#${name}`);
+    if (!sql) throw new FrameworkError("mesh_generated_mismatch", `callerQuery needs the read's SQL options to translate ${entity}#${name}`);
   };
   let translated = false;
   const clean = (filter: unknown): unknown => {
@@ -542,35 +546,35 @@ function filterWhere(filter: unknown, read: (name: string) => { left: Condition;
     if (v === null || typeof v === "string" || typeof v === "boolean") return v;
     if (typeof v === "number" && Number.isFinite(v)) return v;
     if (v instanceof Date && !Number.isNaN(v.getTime())) return v;
-    throw new FrameworkError(`${at} must be a string, finite number, boolean, valid Date or null, not ${v === undefined ? "undefined" : String(v)}`);
+    throw new FrameworkError("mesh_query_invalid", `${at} must be a string, finite number, boolean, valid Date or null, not ${v === undefined ? "undefined" : String(v)}`);
   };
   const operand = (v: Exclude<Scalar, null>, cls: ValueClass, name: string, at: string): Value => {
     // A fraction compared with an integer is compared as a number, as SQL compares it.
     const as: ValueClass = cls === "integer" && typeof v === "number" && !Number.isInteger(v) ? "float" : cls;
-    if (!fits(v, as)) throw new FrameworkError(`${at} compares ${name} (${cls}) with ${described(v)}: the database would convert it, so Mesh refuses it`);
+    if (!fits(v, as)) throw new FrameworkError("mesh_query_invalid", `${at} compares ${name} (${cls}) with ${described(v)}: the database would convert it, so Mesh refuses it`);
     return value(v, as);
   };
   const comparison = (left: Condition, cls: ValueClass, name: string, spec: unknown): Condition => {
     if (typeof spec !== "object" || spec === null || Array.isArray(spec) || spec instanceof Date) {
-      throw new FrameworkError(`Filter on "${name}" must be an object such as { eq: value }, not a bare value`);
+      throw new FrameworkError("mesh_query_invalid", `Filter on "${name}" must be an object such as { eq: value }, not a bare value`);
     }
     const given = Object.keys(spec);
-    if (given.length === 0) throw new FrameworkError(`Filter on "${name}" has no operator; use one of ${FILTER_OPERATORS.join(", ")}`);
+    if (given.length === 0) throw new FrameworkError("mesh_query_invalid", `Filter on "${name}" has no operator; use one of ${FILTER_OPERATORS.join(", ")}`);
     const parts: Condition[] = [];
     const op = spec as Record<string, unknown>;
     for (const key of given) {
       if (!(FILTER_OPERATORS as readonly string[]).includes(key)) {
-        throw new FrameworkError(`Unknown filter operator "${key}" on "${name}"; use one of ${FILTER_OPERATORS.join(", ")}`);
+        throw new FrameworkError("mesh_query_invalid", `Unknown filter operator "${key}" on "${name}"; use one of ${FILTER_OPERATORS.join(", ")}`);
       }
       const v = op[key];
       const at = `Filter ${name}.${key}`;
       if (key === "nil") {
-        if (typeof v !== "boolean") throw new FrameworkError(`${at} must be true or false`);
+        if (typeof v !== "boolean") throw new FrameworkError("mesh_query_invalid", `${at} must be true or false`);
         parts.push(fold(v ? "isNull" : "isNotNull", [left]));
       } else if (key === "in") {
-        if (!Array.isArray(v)) throw new FrameworkError(`${at} must be a list`);
+        if (!Array.isArray(v)) throw new FrameworkError("mesh_query_invalid", `${at} must be a list`);
         const items = v.map((item) => scalarOf(item, `${at} item`));
-        if (items.includes(null)) throw new FrameworkError(`${at} must not contain null; combine it with nil: true under or`);
+        if (items.includes(null)) throw new FrameworkError("mesh_query_invalid", `${at} must not contain null; combine it with nil: true under or`);
         const eqs = items.map((item) => fold("eq", [left, operand(item as Exclude<Scalar, null>, cls, name, `${at} item`)]));
         parts.push(eqs.length === 0 ? value(false, "boolean") : eqs.length === 1 ? eqs[0]! : fold("or", eqs));
       } else {
@@ -578,24 +582,24 @@ function filterWhere(filter: unknown, read: (name: string) => { left: Condition;
         if (given === null) {
           if (key === "eq") parts.push(fold("isNull", [left]));
           else if (key === "ne") parts.push(fold("isNotNull", [left]));
-          else throw new FrameworkError(`${at} cannot compare with null; use nil`);
+          else throw new FrameworkError("mesh_query_invalid", `${at} cannot compare with null; use nil`);
         } else parts.push(fold(key as SqlFunction, [left, operand(given, cls, name, at)]));
       }
     }
     return parts.length === 1 ? parts[0]! : fold("and", parts);
   };
   const walk = (part: unknown, depth: number): Condition => {
-    if (typeof part !== "object" || part === null || Array.isArray(part)) throw new FrameworkError("A filter must be an object such as { title: { eq: 'x' } }");
-    if (depth > 64) throw new FrameworkError("Filter is nested more than 64 levels deep");
+    if (typeof part !== "object" || part === null || Array.isArray(part)) throw new FrameworkError("mesh_query_invalid", "A filter must be an object such as { title: { eq: 'x' } }");
+    if (depth > 64) throw new FrameworkError("mesh_query_invalid", "Filter is nested more than 64 levels deep");
     const parts: Condition[] = [];
     for (const [key, spec] of Object.entries(part)) {
       if (key === "and" || key === "or") {
-        if (!Array.isArray(spec)) throw new FrameworkError(`Filter "${key}" must be a list of filters`);
+        if (!Array.isArray(spec)) throw new FrameworkError("mesh_query_invalid", `Filter "${key}" must be a list of filters`);
         const inner = spec.map((item) => walk(item, depth + 1));
         parts.push(inner.length === 0 ? value(key === "and", "boolean") : inner.length === 1 ? inner[0]! : fold(key, inner));
       } else {
         const column = read(key);
-        if (!column) throw new FrameworkError(`Unknown column "${key}"; use an attribute in the emitted table`);
+        if (!column) throw new FrameworkError("mesh_query_invalid", `Unknown column "${key}"; use an attribute in the emitted table`);
         if (spec !== undefined) parts.push(comparison(column.left, column.cls, key, spec));
       }
     }

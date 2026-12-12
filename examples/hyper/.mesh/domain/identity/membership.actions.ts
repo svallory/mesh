@@ -260,6 +260,7 @@ export function bindMembership(
               const $value = await $expressions["grant.step.0.set.grantedAt"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &grantedAt (src/domain/identity/membership.mesh.mx:44:22) produced no value, and grantedAt is required",
                 );
               $changes.grantedAt = $record.grantedAt = $value;
@@ -268,6 +269,7 @@ export function bindMembership(
               const $value = await $expressions["grant.step.0.set.grantedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &grantedBy (src/domain/identity/membership.mesh.mx:45:22) produced no value, and the relationship grantedBy is required",
                 );
               $changes.grantedById = $record.grantedById = $value;
@@ -317,6 +319,7 @@ export function bindMembership(
             const $result = await tx.selectByKey(tables.memberships, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Membership#grant: a step after the write deleted the row this action returns",
               );
             return $result as Membership;
@@ -415,7 +418,7 @@ export function bindMembership(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/identity/membership.mesh.mx", line: 63, column: 9 },
@@ -509,6 +512,7 @@ export function bindMembership(
             const $result = await tx.selectByKey(tables.memberships, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Membership#changeRole: a step after the write deleted the row this action returns",
               );
             return $result as Membership;
@@ -607,7 +611,7 @@ export function bindMembership(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/identity/membership.mesh.mx", line: 76, column: 9 },
@@ -701,6 +705,7 @@ export function bindMembership(
             const $result = await tx.selectByKey(tables.memberships, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Membership#revoke: a step after the write deleted the row this action returns",
               );
             return $result as Membership;

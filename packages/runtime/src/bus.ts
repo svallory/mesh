@@ -95,11 +95,11 @@ export interface LiveSubscription {
   /**
    * Hand the page's rows above the cursor to the callback, in order, and move the cursor to the page's last row. Resolves
    * once they are queued; the callback runs from the queue, one row at a time. A queue past `maxQueue` (default 10 000)
-   * ends the subscription with `MESH_SUBSCRIPTION_OVERFLOW`; a row no declared event matches ends it with
-   * `MESH_EVENT_UNDECLARED`.
+   * ends the subscription with `mesh_subscription_overflow`; a row no declared event matches ends it with
+   * `mesh_outbox_undeclared_event`.
    */
   feed(page: OutboxPage, options?: { readonly maxQueue?: number }): Promise<void>;
-  /** End the stream with `error`, as a failed read does (`MESH_EVENTS_DELETED`, `MESH_CURSOR_AHEAD`). */
+  /** End the stream with `error`, as a failed read does (`mesh_outbox_deleted`, `mesh_outbox_cursor_ahead`). */
   end(error: unknown): void;
 }
 
@@ -115,23 +115,23 @@ export interface BusCore {
   readonly handlers: readonly RegisteredHandler[];
   /**
    * The handler's cursor: its progress row's low-water position, read now. A bus re-reads it each round. Rejects with
-   * `MESH_HANDLER_LOST` for a handler this process no longer holds.
+   * `mesh_handler_lost` for a handler this process no longer holds.
    */
   position(handler: RegisteredHandler): Promise<number>;
   /** True when the handler is to be handed `row`: it lists the row's event, or no declared event matches the row's name. */
   lists(handler: RegisteredHandler, row: OutboxRow): boolean;
   /**
    * Deliver `row` to `handler`, the only way a bus delivers: the handler transaction, the generation check, the
-   * progress check and write. Rejects with the handler's error (nothing recorded), `MESH_DATABASE_BUSY` (the round ends;
-   * never a handler failure), `MESH_DELIVERER_LOST` (the instance is over), `MESH_EVENT_UNDECLARED`, or, in delivery
-   * from several processes, `MESH_HANDLER_LOST` (this process no longer holds the handler: the end of that handler in
+   * progress check and write. Rejects with the handler's error (nothing recorded), `mesh_database_busy` (the round ends;
+   * never a handler failure), `mesh_delivery_lost` (the instance is over), `mesh_outbox_undeclared_event`, or, in delivery
+   * from several processes, `mesh_handler_lost` (this process no longer holds the handler: the end of that handler in
    * this instance until it is back in `handlers`; never a failure, never reported, no retry, and the round goes on).
    */
   runHandler(handler: RegisteredHandler, row: OutboxRow): Promise<void>;
   /**
    * Core's retry path: `runHandler`, retried after each of `delays` (milliseconds; the bus's schedule) while the error is
    * retryable. Resolves with null once handled, or with the stop to report: at once for an error whose `retryable` is
-   * false, after the schedule otherwise. `MESH_DATABASE_BUSY`, `MESH_DELIVERER_LOST` and `MESH_HANDLER_LOST` reject, and do
+   * false, after the schedule otherwise. `mesh_database_busy`, `mesh_delivery_lost` and `mesh_handler_lost` reject, and do
    * not count as a try.
    */
   retry(handler: RegisteredHandler, row: OutboxRow, delays: readonly number[]): Promise<StoppedHandler | null>;
@@ -142,8 +142,8 @@ export interface BusCore {
    * says `retryable: false` (spec, "Handler failures"): in one transaction fenced as a handler transaction is, core copies
    * the event whole into `mesh_outbox_failures` with `error` and moves the handler's progress to the row; then it reports
    * the set-aside once, and the bus goes on with the next row. Resolves at once when the handler has passed the row
-   * already. Rejects with `MESH_EVENT_UNDECLARED` for a row no declared event matches (never set aside: the handler stops
-   * there), `MESH_DATABASE_BUSY`, `MESH_DELIVERER_LOST`, `MESH_HANDLER_LOST`, or a `FrameworkError` for a misuse (a
+   * already. Rejects with `mesh_outbox_undeclared_event` for a row no declared event matches (never set aside: the handler stops
+   * there), `mesh_database_busy`, `mesh_delivery_lost`, `mesh_handler_lost`, or a `FrameworkError` for a misuse (a
    * handler whose `onFailure` is `"stop"`, a busy or lost error handed as `error`, a row the handler does not list or
    * that would skip a listed row). Calling it is what a bus that declares `dead-letters` promises.
    */
@@ -289,6 +289,6 @@ export function busProblem(value: unknown): string | null {
 /** `busProblem` as a throw: the bus of a binding that is asked to deliver. */
 export function checkedBus(value: unknown): EventBus {
   const problem = busProblem(value);
-  if (problem) throw new FrameworkError(`events.bus is not a valid event bus: ${problem}`);
+  if (problem) throw new FrameworkError("mesh_adapter_contract", `events.bus is not a valid event bus: ${problem}`);
   return value as EventBus;
 }

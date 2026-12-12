@@ -131,7 +131,7 @@ describeServer("the claim's row lock", () => {
     expect(await handlerLayer.transaction(async (tx) => (await ops(tx).readDeliveryState()).generation)).toBe(1);
   }, 60_000);
 
-  test("a deliverer whose next handler transaction waited behind a takeover ends the round with MESH_DATABASE_BUSY, counting no try, and the next round delivers nothing; the event handled before it is handled once", async () => {
+  test("a deliverer whose next handler transaction waited behind a takeover ends the round with mesh_database_busy, counting no try, and the next round delivers nothing; the event handled before it is handled once", async () => {
     const layer = await database.freshLayer();
     const other = database.sibling(layer);
     const seen: number[] = [];
@@ -175,7 +175,7 @@ describeServer("the claim's row lock", () => {
       expect("error" in first && first.error).toBeInstanceOf(DatabaseBusyError);
       expect((first as { error: DatabaseBusyError }).error).toMatchObject({ reason: "serialization", retryable: true });
       // The next round reads the new generation and delivers nothing: deliver() claims per call, so it finds the
-      // takeover's live claim (a started delivery would stop with MESH_DELIVERER_LOST).
+      // takeover's live claim (a started delivery would stop with mesh_delivery_lost).
       const second = await settle(binding.deliver());
       const error = "error" in second ? second.error : undefined;
       expect(error instanceof DelivererTakenError || error instanceof DelivererLostError).toBe(true);
@@ -190,7 +190,7 @@ describeServer("the claim's row lock", () => {
     }
   }, 60_000);
 
-  test("a claim another process holds is MESH_DELIVERER_TAKEN naming its pid and host, and is claimed once that process is killed and its claim lapses", async () => {
+  test("a claim another process holds is mesh_delivery_taken naming its pid and host, and is claimed once that process is killed and its claim lapses", async () => {
     const layer = await database.freshLayer();
     const schema = layer.database!.split("#")[1]!;
     const worker = Bun.spawn([process.execPath, join(import.meta.dir, "claim-worker.ts"), database.url, schema], { stdout: "pipe", stderr: "inherit", env: { ...process.env } });

@@ -48,14 +48,14 @@ const key = (v: unknown): unknown => (v instanceof Date ? v.getTime() : v);
 function bool(v: unknown, fn: string): boolean | null {
   if (v === true || v === false) return v;
   if (isNull(v)) return null;
-  throw new FrameworkError(`expression ${fn}: operand is not a boolean (${typeof v}); write a comparison`);
+  throw new FrameworkError("mesh_authored_invalid_result", `expression ${fn}: operand is not a boolean (${typeof v}); write a comparison`);
 }
 const num = (v: unknown): unknown => key(v);
 
 function list(v: unknown, fn: string): readonly unknown[] | null {
-  if (v === undefined) throw new FrameworkError(`expression ${fn}: the list was not loaded`);
+  if (v === undefined) throw new FrameworkError("mesh_generated_mismatch", `expression ${fn}: the list was not loaded`);
   if (v === null) return null;
-  if (!Array.isArray(v)) throw new FrameworkError(`expression ${fn}: operand is not a list`);
+  if (!Array.isArray(v)) throw new FrameworkError("mesh_authored_invalid_result", `expression ${fn}: operand is not a list`);
   return v;
 }
 
@@ -103,11 +103,11 @@ export const neg = (a: unknown): number | null => (isNull(a) ? null : -(a as num
 
 /** String: Unicode code points (what SQLite `length()` and Postgres `char_length()` count). List: its size. */
 export function length(a: unknown): number | null {
-  if (a === undefined) throw new FrameworkError("expression length: the list was not loaded");
+  if (a === undefined) throw new FrameworkError("mesh_generated_mismatch", "expression length: the list was not loaded");
   if (a === null) return null;
   if (typeof a === "string") { let n = 0; for (const _ of a) n++; return n; }
   if (Array.isArray(a)) return a.length;
-  throw new FrameworkError("expression length: operand is not a string or a list");
+  throw new FrameworkError("mesh_authored_invalid_result", "expression length: operand is not a string or a list");
 }
 
 /** The scope's one instant: the clock is read on the first call and the result reused. */
@@ -170,7 +170,7 @@ export function pure<T>(value: T & (T extends PromiseLike<unknown> ? never : unk
   const v = value as unknown;
   if (v !== null && (typeof v === "object" || typeof v === "function") && typeof (v as { then?: unknown }).then === "function") {
     (v as PromiseLike<unknown>).then(undefined, () => {});
-    throw new FrameworkError(`expression helper ${name}() returned a promise: a translated expression calls an imported function synchronously. Await it inside an async arrow (\`async (...) => ... await ${name}(...)\`), which makes the function plain code`);
+    throw new FrameworkError("mesh_authored_invalid_result", `expression helper ${name}() returned a promise: a translated expression calls an imported function synchronously. Await it inside an async arrow (\`async (...) => ... await ${name}(...)\`), which makes the function plain code`);
   }
   return value;
 }

@@ -303,6 +303,7 @@ export function bindInvocation(
               const $value = await $expressions["record.step.0.set.task"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &task (src/domain/execution/invocation.mesh.mx:66:17) produced no value, and the relationship task is required",
                 );
               $changes.taskId = $record.taskId = $value;
@@ -311,6 +312,7 @@ export function bindInvocation(
               const $value = await $expressions["record.step.0.set.recordedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &recordedBy (src/domain/execution/invocation.mesh.mx:67:23) produced no value, and the relationship recordedBy is required",
                 );
               $changes.recordedById = $record.recordedById = $value;
@@ -531,6 +533,7 @@ export function bindInvocation(
               const $value = await $expressions["correct.step.0.set.attempt"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &attempt (src/domain/execution/invocation.mesh.mx:100:20) produced no value, and the relationship attempt is required",
                 );
               $changes.attemptId = $record.attemptId = $value;
@@ -539,6 +542,7 @@ export function bindInvocation(
               const $value = await $expressions["correct.step.0.set.task"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &task (src/domain/execution/invocation.mesh.mx:101:17) produced no value, and the relationship task is required",
                 );
               $changes.taskId = $record.taskId = $value;
@@ -547,6 +551,7 @@ export function bindInvocation(
               const $value = await $expressions["correct.step.0.set.recordedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &recordedBy (src/domain/execution/invocation.mesh.mx:102:23) produced no value, and the relationship recordedBy is required",
                 );
               $changes.recordedById = $record.recordedById = $value;

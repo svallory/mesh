@@ -328,6 +328,7 @@ export function bindClaim(
               const $value = await $expressions["acquire.step.0.set.holder"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &holder (src/domain/work/claim.mesh.mx:75:19) produced no value, and the relationship holder is required",
                 );
               $changes.holderId = $record.holderId = $value;
@@ -337,6 +338,7 @@ export function bindClaim(
               const $value = await $expressions["acquire.step.0.set.fence"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &fence (src/domain/work/claim.mesh.mx:76:18) produced no value, and fence is required",
                 );
               $changes.fence = $record.fence = $value;
@@ -345,6 +347,7 @@ export function bindClaim(
               const $value = await $expressions["acquire.step.0.set.acquiredAt"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &acquiredAt (src/domain/work/claim.mesh.mx:77:23) produced no value, and acquiredAt is required",
                 );
               $changes.acquiredAt = $record.acquiredAt = $value;
@@ -353,6 +356,7 @@ export function bindClaim(
               const $value = await $expressions["acquire.step.0.set.expiresAt"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &expiresAt (src/domain/work/claim.mesh.mx:78:22) produced no value, and expiresAt is required",
                 );
               $changes.expiresAt = $record.expiresAt = $value;
@@ -405,6 +409,7 @@ export function bindClaim(
             const $result = await tx.selectByKey(tables.claims, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Claim#acquire: a step after the write deleted the row this action returns",
               );
             return $result as Claim;
@@ -545,6 +550,7 @@ export function bindClaim(
               const $value = await $expressions["renew.step.0.set.expiresAt"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &expiresAt (src/domain/work/claim.mesh.mx:102:22) produced no value, and expiresAt is required",
                 );
               $changes.expiresAt = $record.expiresAt = $value;
@@ -599,6 +605,7 @@ export function bindClaim(
             const $result = await tx.selectByKey(tables.claims, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Claim#renew: a step after the write deleted the row this action returns",
               );
             return $result as Claim;
@@ -798,6 +805,7 @@ export function bindClaim(
             const $result = await tx.selectByKey(tables.claims, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Claim#release: a step after the write deleted the row this action returns",
               );
             return $result as Claim;
@@ -979,6 +987,7 @@ export function bindClaim(
             const $result = await tx.selectByKey(tables.claims, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Claim#revoke: a step after the write deleted the row this action returns",
               );
             return $result as Claim;
@@ -1119,6 +1128,7 @@ export function bindClaim(
             const $result = await tx.selectByKey(tables.claims, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Claim#expire: a step after the write deleted the row this action returns",
               );
             return $result as Claim;
@@ -1208,6 +1218,7 @@ export function bindClaim(
               const $value = await $expressions["end.step.0.set.state"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &state (src/domain/work/claim.mesh.mx:168:18) produced no value, and state is required",
                 );
               $changes.state = $record.state = $value;
@@ -1313,6 +1324,7 @@ export function bindClaim(
             const $result = await tx.selectByKey(tables.claims, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Claim#end: a step after the write deleted the row this action returns",
               );
             return $result as Claim;

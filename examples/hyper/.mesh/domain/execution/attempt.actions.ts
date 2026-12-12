@@ -314,6 +314,7 @@ export function bindAttempt(
               const $value = await $expressions["start.step.0.set.performer"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &performer (src/domain/execution/attempt.mesh.mx:75:22) produced no value, and the relationship performer is required",
                 );
               $changes.performerId = $record.performerId = $value;
@@ -323,6 +324,7 @@ export function bindAttempt(
               const $value = await $expressions["start.step.0.set.task"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &task (src/domain/execution/attempt.mesh.mx:76:17) produced no value, and the relationship task is required",
                 );
               $changes.taskId = $record.taskId = $value;
@@ -339,6 +341,7 @@ export function bindAttempt(
               const $value = await $expressions["start.step.0.set.number"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &number (src/domain/execution/attempt.mesh.mx:77:19) produced no value, and number is required",
                 );
               $changes.number = $record.number = $value;
@@ -355,6 +358,7 @@ export function bindAttempt(
               const $value = await $expressions["start.step.0.set.delegator"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &delegator (src/domain/execution/attempt.mesh.mx:78:22) produced no value, and the relationship delegator is required",
                 );
               $changes.delegatorId = $record.delegatorId = $value;
@@ -467,7 +471,7 @@ export function bindAttempt(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/execution/attempt.mesh.mx", line: 100, column: 9 },
@@ -508,6 +512,7 @@ export function bindAttempt(
               const $value = await $expressions["finish.step.1.set.state"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &state (src/domain/execution/attempt.mesh.mx:102:18) produced no value, and state is required",
                 );
               $changes.state = $record.state = $value;
@@ -559,6 +564,7 @@ export function bindAttempt(
             const $result = await tx.selectByKey(tables.attempts, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "execution.Attempt#finish: a step after the write deleted the row this action returns",
               );
             return $result as Attempt;
@@ -644,7 +650,7 @@ export function bindAttempt(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/execution/attempt.mesh.mx", line: 116, column: 9 },
@@ -781,7 +787,7 @@ export function bindAttempt(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/execution/attempt.mesh.mx", line: 127, column: 9 },

@@ -238,6 +238,7 @@ export function bindLateResult(
               const $value = await $expressions["record.step.0.set.submitter"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &submitter (src/domain/work/late-result.mesh.mx:39:22) produced no value, and the relationship submitter is required",
                 );
               $changes.submitterId = $record.submitterId = $value;
@@ -287,6 +288,7 @@ export function bindLateResult(
             const $result = await tx.selectByKey(tables.late_results, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.LateResult#record: a step after the write deleted the row this action returns",
               );
             return $result as LateResult;

@@ -14,12 +14,12 @@ export { postgresDialect } from "./dialect.ts";
 export async function createSchema(layer: DataLayer, tables: Readonly<Record<string, TableHandle>>): Promise<void> {
   const state = postgresState(layer);
   state.url("createSchema");
-  if (state.schema !== undefined) throw new FrameworkError(`createSchema prepares the public schema only; clone it into ${state.schema} in the test`);
+  if (state.schema !== undefined) throw new FrameworkError("mesh_schema_unsafe_push", `createSchema prepares the public schema only; clone it into ${state.schema} in the test`);
   checkTableNames(tables);
   await state.exclusive(async ({ db }) => {
     const push = await planSchemaPush(db, tables, "createSchema");
     if (push.losesData) {
-      throw new FrameworkError(`createSchema refuses statements that would lose data:\n${[...push.statements, ...push.warnings].join("\n")}`);
+      throw new FrameworkError("mesh_schema_unsafe_push", `createSchema refuses statements that would lose data:\n${[...push.statements, ...push.warnings].join("\n")}`);
     }
     await push.apply();
   });

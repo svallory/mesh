@@ -1,6 +1,6 @@
 // Per-event keep (`events.keep: { default, events }`), the parts that need no database: the shape check, the names
 // check against the declared events, bind's checks, the start check of the retention operations and the hole record's
-// column, what the bus is told, the hole check of a history read and the MESH_EVENTS_DELETED variant it throws. What
+// column, what the bus is told, the hole check of a history read and the mesh_outbox_deleted variant it throws. What
 // needs a database (the deletion pass, the hole record, the reads below a hole) is data-sqlite's
 // test/keep-per-event.test.ts.
 import { describe, expect, test } from "bun:test";
@@ -128,7 +128,7 @@ const bind = (layer: DataLayer, keep: unknown, bus: EventBus = testBus(), rename
   bindDomain({ Paid, Viewed, OtherViewed }, layer, { events: { bus, keep: keep as never, load: async () => module, ...(renamed ? { renamed } : {}) } }, frame as never);
 
 describe("bind's checks of a per-event keep", () => {
-  test("a name the domain does not declare, an ambiguous one, and one event named twice are MESH_EVENTS_CONFIG at bind", () => {
+  test("a name the domain does not declare, an ambiguous one, and one event named twice are mesh_config_events at bind", () => {
     const { layer } = fakeLayer(ALL_RETENTION, true);
     for (const [events, message] of [
       [{ "billing.Payd": "all" }, "`events.keep.events` names \"billing.Payd\", which is no declared event; the project declares audit.Viewed, billing.Paid, web.Viewed"],
@@ -209,7 +209,7 @@ describe("what the bus is told under a per-event keep", () => {
   }
 });
 
-describe("a history read below a hole (MESH_EVENTS_DELETED, rule KE3)", () => {
+describe("a history read below a hole (mesh_outbox_deleted, rule KE3)", () => {
   /** A binding over a layer whose readOutbox answers `page`. */
   function reader(page: OutboxPage, renamed?: Record<string, string>) {
     const { layer } = fakeLayer(ALL_RETENTION, true);
@@ -224,7 +224,7 @@ describe("a history read below a hole (MESH_EVENTS_DELETED, rule KE3)", () => {
     const error = await reader(page({ "audit.Viewed": 480 })).readEvents({ after: 120 }).then(() => undefined, (thrown: unknown) => thrown);
     expect(error).toBeInstanceOf(EventsDeletedError);
     const deleted = error as EventsDeletedError;
-    expect(deleted.code).toBe("MESH_EVENTS_DELETED");
+    expect(deleted.code).toBe("mesh_outbox_deleted");
     expect(deleted.message).toBe("The read from position 120 takes the event audit.Viewed, whose rows above it were deleted through position 480 (events.keep sets that event apart). Read with names that leave it out, or from position 480");
     expect([deleted.after, deleted.oldestKept, deleted.eventName]).toEqual([120, 481, "audit.Viewed"]);
   });

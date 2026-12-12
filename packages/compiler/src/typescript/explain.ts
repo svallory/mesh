@@ -145,7 +145,7 @@ export function explainAction(entity: Entity, actionName: string, document?: Mod
   // The lock compares before every check, after the policies that read the record (ADR-0100).
   const lock = lockOf(entity, action);
   if (lock)
-    checks.push(`lock &${lock.step.member.name}: the caller's ${lock.field}${lock.step.optional ? ", when it sends one," : ""} must be the stored ${lock.step.member.name}, compared before the checks and reported alone (expected-version)${action.kind === "update" ? `; the write adds 1 to ${lock.step.member.name}` : ""}`);
+    checks.push(`lock &${lock.step.member.name}: the caller's ${lock.field}${lock.step.optional ? ", when it sends one," : ""} must be the stored ${lock.step.member.name}, compared before the checks and reported alone (expected_version)${action.kind === "update" ? `; the write adds 1 to ${lock.step.member.name}` : ""}`);
   for (const block of blocks) checkLines(block.validate, 0, checks, block.always ? "always: " : "");
   const all = stepsFor(action, blocks.flatMap((block) => block.steps));
   // A concept member's literal is printed as the generated action assigns it; without the model, as written.

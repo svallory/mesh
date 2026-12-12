@@ -82,7 +82,7 @@ function memoryLayer(options: { outbox?: boolean; appended?: boolean; delivery?:
     close: async () => {},
     ...(options.outbox === false ? {} : {
       readOutbox: async (after: number, limit: number) => {
-        if (open) throw new FrameworkError("The outbox cannot be read inside a transaction: a transaction's own events come from published() (from #mesh)");
+        if (open) throw new FrameworkError("mesh_transaction_inside", "The outbox cannot be read inside a transaction: a transaction's own events come from published() (from #mesh)");
         const settled = state.settled ?? state.highest;
         return { rows: state.rows.filter((row) => row.position > after && row.position <= settled).slice(0, limit), deletedThrough: state.deletedThrough, highest: state.highest, settled };
       },
@@ -134,12 +134,12 @@ async function rejection(run: () => Promise<unknown>): Promise<Error> {
 describe("the run-time errors of the outbox", () => {
   test("each carries its code, its fields and retryable false", () => {
     const deleted = new EventsDeletedError(3, 8);
-    expect([deleted.code, deleted.after, deleted.oldestKept, deleted.retryable]).toEqual(["MESH_EVENTS_DELETED", 3, 8, false]);
+    expect([deleted.code, deleted.after, deleted.oldestKept, deleted.retryable]).toEqual(["mesh_outbox_deleted", 3, 8, false]);
     expect(deleted.message).toContain("the oldest kept position is 8");
     const ahead = new CursorAheadError(9, 4);
-    expect([ahead.code, ahead.after, ahead.highest, ahead.retryable]).toEqual(["MESH_CURSOR_AHEAD", 9, 4, false]);
+    expect([ahead.code, ahead.after, ahead.highest, ahead.retryable]).toEqual(["mesh_outbox_cursor_ahead", 9, 4, false]);
     const undeclared = new EventUndeclaredError("billing.Old", 5);
-    expect([undeclared.code, undeclared.eventName, undeclared.position, undeclared.retryable]).toEqual(["MESH_EVENT_UNDECLARED", "billing.Old", 5, false]);
+    expect([undeclared.code, undeclared.eventName, undeclared.position, undeclared.retryable]).toEqual(["mesh_outbox_undeclared_event", "billing.Old", 5, false]);
     for (const error of [deleted, ahead, undeclared]) expect(error).toBeInstanceOf(MeshError);
   });
 });
@@ -340,7 +340,7 @@ describe("published() and readEvents through a binding", () => {
     expect(declaredEvents(binding)).toEqual(["billing.InvoicePaid", "billing.InvoiceVoided"]);
     expect(Object.isFrozen(declaredEvents(binding))).toBe(true);
     expect(declaredEvents(bindDomain({}, memoryLayer().layer, {}, new AsyncLocalStorage<unknown>()))).toEqual([]);
-    expect(() => declaredEvents({} as never)).toThrow(new FrameworkError("Not a binding made by bind()"));
+    expect(() => declaredEvents({} as never)).toThrow(new FrameworkError("mesh_usage_invalid_argument", "Not a binding made by bind()"));
   });
 
   test("published() returns the transaction's own events in order, scoped to it, and throws outside one", async () => {
@@ -442,7 +442,7 @@ describe("published() and readEvents through a binding", () => {
     expect(inside.message).toStartWith("readEvents was called inside a transaction: it reads committed rows only");
   });
 
-  test("a row naming no declared event is MESH_EVENT_UNDECLARED, filtered or not; a name that is not declared is refused", async () => {
+  test("a row naming no declared event is mesh_outbox_undeclared_event, filtered or not; a name that is not declared is refused", async () => {
     const { frame, binding, state, publish } = setup();
     await publish(paid());
     state.rows.push({ ...state.rows[0]!, position: 2, name: "billing.Renamed" });
@@ -525,7 +525,7 @@ describe("the rename map (events.renamed) at bind and in readEvents", () => {
     expect((await rejection(() => read({ names: ["InvoicePaid"] }))).message).toContain("readEvents: names lists \"InvoicePaid\", which is not a declared event; the project declares");
   });
 
-  test("a shortened value and an empty map work; without the map the old row is still MESH_EVENT_UNDECLARED", async () => {
+  test("a shortened value and an empty map work; without the map the old row is still mesh_outbox_undeclared_event", async () => {
     expect((await (await setup({ renamed: { "billing.InvoicePaid": "InvoicePaid" } })).read()).events).toHaveLength(4);
     const empty = await rejection(async () => (await setup({ renamed: {} })).read());
     expect(empty).toBeInstanceOf(EventUndeclaredError);
@@ -541,7 +541,7 @@ describe("the rename map (events.renamed) at bind and in readEvents", () => {
     expect(error.message).toContain("The outbox row at position 1 holds a finance.InvoicePaid that its class no longer accepts");
   });
 
-  test("bind refuses a bad map with MESH_EVENTS_CONFIG; a domain with no event is not checked", () => {
+  test("bind refuses a bad map with mesh_config_events; a domain with no event is not checked", () => {
     const layer = memoryLayer().layer;
     const bindWith = (map: unknown, domain: object = moved) => () => bindDomain(domain, layer, { events: { renamed: map as Record<string, string> } }, new AsyncLocalStorage());
     for (const [map, message] of [
@@ -553,7 +553,7 @@ describe("the rename map (events.renamed) at bind and in readEvents", () => {
       let thrown: unknown;
       try { bindWith(map)(); } catch (error) { thrown = error; }
       expect(thrown).toBeInstanceOf(EventsConfigError);
-      expect((thrown as EventsConfigError).code).toBe("MESH_EVENTS_CONFIG");
+      expect((thrown as EventsConfigError).code).toBe("mesh_config_events");
       expect((thrown as Error).message).toContain(message);
     }
     expect(bindWith({ "billing.InvoicePaid": "finance.InvoicePayed" }, { notAClass: 1 })).not.toThrow();
@@ -658,7 +658,7 @@ describe("the upcast point (EventsModule.upcast, ADR-0094)", () => {
     expect(unchanged.message).toEndWith("The events module's upcast left it in a shape the class refuses: give billing.InvoicePaid a step that turns this payload into today's fields");
   });
 
-  test("a row whose stored name matches no declared event stays MESH_EVENT_UNDECLARED, and upcast never sees it", async () => {
+  test("a row whose stored name matches no declared event stays mesh_outbox_undeclared_event, and upcast never sees it", async () => {
     const seen: string[] = [];
     const { read, state } = await setup({ upcast: (row: OutboxRow) => { seen.push(row.name); return today(row.payload as Record<string, unknown>); } });
     state.rows[1] = { ...state.rows[1]!, name: "billing.InvoiceCancelled" };
@@ -979,7 +979,7 @@ describe("section handlers, handed to bindDomain (handlers design, H17 to H19)",
     expect(state.rows.map((row) => row.name)).toEqual(["billing.InvoicePaid", "billing.InvoicePaid"]);
   });
 
-  test("beside the events module's handlers, and a module handler with a section handler's key is MESH_HANDLER_OPTION at deliver()", async () => {
+  test("beside the events module's handlers, and a module handler with a section handler's key is mesh_handler_option at deliver()", async () => {
     const { layer } = memoryLayer({ delivery: true });
     seen.length = 0;
     const module: EventsModule = { handlers: { listen: { log: Mesh.handler({ events: [InvoicePaid], run: (event) => { seen.push(`log ${event.payload.invoiceId}`); } }) } } };
@@ -991,7 +991,7 @@ describe("section handlers, handed to bindDomain (handlers design, H17 to H19)",
     const clash: EventsModule = { handlers: { process: { "billing.Ledger.receipt": Mesh.handler({ events: [InvoicePaid], run: () => undefined }) } } };
     const other = bindDomain({ Invoice, InvoicePaid }, memoryLayer({ delivery: true }).layer, { events: { bus: testBus(), load: async () => clash }, clock }, frame, section());
     const error = await rejection(() => other.deliver());
-    expect((error as MeshError).code).toBe("MESH_HANDLER_OPTION");
+    expect((error as MeshError).code).toBe("mesh_handler_option");
     expect(error.message).toBe('The process handler "billing.Ledger.receipt" has the name of a process handler: a handler\'s name is unique across every kind, since it keys the handler\'s progress row (one in the events module, one in billing/ledger.mesh.mx:7:5)');
   });
 

@@ -77,13 +77,13 @@ async function messageOf(spec: CheckSpec, scope: never, message: (scope: never) 
   try {
     text = await message(scope);
   } catch (cause) {
-    throw new FrameworkError(`${where} threw: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    throw new FrameworkError("mesh_authored_invalid_result", `${where} threw: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
   if (typeof text !== "string") {
-    throw new FrameworkError(`${where} must return a string, and returned ${text === null ? "null" : Array.isArray(text) ? "an array" : typeof text}`);
+    throw new FrameworkError("mesh_authored_invalid_result", `${where} must return a string, and returned ${text === null ? "null" : Array.isArray(text) ? "an array" : typeof text}`);
   }
   if (text.trim() === "") {
-    throw new FrameworkError(`${where} must return text, and returned a blank string`);
+    throw new FrameworkError("mesh_authored_invalid_result", `${where} must return text, and returned a blank string`);
   }
   return text;
 }

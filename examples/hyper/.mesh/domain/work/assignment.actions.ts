@@ -222,6 +222,7 @@ export function bindAssignment(
               const $value = await $expressions["start.step.0.set.delegator"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &delegator (src/domain/work/assignment.mesh.mx:26:22) produced no value, and the relationship delegator is required",
                 );
               $changes.delegatorId = $record.delegatorId = $value;
@@ -230,6 +231,7 @@ export function bindAssignment(
               const $value = await $expressions["start.step.0.set.startedAt"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &startedAt (src/domain/work/assignment.mesh.mx:27:22) produced no value, and startedAt is required",
                 );
               $changes.startedAt = $record.startedAt = $value;
@@ -279,6 +281,7 @@ export function bindAssignment(
             const $result = await tx.selectByKey(tables.assignments, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Assignment#start: a step after the write deleted the row this action returns",
               );
             return $result as Assignment;
@@ -431,6 +434,7 @@ export function bindAssignment(
             const $result = await tx.selectByKey(tables.assignments, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Assignment#finish: a step after the write deleted the row this action returns",
               );
             return $result as Assignment;

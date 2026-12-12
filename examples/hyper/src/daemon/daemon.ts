@@ -55,7 +55,7 @@ function holderAlive(holder: ClaimHolder): boolean {
 
 /**
  * Starts event delivery on `binding`, which claims the database for this process. A second engine on a file whose
- * holder is alive on this host fails at once with `MESH_DELIVERER_TAKEN`. A claim left by an engine that died lapses on
+ * holder is alive on this host fails at once with `mesh_delivery_taken`. A claim left by an engine that died lapses on
  * its own (15 s after its last renewal), so a claim whose holder is gone, or cannot be checked from this host, is waited
  * out once, until it lapses; still held then, the start fails. Every subscription row left by an earlier run is then
  * dropped: a subscription lives as long as its connection, and a client that comes back subscribes again from its cursor.

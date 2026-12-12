@@ -146,7 +146,7 @@ export interface Binding {
    * One round of delivery, for tests (spec, Events and commands, "Ways to run"): claims, registers the handlers, feeds
    * every handler and subscription as far as the committed rows go, retries inline, runs the deletion pass and releases
    * the claim. Rejects with `HandlerStoppedError` naming every handler that stopped in the round, with
-   * `MESH_DATABASE_BUSY`, or with `MESH_DELIVERER_TAKEN` when another binding or process delivers or another round of
+   * `mesh_database_busy`, or with `mesh_delivery_taken` when another binding or process delivers or another round of
    * this binding is running. A `FrameworkError` on a binding with no bus or one that `startDelivery()` started.
    */
   deliver(): Promise<void>;
@@ -362,7 +362,7 @@ async function forCaller(state: BindingState, caller: FrameStore | undefined, ca
   const tx = own?.tx;
   const result = tx
     ? await layer.transaction(async (current) => {
-      if (current !== tx) throw new FrameworkError(ENDED);
+      if (current !== tx) throw new FrameworkError("mesh_transaction_ended", ENDED);
       return call();
     })
     : await call();
@@ -370,7 +370,7 @@ async function forCaller(state: BindingState, caller: FrameStore | undefined, ca
 }
 
 const notConnected = (label: string) =>
-  new FrameworkError(`${label} was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own`);
+  new FrameworkError("mesh_usage_not_connected", `${label} was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own`);
 
 /** The binding a call runs on: the one in scope, else the connected one; a `FrameworkError` when there is none, or when it does not bind `value`. */
 function bindingFor(value: object, label: string, caller: FrameStore | undefined) {
@@ -378,7 +378,7 @@ function bindingFor(value: object, label: string, caller: FrameStore | undefined
   if (!state) throw notConnected(label);
   const entry = state.entities.get((value as EntityValue<object>)[ENTITY]);
   if (entry?.value !== value)
-    throw new FrameworkError(`${label} was called inside run() or transaction() of a binding that does not bind it: that binding was made by another project's bind()`);
+    throw new FrameworkError("mesh_usage_wrong_state", `${label} was called inside run() or transaction() of a binding that does not bind it: that binding was made by another project's bind()`);
   return { state, entry };
 }
 
@@ -393,7 +393,7 @@ function dispatch(value: object, fqn: string, action: string, input: unknown, co
   // A `dispatch` of `#mesh` starting this call (synchronously) inside a quiet chain: refused before anything runs.
   if (dispatching.n > 0 && caller?.calls?.root.quiet !== undefined && !caller.calls.settled) {
     const { label, quiet } = caller.calls.root;
-    throw new FrameworkError(`dispatch(${dispatching.command}) was called inside ${label}, or in code it or a seam started while it ran, and a ${quiet.name} handler may not dispatch: a handler of a kind ${quiet.owner} contributes is run again over history to rebuild what it writes, and a rebuild must never re-issue commands. Dispatch from a process handler`);
+    throw new FrameworkError("mesh_usage_wrong_state", `dispatch(${dispatching.command}) was called inside ${label}, or in code it or a seam started while it ran, and a ${quiet.name} handler may not dispatch: a handler of a kind ${quiet.owner} contributes is run again over history to rebuild what it writes, and a rebuild must never re-issue commands. Dispatch from a process handler`);
   }
   const mark = caller?.mark ?? evaluatingNow();
   if (mark !== undefined) throw marked(`${fqn}#${action}`, mark);
@@ -457,7 +457,7 @@ function nested(caller: CallChain | undefined, label: string): CallChain {
   if (root.tooDeep) throw root.tooDeep;
   const depth = (parent?.depth ?? 0) + 1;
   if (depth > MAX_CALL_DEPTH)
-    throw root.tooDeep = new FrameworkError(`${label} was called more than ${MAX_CALL_DEPTH} nested calls deep, in a chain that began with ${root.label}: the calls probably form a cycle (an action that calls itself, or actions that call each other, from a step, a policy's helper, a seam or a function)`);
+    throw root.tooDeep = new FrameworkError("mesh_usage_call_cycle", `${label} was called more than ${MAX_CALL_DEPTH} nested calls deep, in a chain that began with ${root.label}: the calls probably form a cycle (an action that calls itself, or actions that call each other, from a step, a policy's helper, a seam or a function)`);
   return { depth, root, settled: false };
 }
 
@@ -474,7 +474,7 @@ function nested(caller: CallChain | undefined, label: string): CallChain {
  */
 export function privileged<E extends EntityValue<object, object>>(entity: E): Privileged<E> {
   if (!isEntityValue(entity))
-    throw new FrameworkError(`Mesh.privileged() takes an entity value, such as Mesh.privileged(Task), and was given ${entity === null ? "null" : typeof entity === "object" ? "an object that is not one" : typeof entity}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `Mesh.privileged() takes an entity value, such as Mesh.privileged(Task), and was given ${entity === null ? "null" : typeof entity === "object" ? "an object that is not one" : typeof entity}`);
   const fqn = entity[ENTITY];
   const caller = inScope(frames.get(entity));
   const mark = caller?.mark ?? evaluatingNow();
@@ -485,13 +485,13 @@ export function privileged<E extends EntityValue<object, object>>(entity: E): Pr
 }
 
 function marked(what: string, mark: string): FrameworkError {
-  return new FrameworkError(`${what} was called while ${mark} is evaluated: a computed field and a read policy read the record and what it loads, and call no action, make no privileged read and ask no action's policies. Load what it needs instead, or do it in a step or a check`);
+  return new FrameworkError("mesh_usage_wrong_state", `${what} was called while ${mark} is evaluated: a computed field and a read policy read the record and what it loads, and call no action, make no privileged read and ask no action's policies. Load what it needs instead, or do it in a step or a check`);
 }
 
 /** The refusal of `what`, a call, read or question about `fqn#action` that the `uses` lines of `operation` do not list. */
 function unlisted(operation: OperationFrame, what: string, fqn: string, action: string): FrameworkError {
   const name = fqn.slice(fqn.lastIndexOf(".") + 1);
-  return new FrameworkError(`${operation.label} called ${what}, which its \`uses\` lines do not list: add :${action} to \`uses entity=${name} actions=[...]\``);
+  return new FrameworkError("mesh_usage_undeclared_call", `${operation.label} called ${what}, which its \`uses\` lines do not list: add :${action} to \`uses entity=${name} actions=[...]\``);
 }
 
 /**
@@ -512,7 +512,7 @@ function privilegedHandle(value: object, fqn: string, names: readonly string[]):
         if (caller?.operation && !caller.operation.uses.get(fqn)?.has(name)) return failNested(state.layer, unlisted(caller.operation, label, fqn, name));
         const probe = probeOf(caller, state);
         const body = (probe ? probeEntry(probe, value) : entry).reads[name];
-        if (!body) throw new FrameworkError(`${label} is not a read of ${fqn} on the binding in scope`);
+        if (!body) throw new FrameworkError("mesh_usage_invalid_argument", `${label} is not a read of ${fqn} on the binding in scope`);
         // The transaction's instant, never the caller's context (lead, TXN-16): what the read loads reads the context this
         // call passes.
         const clock = caller?.state === state ? caller.clock : undefined;
@@ -581,10 +581,10 @@ export function bindDomain(domain: object, layer: DataLayer, options: BindOption
         const fqn = value[ENTITY];
         const seen = entities.get(fqn);
         if (seen?.value === value) continue;
-        if (seen) throw new FrameworkError(`Two entity values in the domain have the FQN ${fqn}`);
+        if (seen) throw new FrameworkError("mesh_config_duplicate_name", `Two entity values in the domain have the FQN ${fqn}`);
         const before = frames.get(value);
         if (before !== undefined && before !== frame)
-          throw new FrameworkError(`${fqn} was bound before with another async frame: a project's entity values are bound only through its own bind()`);
+          throw new FrameworkError("mesh_usage_wrong_state", `${fqn} was bound before with another async frame: a project's entity values are bound only through its own bind()`);
         const bound = value[BIND](layer, options, handle) as BoundActions;
         const reads = (value[BIND_READS]?.(layer, options, handle) ?? {}) as Readonly<Record<string, ReadBody>>;
         entities.set(fqn, { value, bound, reads });
@@ -593,15 +593,15 @@ export function bindDomain(domain: object, layer: DataLayer, options: BindOption
         const fqn = value[SERVICE];
         const seen = services.get(fqn);
         if (seen === value) continue;
-        if (seen) throw new FrameworkError(`Two service values in the domain have the FQN ${fqn}`);
+        if (seen) throw new FrameworkError("mesh_config_duplicate_name", `Two service values in the domain have the FQN ${fqn}`);
         const before = frames.get(value);
         if (before !== undefined && before !== frame)
-          throw new FrameworkError(`${fqn} was bound before with another async frame: a project's service values are bound only through its own bind()`);
+          throw new FrameworkError("mesh_usage_wrong_state", `${fqn} was bound before with another async frame: a project's service values are bound only through its own bind()`);
         services.set(fqn, value);
       } else if (isEventClass(value)) {
         const fqn = value[DECLARATION].fqn;
         const seen = events.get(fqn);
-        if (seen !== undefined && seen !== value) throw new FrameworkError(`Two event classes in the domain have the FQN ${fqn}`);
+        if (seen !== undefined && seen !== value) throw new FrameworkError("mesh_config_duplicate_name", `Two event classes in the domain have the FQN ${fqn}`);
         events.set(fqn, value);
       } else if (isNamespace(value)) walk(value);
     }
@@ -612,7 +612,7 @@ export function bindDomain(domain: object, layer: DataLayer, options: BindOption
   // hands out, which bind cannot see without opening the database, and `outboxConformance` checks that a layer with
   // `readOutbox` hands them to every transaction.
   if (events.size > 0 && typeof layer.readOutbox !== "function") {
-    throw new FrameworkError(
+    throw new FrameworkError("mesh_adapter_contract",
       `The project declares the event ${[...events.keys()].sort()[0]}, and the data layer has no outbox (no readOutbox): a project that declares an event needs a data adapter with the outbox operations appendEvent, readOutbox and deleteOutboxThrough`,
     );
   }
@@ -741,14 +741,14 @@ async function operationCall(value: object, fqn: string, name: string, label: st
   const state = caller?.state ?? connected.get(value);
   if (!state) throw notConnected(label);
   if (state.services.get(fqn) !== value)
-    throw new FrameworkError(`${label} was called inside run() or transaction() of a binding that does not bind it: that binding was made by another project's bind()`);
+    throw new FrameworkError("mesh_usage_wrong_state", `${label} was called inside run() or transaction() of a binding that does not bind it: that binding was made by another project's bind()`);
   // R17: an inner operation would carry its own `uses` lines and widen the outer one's, and an action's work is its own.
   // `enclosing` follows the work into helpers (`run`, `transaction`) and into the policies of the calls it makes.
   const inside = caller?.operation?.label ?? caller?.enclosing ?? caller?.label;
   if (inside !== undefined)
-    return failNested(state.layer, new FrameworkError(`${label} was called inside ${inside}: ${R17}`));
+    return failNested(state.layer, new FrameworkError("mesh_transaction_inside", `${label} was called inside ${inside}: ${R17}`));
   const spec = Object.hasOwn((value as { [OPERATIONS]: object })[OPERATIONS], name) ? (value as { [OPERATIONS]: Readonly<Record<string, OperationSpec>> })[OPERATIONS][name] : undefined;
-  if (!spec) throw new FrameworkError(`${label} is not an operation of ${fqn}: rebuild the project with mesh build`);
+  if (!spec) throw new FrameworkError("mesh_generated_mismatch", `${label} is not an operation of ${fqn}: rebuild the project with mesh build`);
   let calls: CallChain;
   try {
     calls = nested(caller?.calls, label);
@@ -790,7 +790,7 @@ function isEventClass(value: unknown): value is EventClass {
 export function published(frame: AsyncFrame): readonly EventRecord[] {
   const tx = inScope(frame)?.tx;
   if (tx === undefined)
-    throw new FrameworkError("published() was called outside a transaction: it returns the events the running transaction has published so far, "
+    throw new FrameworkError("mesh_usage_not_connected", "published() was called outside a transaction: it returns the events the running transaction has published so far, "
       + "so call it inside transaction(fn), in an action's function, or in the afterWrite seam");
   return publishedIn(tx);
 }
@@ -803,7 +803,7 @@ export function published(frame: AsyncFrame): readonly EventRecord[] {
 export async function readEvents(frame: AsyncFrame, connected: Binding | undefined, query?: ReadEventsQuery): Promise<ReadEventsPage> {
   const store = inScope(frame);
   if (store?.tx !== undefined)
-    throw new FrameworkError("readEvents was called inside a transaction: it reads committed rows only, and a transaction's own events come from published() (from #mesh)");
+    throw new FrameworkError("mesh_transaction_inside", "readEvents was called inside a transaction: it reads committed rows only, and a transaction's own events come from published() (from #mesh)");
   const state = store?.state ?? (connected === undefined ? undefined : stateOf(connected));
   if (!state) throw notConnected("readEvents");
   // The events module is loaded (and kept) for its upcast, so a row reads the same whatever ran before this read.
@@ -859,14 +859,14 @@ function isStandardSchema(value: unknown): value is StandardSchemaV1 {
 function rawStatement(strings: unknown, values: readonly unknown[]): RawStatement {
   const tagged = Array.isArray(strings) && Object.isFrozen(strings) && Array.isArray((strings as { raw?: unknown }).raw)
     && (strings as unknown as { raw: unknown[] }).raw.length === strings.length && strings.length === values.length + 1;
-  if (!tagged) throw new FrameworkError(`query is a template tag: write query\`select … \${value}\`, never query(text); it was given ${notStrings(strings)}`);
+  if (!tagged) throw new FrameworkError("mesh_usage_invalid_argument", `query is a template tag: write query\`select … \${value}\`, never query(text); it was given ${notStrings(strings)}`);
   const text = strings as readonly unknown[];
   if (text.some((piece) => piece === undefined))
-    throw new FrameworkError("query: the SQL text holds an escape JavaScript cannot read (such as \\x): write a backslash as \\\\");
+    throw new FrameworkError("mesh_query_raw_refused", "query: the SQL text holds an escape JavaScript cannot read (such as \\x): write a backslash as \\\\");
   values.forEach((value, index) => {
     const kind = rawValueKind(value);
     if (kind !== undefined)
-      throw new FrameworkError(`query: the value of \${…} number ${index + 1} is ${kind}, which cannot be bound: pass a string, a finite number, a bigint within 64 bits, a boolean, a valid Date or null`);
+      throw new FrameworkError("mesh_query_raw_refused", `query: the value of \${…} number ${index + 1} is ${kind}, which cannot be bound: pass a string, a finite number, a bigint within 64 bits, a boolean, a valid Date or null`);
   });
   return Object.freeze({ text: Object.freeze([...text] as string[]), values: Object.freeze([...values] as RawValue[]) });
 }
@@ -882,14 +882,14 @@ async function validatedRows(schema: StandardSchemaV1, rows: readonly RawRow[]):
   for (const [index, row] of rows.entries()) {
     const result = await schema["~standard"].validate(row);
     if (typeof result !== "object" || result === null || !("value" in result || "issues" in result))
-      throw new FrameworkError("Malformed Standard Schema result: expected an object containing value or issues");
+      throw new FrameworkError("mesh_usage_invalid_schema_result", "Malformed Standard Schema result: expected an object containing value or issues");
     if (result.issues !== undefined) {
       const issues = Array.isArray(result.issues) ? result.issues : [];
       const described = issues.map((issue: StandardSchemaV1.Issue) => {
         const path = (issue.path ?? []).map((segment) => String(typeof segment === "object" && segment !== null ? segment.key : segment)).join(".");
         return path === "" ? issue.message : `${path}: ${issue.message}`;
       });
-      throw new FrameworkError(`query.as(schema): row ${index} does not match the schema: ${described.join("; ")}`);
+      throw new FrameworkError("mesh_query_raw_refused", `query.as(schema): row ${index} does not match the schema: ${described.join("; ")}`);
     }
     out.push(result.value);
   }
@@ -914,7 +914,7 @@ export function makeQuery(frame: AsyncFrame, connected: () => Binding | undefine
     const store = inScope(frame);
     const mark = store?.mark ?? evaluatingNow();
     if (mark !== undefined)
-      throw new FrameworkError(`query was called while ${mark} is evaluated: a computed field and a read policy read the record and what it loads, and run no raw query. Run it from a step, a check or a write policy, through a helper`);
+      throw new FrameworkError("mesh_usage_wrong_state", `query was called while ${mark} is evaluated: a computed field and a read policy read the record and what it loads, and run no raw query. Run it from a step, a check or a write policy, through a helper`);
     const binding = store === undefined ? connected() : undefined;
     const state = store?.state ?? (binding === undefined ? undefined : stateOf(binding));
     // Rejected, not thrown: only the mark check (E1) throws, so `.catch` and `Promise.allSettled` see not connected (E4).
@@ -923,10 +923,10 @@ export function makeQuery(frame: AsyncFrame, connected: () => Binding | undefine
     const layer = question ? probeFor(question, state).layer : state.layer;
     const own = store?.state === state ? store?.tx : undefined;
     return counted(state, () => layer.transaction(async (tx) => {
-      if (own !== undefined && tx !== own) throw new FrameworkError(ENDED);
+      if (own !== undefined && tx !== own) throw new FrameworkError("mesh_transaction_ended", ENDED);
       const statement = rawStatement(strings, values);
       if (typeof tx.query !== "function")
-        throw new FrameworkError("query needs the raw-sql capability, and the data layer's transaction has no query operation: use a data adapter that declares raw-sql");
+        throw new FrameworkError("mesh_adapter_capability", "query needs the raw-sql capability, and the data layer's transaction has no query operation: use a data adapter that declares raw-sql");
       const rows = await tx.query(statement);
       const out = schema === undefined ? rows : await validatedRows(schema, rows);
       return Object.freeze(out.map(frozenRow));
@@ -936,7 +936,7 @@ export function makeQuery(frame: AsyncFrame, connected: () => Binding | undefine
   Object.defineProperty(query, "as", {
     value: <S extends StandardSchemaV1>(schema: S) => {
       if (!isStandardSchema(schema))
-        throw new FrameworkError(`query.as() takes a Standard Schema, such as a Zod object, and was given ${schema === null ? "null" : Array.isArray(schema) ? "an array" : typeof schema === "object" ? "an object that is not one" : typeof schema}`);
+        throw new FrameworkError("mesh_usage_invalid_argument", `query.as() takes a Standard Schema, such as a Zod object, and was given ${schema === null ? "null" : Array.isArray(schema) ? "an array" : typeof schema === "object" ? "an object that is not one" : typeof schema}`);
       return Object.freeze((strings: TemplateStringsArray, ...values: readonly RawValue[]) => run(schema, strings, values));
     },
   });
@@ -995,7 +995,7 @@ export function insideTransaction(binding: Binding): boolean {
 
 function stateOf(binding: Binding): BindingState {
   const state = states.get(binding);
-  if (!state) throw new FrameworkError("Not a binding made by bind()");
+  if (!state) throw new FrameworkError("mesh_usage_invalid_argument", "Not a binding made by bind()");
   return state;
 }
 
@@ -1164,10 +1164,10 @@ function layerFor(question: Question, layer: DataLayer): DataLayer {
  */
 function refusedWrite(question: Question, writer: string | undefined): FrameworkError {
   if (question.ended)
-    return new FrameworkError(`${writer ?? "A call"} cannot write: it was started while Mesh.${question.member}(${question.label}) was answered, `
+    return new FrameworkError("mesh_usage_wrong_state", `${writer ?? "A call"} cannot write: it was started while Mesh.${question.member}(${question.label}) was answered, `
       + "by work its policies left running (a timer, a promise not awaited), and nothing started while a question is answered writes a row, "
       + "even once the question has answered. Make the policy read only");
-  return question.wrote ??= new FrameworkError(`Mesh.${question.member}(${question.label}) cannot answer without writing: `
+  return question.wrote ??= new FrameworkError("mesh_usage_wrong_state", `Mesh.${question.member}(${question.label}) cannot answer without writing: `
     + `${writer === undefined ? "a call made while its policies were checked" : `${writer}, called while its policies were checked,`} writes a row. `
     + "Checking a policy runs what the policy calls, so a policy that writes, through a helper or an action it calls, cannot be checked: make it read only");
 }
@@ -1229,7 +1229,7 @@ function probeLayer(base: DataLayer, question: Question): DataLayer {
     return readOnly;
   };
   let failed: { readonly error: unknown } | undefined;
-  const refusal = () => new FrameworkError("A call joined a transaction that an earlier joined call failed, so it was refused before it ran: the transaction rolls back", { cause: failed?.error });
+  const refusal = () => new FrameworkError("mesh_transaction_aborted", "A call joined a transaction that an earlier joined call failed, so it was refused before it ran: the transaction rolls back", { cause: failed?.error });
   return Object.freeze({
     refuseIfFailed(): boolean {
       const joined = base.refuseIfFailed();
@@ -1256,7 +1256,7 @@ function probeLayer(base: DataLayer, question: Question): DataLayer {
       return unwrap(outcome!);
     },
     close(): Promise<void> {
-      return Promise.reject(new FrameworkError("The layer of Mesh.checkPolicies is not closed: close the binding's own layer"));
+      return Promise.reject(new FrameworkError("mesh_usage_wrong_state", "The layer of Mesh.checkPolicies is not closed: close the binding's own layer"));
     },
     ...capabilitiesOf(base),
   });
@@ -1324,7 +1324,7 @@ const MAX_QUESTION_DEPTH = 32;
 function askPolicies(member: "checkPolicies" | "can", action: unknown, input: unknown, context: unknown): Promise<Decision> {
   const target = typeof action === "function" ? actions.get(action) : undefined;
   if (!target)
-    return Promise.reject(new FrameworkError(`Mesh.${member}() takes an action function of an entity value, such as Mesh.${member}(Todo.complete, input, context), and was given ${described(action)}`));
+    return Promise.reject(new FrameworkError("mesh_usage_invalid_argument", `Mesh.${member}() takes an action function of an entity value, such as Mesh.${member}(Todo.complete, input, context), and was given ${described(action)}`));
   const { value, fqn, name } = target;
   const where = `Mesh.${member}(${fqn}#${name})`;
   // While a computed field or a read policy is evaluated, as for `Mesh.privileged` and an entity's action: an entity
@@ -1350,7 +1350,7 @@ async function answer({ value, fqn, name }: { value: object; fqn: string; name: 
   for (let open = outer; open; open = open.outer) { depth++; root = open; }
   if (root?.tooDeep) throw root.tooDeep;
   if (root && depth >= MAX_QUESTION_DEPTH)
-    throw root.tooDeep = new FrameworkError(`${where} was asked ${MAX_QUESTION_DEPTH} questions deep: the policies of ${label} ask other actions' policies too deeply, probably in a cycle (a policy that asks about its own action, or policies that ask each other)`);
+    throw root.tooDeep = new FrameworkError("mesh_usage_call_cycle", `${where} was asked ${MAX_QUESTION_DEPTH} questions deep: the policies of ${label} ask other actions' policies too deeply, probably in a cycle (a policy that asks about its own action, or policies that ask each other)`);
   const question: Question = { label, member, outer, frame: frame!, layers: new Map(), probes: new Map(), views: new WeakMap(), ended: false };
   const probe = probeFor(question, state);
   const bound = (value as EntityValue<object>)[BIND](answeringLayer(probe.layer), { clock: state.options.clock }, probe.frame) as BoundActions;
@@ -1363,7 +1363,7 @@ async function answer({ value, fqn, name }: { value: object; fqn: string; name: 
   // the call rejects with is taken inside the join, so the running transaction is not failed by it.
   const base = outer ? layerFor(outer, state.layer) : state.layer;
   const run = joined
-    ? () => apart(base, (current) => current === joined.tx ? ask() : Promise.reject(new FrameworkError(ENDED))).then(unwrap)
+    ? () => apart(base, (current) => current === joined.tx ? ask() : Promise.reject(new FrameworkError("mesh_transaction_ended", ENDED))).then(unwrap)
     : ask;
   const outcome = await counted(state, () => settle(run));
   // Work its policies left running is still marked (`Question`): what it writes from now on is refused as started here.
@@ -1377,7 +1377,7 @@ async function answer({ value, fqn, name }: { value: object; fqn: string; name: 
     if (outcome.error instanceof Answer) return outcome.error.decision;
     throw outcome.error;
   }
-  throw new FrameworkError(`${where} ran the call without reaching its policies: rebuild the project with mesh build`);
+  throw new FrameworkError("mesh_generated_mismatch", `${where} ran the call without reaching its policies: rebuild the project with mesh build`);
 }
 
 /** `Mesh.can(Todo.complete, input, context)`: true exactly when `checkPolicies` with the same arguments resolves with `allowed` true. */

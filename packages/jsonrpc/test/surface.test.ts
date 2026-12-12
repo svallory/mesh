@@ -92,7 +92,7 @@ describe("the method table", () => {
 
   test("two actions that name maps to one method name are refused when the table is built", () => {
     expect(() => surfaceMethods(tasksAndLists(), { name: (_exposed, action) => action })).toThrow(
-      new FrameworkError("surfaceMethods: `name` gives tasks.complete and lists.complete the one method name `complete`; method names must differ"),
+      new FrameworkError("mesh_config_invalid_option", "surfaceMethods: `name` gives tasks.complete and lists.complete the one method name `complete`; method names must differ"),
     );
   });
 
@@ -104,9 +104,9 @@ describe("the method table", () => {
     });
     const message = (method: string) =>
       `surfaceMethods: method name ${method} starts with \`rpc.\`, which JSON-RPC 2.0 reserves for the protocol; rename the expose line or pass \`name\``;
-    expect(() => surfaceMethods(rpc)).toThrow(new FrameworkError(message("rpc.read")));
+    expect(() => surfaceMethods(rpc)).toThrow(new FrameworkError("mesh_config_invalid_option", message("rpc.read")));
     expect(() => surfaceMethods(tasksAndLists(), { name: (exposed, action) => `rpc.${exposed}.${action}` })).toThrow(
-      new FrameworkError(message("rpc.tasks.read")),
+      new FrameworkError("mesh_config_invalid_option", message("rpc.tasks.read")),
     );
     // Legal neighbours: `rpc` without the dot, and a name that only contains `rpc.`.
     expect(Object.keys(surfaceMethods(rpc, { name: (exposed, action) => `${exposed}_${action}` }))).toEqual(["rpc_read"]);
@@ -116,7 +116,7 @@ describe("the method table", () => {
   test("a name that returns anything but a non-empty string is refused", () => {
     for (const bad of ["", 7, undefined]) {
       expect(() => surfaceMethods(tasksAndLists(), { name: () => bad as string })).toThrow(
-        new FrameworkError(`surfaceMethods: \`name\` must return a non-empty string; it returned ${bad === "" ? '""' : String(bad)} for tasks.read`),
+        new FrameworkError("mesh_authored_invalid_result", `surfaceMethods: \`name\` must return a non-empty string; it returned ${bad === "" ? '""' : String(bad)} for tasks.read`),
       );
     }
   });
@@ -124,7 +124,7 @@ describe("the method table", () => {
   test("something that is not a manifest is refused", () => {
     for (const bad of [undefined, null, {}, { expose: null }]) {
       expect(() => surfaceMethods(bad as unknown as Surface)).toThrow(
-        new FrameworkError("surfaceMethods needs a surface's manifest, the `surface` a `#mesh/surfaces/<name>` module exports"),
+        new FrameworkError("mesh_config_invalid_option", "surfaceMethods needs a surface's manifest, the `surface` a `#mesh/surfaces/<name>` module exports"),
       );
     }
   });
@@ -203,7 +203,7 @@ describe("served", () => {
     await start(surface);
     const { error } = await ask("tasks.read", { filter: { body: { eq: "x" } } });
     expect(error.code).toBe(codes.invalidParams);
-    expect(error.message).toBe("MESH_INVALID_INPUT");
+    expect(error.message).toBe("mesh_input_invalid");
     expect(error.data.issues.map(({ code, path }: { code: string; path: unknown }) => ({ code, path }))).toEqual([
       { code: "not_exposed", path: ["filter", "body"] },
     ]);

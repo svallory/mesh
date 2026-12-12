@@ -280,6 +280,7 @@ export function bindCollaborator(
             const $result = await tx.selectByKey(tables.collaborators, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Collaborator#register: a step after the write deleted the row this action returns",
               );
             return $result as Collaborator;
@@ -378,7 +379,7 @@ export function bindCollaborator(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/identity/collaborator.mesh.mx", line: 54, column: 9 },
@@ -472,6 +473,7 @@ export function bindCollaborator(
             const $result = await tx.selectByKey(tables.collaborators, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Collaborator#update: a step after the write deleted the row this action returns",
               );
             return $result as Collaborator;
@@ -570,7 +572,7 @@ export function bindCollaborator(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/identity/collaborator.mesh.mx", line: 67, column: 9 },
@@ -656,6 +658,7 @@ export function bindCollaborator(
             const $result = await tx.selectByKey(tables.collaborators, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Collaborator#retire: a step after the write deleted the row this action returns",
               );
             return $result as Collaborator;

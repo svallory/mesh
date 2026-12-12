@@ -40,7 +40,7 @@ export async function push(
     // A fresh read of the committed schema, also when called twice in one process.
     delete require.cache[schemaFile];
     const { tables } = await import(pathToFileURL(schemaFile).href) as { tables?: Record<string, TableHandle> };
-    if (!tables || typeof tables !== "object") throw new FrameworkError(`${schemaFile} does not export tables; run mesh build`);
+    if (!tables || typeof tables !== "object") throw new FrameworkError("mesh_generated_mismatch", `${schemaFile} does not export tables; run mesh build`);
     checkTableNames(tables);
     return await sqliteState(db, "db push").exclusive(async (database) => {
       const plan = await planSchemaPush(database, tables, "mesh db push", loader);

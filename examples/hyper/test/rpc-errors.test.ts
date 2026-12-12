@@ -52,6 +52,19 @@ describe("rpcErrorOf: InvalidInputError", () => {
     });
   });
 
+  test("Mesh's lock step issue (label lock, code expected_version) is the spec's expected-version check on the wire", () => {
+    const error = new InvalidInputError([issue("expected_version", "the run is at version 3, not 2", { label: "lock", details: { expectedVersion: 2, actualVersion: 3 } })]);
+    expect(wire(error)).toEqual({
+      code: -32002,
+      message: "version_conflict",
+      data: { phase: "content", failures: [{ check: "expected-version", reason: "the run is at version 3, not 2", details: { expectedVersion: 2, actualVersion: 3 } }] },
+    });
+  });
+
+  test("an issue coded expected_version that is not a lock step's is a rule of the port alone, with no wire error", () => {
+    expect(wire(new InvalidInputError([issue("expected_version", "stale")]))).toBeUndefined();
+  });
+
   test("an issue with no label is a schema failure, -32602 in the shape phase, and the labelled ones are not reported with it", () => {
     const error = new InvalidInputError([issue(null, "Invalid UUID", { path: ["collaborator"] }), issue("task.open", "the task is settled")]);
     expect(wire(error)).toEqual({
@@ -207,7 +220,7 @@ describe("rpcErrorOf: NotFoundError and the rest", () => {
   });
 
   test("a framework error or any other error has no wire error", () => {
-    expect(rpcErrorOf(new FrameworkError("bug"))).toBeUndefined();
+    expect(rpcErrorOf(new FrameworkError("mesh_internal_invariant", "bug"))).toBeUndefined();
     expect(rpcErrorOf(new Error("bug"))).toBeUndefined();
     expect(rpcErrorOf("bug")).toBeUndefined();
   });

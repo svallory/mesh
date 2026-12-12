@@ -159,7 +159,7 @@ declare module "@meshfw/runtime" {
     readonly filter: SubscriptionFilter;
     /** True once it was closed or its stream ended. */
     readonly ended: boolean;
-    /** Queue the page's rows above the cursor for the callback and move the cursor; past `maxQueue` (10 000) it ends with `MESH_SUBSCRIPTION_OVERFLOW`. */
+    /** Queue the page's rows above the cursor for the callback and move the cursor; past `maxQueue` (10 000) it ends with `mesh_subscription_overflow`. */
     feed(page: OutboxPage, options?: { readonly maxQueue?: number }): Promise<void>;
     /** End the stream with `error`, as a failed read does. */
     end(error: unknown): void;
@@ -529,8 +529,44 @@ declare module "@meshfw/runtime" {
     decisive: boolean;
   }
 
+  /** What part of Mesh, or of the program, an error is about: the second word of its code. */
+  export type MeshErrorCategory =
+    | "input" | "access" | "record" | "database" | "outbox" | "config" | "handler" | "delivery" | "subscription"
+    | "usage" | "query" | "transaction" | "schema" | "adapter" | "extension" | "authored" | "generated" | "rpc"
+    | "outlet" | "internal";
+
+  /** The codes a `FrameworkError` takes; the language spec's error catalogue says when each is thrown. */
+  export type FrameworkErrorCode =
+    | "mesh_usage_invalid_argument" | "mesh_usage_wrong_state" | "mesh_usage_not_connected"
+    | "mesh_usage_call_cycle" | "mesh_usage_undeclared_call" | "mesh_usage_invalid_schema_result"
+    | "mesh_config_invalid_option" | "mesh_config_missing" | "mesh_config_duplicate_name" | "mesh_query_invalid"
+    | "mesh_query_unavailable" | "mesh_query_unfit_parameter" | "mesh_query_raw_refused" | "mesh_record_changed"
+    | "mesh_record_broken_reference" | "mesh_record_deleted_by_step" | "mesh_transaction_nested"
+    | "mesh_transaction_aborted" | "mesh_transaction_ended" | "mesh_transaction_inside" | "mesh_database_failed"
+    | "mesh_database_unavailable" | "mesh_database_unusable" | "mesh_database_unsafe_integer"
+    | "mesh_schema_missing" | "mesh_schema_unsafe_push" | "mesh_schema_tool_missing" | "mesh_schema_reserved_table"
+    | "mesh_schema_invalid_name" | "mesh_outbox_invalid_row" | "mesh_outbox_payload_outdated"
+    | "mesh_adapter_contract" | "mesh_adapter_capability" | "mesh_extension_contract"
+    | "mesh_delivery_not_delivering" | "mesh_delivery_unknown_name" | "mesh_delivery_name_in_use"
+    | "mesh_handler_invalid" | "mesh_handler_forgotten" | "mesh_subscription_filter_changed"
+    | "mesh_subscription_forgotten" | "mesh_authored_invalid_result" | "mesh_authored_invalid_export"
+    | "mesh_authored_read_only" | "mesh_authored_unloaded_read" | "mesh_generated_mismatch"
+    | "mesh_rpc_socket_unavailable" | "mesh_outlet_unknown_event" | "mesh_outlet_foreign_stream"
+    | "mesh_outlet_unreachable" | "mesh_outlet_non_json" | "mesh_internal_invariant";
+
+  /** Every run-time error code, `mesh_<category>_<what>`. */
+  export type MeshErrorCode =
+    | "mesh_access_forbidden" | "mesh_config_events" | "mesh_database_busy" | "mesh_delivery_lost"
+    | "mesh_delivery_taken" | "mesh_handler_history" | "mesh_handler_lost" | "mesh_handler_option"
+    | "mesh_handler_stopped" | "mesh_input_invalid" | "mesh_outbox_cursor_ahead" | "mesh_outbox_deleted"
+    | "mesh_outbox_undeclared_event" | "mesh_record_not_found" | "mesh_subscription_overflow"
+    | FrameworkErrorCode;
+
   export class MeshError extends Error {
-    code: string;
+    /** `mesh_<category>_<what>`, lowercase, such as `mesh_database_busy`. */
+    readonly code: MeshErrorCode;
+    /** The code's category, its second word: `database` for `mesh_database_busy`. */
+    readonly category: MeshErrorCategory;
     /**
      * Whether the same call may succeed if repeated unchanged. Set on each error when it is made (the constructor's
      * options take `retryable`); the class gives the default: `true` for `DatabaseBusyError`, `false` for the others.
@@ -539,17 +575,17 @@ declare module "@meshfw/runtime" {
   }
 
   export class InvalidInputError extends MeshError {
-    /** Always `MESH_INVALID_INPUT`: each failing `check` declares its own lowercase code on its issue. */
-    override code: "MESH_INVALID_INPUT";
+    /** Always `mesh_input_invalid`: each failing `check` declares its own lowercase code on its issue. */
+    override code: "mesh_input_invalid";
     issues: Issue[];
   }
 
   export class NotFoundError extends MeshError {
-    override code: "MESH_NOT_FOUND";
+    override code: "mesh_record_not_found";
   }
 
   export class ForbiddenError extends MeshError {
-    override code: "MESH_FORBIDDEN";
+    override code: "mesh_access_forbidden";
     /** The entity's fully qualified name, `todo.Todo`. */
     entity: string;
     action: string;
@@ -560,8 +596,12 @@ declare module "@meshfw/runtime" {
     breakdown: readonly PolicyCheck[];
   }
 
+  /**
+   * A mistake in the program, its configuration or an adapter. Its code says which: `mesh_usage_not_connected`,
+   * `mesh_config_invalid_option`, `mesh_query_invalid` and others (every code is in the language spec's error catalogue).
+   */
   export class FrameworkError extends MeshError {
-    override code: "MESH_FRAMEWORK";
+    override readonly code: FrameworkErrorCode;
   }
 
   /** Why a database call was given up. */
@@ -570,10 +610,10 @@ declare module "@meshfw/runtime" {
   /**
    * A database call given up for a reason that may be gone on the next try: on SQLite a transaction still blocked after
    * 5 s of retries, or a statement that met a lock and is not retried (`reason: "locked"`); on a server dialect also a
-   * lock wait that timed out, a serialization failure, a deadlock or a lost connection. Its code is `MESH_DATABASE_BUSY`.
+   * lock wait that timed out, a serialization failure, a deadlock or a lost connection. Its code is `mesh_database_busy`.
    */
   export class DatabaseBusyError extends MeshError {
-    override code: "MESH_DATABASE_BUSY";
+    override code: "mesh_database_busy";
     /** The database the layer names: a SQLite file's path, or a server URL without credentials. */
     readonly file: string;
     /** How long the call waited, in milliseconds; 0 for a statement that is not retried. */
@@ -584,9 +624,9 @@ declare module "@meshfw/runtime" {
     readonly sqlstate: string | null;
   }
 
-  /** A `readEvents` cursor behind the deleted rows: reading on would skip them. Its code is `MESH_EVENTS_DELETED`. */
+  /** A `readEvents` cursor behind the deleted rows: reading on would skip them. Its code is `mesh_outbox_deleted`. */
   export class EventsDeletedError extends MeshError {
-    override code: "MESH_EVENTS_DELETED";
+    override code: "mesh_outbox_deleted";
     /** The cursor the read was given. */
     readonly after: number;
     /** The oldest position the outbox still keeps: under a rule per event, one above the event's highest deleted row. */
@@ -595,30 +635,30 @@ declare module "@meshfw/runtime" {
     readonly eventName?: string;
   }
 
-  /** A `readEvents` cursor above the highest position the outbox ever assigned (a restored backup). Its code is `MESH_CURSOR_AHEAD`. */
+  /** A `readEvents` cursor above the highest position the outbox ever assigned (a restored backup). Its code is `mesh_outbox_cursor_ahead`. */
   export class CursorAheadError extends MeshError {
-    override code: "MESH_CURSOR_AHEAD";
+    override code: "mesh_outbox_cursor_ahead";
     readonly after: number;
     /** The highest position the outbox ever assigned. */
     readonly highest: number;
   }
 
-  /** An outbox row whose stored name matches no declared event; the read stops at it. Its code is `MESH_EVENT_UNDECLARED`. */
+  /** An outbox row whose stored name matches no declared event; the read stops at it. Its code is `mesh_outbox_undeclared_event`. */
   export class EventUndeclaredError extends MeshError {
-    override code: "MESH_EVENT_UNDECLARED";
+    override code: "mesh_outbox_undeclared_event";
     /** The stored FQN. */
     readonly eventName: string;
     readonly position: number;
   }
 
-  /** `events` in `mesh.config.ts` (or `bind`'s) is not valid, or a project declares handlers and no bus. Its code is `MESH_EVENTS_CONFIG`. */
+  /** `events` in `mesh.config.ts` (or `bind`'s) is not valid, or a project declares handlers and no bus. Its code is `mesh_config_events`. */
   export class EventsConfigError extends MeshError {
-    override code: "MESH_EVENTS_CONFIG";
+    override code: "mesh_config_events";
   }
 
-  /** A handler's option is not valid: an unknown event, `onFailure: "skip"` without `dead-letters`, two handlers of one name. Its code is `MESH_HANDLER_OPTION`. */
+  /** A handler's option is not valid: an unknown event, `onFailure: "skip"` without `dead-letters`, two handlers of one name. Its code is `mesh_handler_option`. */
   export class HandlerOptionError extends MeshError {
-    override code: "MESH_HANDLER_OPTION";
+    override code: "mesh_handler_option";
   }
 
   /** Who holds the deliverer claim, as `DelivererTakenError` reports it. */
@@ -637,29 +677,29 @@ declare module "@meshfw/runtime" {
     readonly multiProcess: boolean;
   }
 
-  /** Another process or binding holds the deliverer claim, or a `deliver()` overlapped a round. Retryable. Its code is `MESH_DELIVERER_TAKEN`. */
+  /** Another process or binding holds the deliverer claim, or a `deliver()` overlapped a round. Retryable. Its code is `mesh_delivery_taken`. */
   export class DelivererTakenError extends MeshError {
-    override code: "MESH_DELIVERER_TAKEN";
+    override code: "mesh_delivery_taken";
     readonly lapsesAt: Date;
     readonly holder: ClaimHolder;
   }
 
-  /** This process lost the deliverer claim (it was taken over after a lapse); delivery stopped. Its code is `MESH_DELIVERER_LOST`. */
+  /** This process lost the deliverer claim (it was taken over after a lapse); delivery stopped. Its code is `mesh_delivery_lost`. */
   export class DelivererLostError extends MeshError {
-    override code: "MESH_DELIVERER_LOST";
+    override code: "mesh_delivery_lost";
   }
 
-  /** In delivery from several processes, this process no longer holds the handler: another process took it over, or a build that lists a pending event will. A bus ends the handler here without reporting it. Its code is `MESH_HANDLER_LOST`. */
+  /** In delivery from several processes, this process no longer holds the handler: another process took it over, or a build that lists a pending event will. A bus ends the handler here without reporting it. Its code is `mesh_handler_lost`. */
   export class HandlerLostError extends MeshError {
-    override code: "MESH_HANDLER_LOST";
+    override code: "mesh_handler_lost";
     readonly handler: string;
     readonly reason: "taken" | "pending";
     readonly position: number;
   }
 
-  /** A subscription's queue passed its limit (10 000 events) because its callback is slower than publishing. Retryable: reopen it. Its code is `MESH_SUBSCRIPTION_OVERFLOW`. */
+  /** A subscription's queue passed its limit (10 000 events) because its callback is slower than publishing. Retryable: reopen it. Its code is `mesh_subscription_overflow`. */
   export class SubscriptionOverflowError extends MeshError {
-    override code: "MESH_SUBSCRIPTION_OVERFLOW";
+    override code: "mesh_subscription_overflow";
   }
 
   /** One handler that stopped in a round: where, at which event, and why. */
@@ -671,9 +711,9 @@ declare module "@meshfw/runtime" {
     readonly cause: unknown;
   }
 
-  /** `deliver()` when handlers stopped in the round. Its code is `MESH_HANDLER_STOPPED`. */
+  /** `deliver()` when handlers stopped in the round. Its code is `mesh_handler_stopped`. */
   export class HandlerStoppedError extends MeshError {
-    override code: "MESH_HANDLER_STOPPED";
+    override code: "mesh_handler_stopped";
     readonly stopped: readonly StoppedHandler[];
   }
 
@@ -752,7 +792,7 @@ declare module "@meshfw/bus-local" {
     readonly pollInterval?: number;
     /** The delays before each retry of a failing handler, in milliseconds; default `[100, 1000, 10000]` after `start()` and `[0, 0, 0]` in `deliver()` rounds; a value given here applies to both. */
     readonly retryDelays?: readonly number[];
-    /** The rows a live subscription may have waiting for its callback before it ends with `MESH_SUBSCRIPTION_OVERFLOW`; default 10 000. */
+    /** The rows a live subscription may have waiting for its callback before it ends with `mesh_subscription_overflow`; default 10 000. */
     readonly maxQueue?: number;
     /** After `start()`, called with the `HandlerStoppedError` each time a handler stops, in place of the line the bus writes to stderr by default; a `deliver()` round rejects with that error and does not call it. */
     readonly onStopped?: (error: HandlerStoppedError) => void;
@@ -934,9 +974,9 @@ declare module "@meshfw/event-sourcing" {
   /** Why a project handler failed to start: rows were deleted, a kept row of an added event lies below its position, or its progress row was registered under another kind or started from now. */
   export type HistoryReason = "deleted" | "kept-below" | "kind" | "from";
 
-  /** `MESH_HANDLER_HISTORY`: a project handler would build its read model from part of the history, so delivery does not start. Never retryable. */
+  /** `mesh_handler_history`: a project handler would build its read model from part of the history, so delivery does not start. Never retryable. */
   export class HandlerHistoryError extends MeshError {
-    readonly code: "MESH_HANDLER_HISTORY";
+    readonly code: "mesh_handler_history";
     readonly retryable: false;
     /** The handler that failed to start. */
     readonly handler: string;

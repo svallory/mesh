@@ -45,7 +45,7 @@ interface Frame { readonly token: Token; tail: Promise<void> }
 
 /** What a call that joins a transaction a joined call already failed gets instead of running. */
 function refusal(failed: { cause: unknown }): FrameworkError {
-  return new FrameworkError("A call joined a transaction that an earlier joined call failed, so it was refused before it ran: the transaction rolls back", { cause: failed.cause });
+  return new FrameworkError("mesh_transaction_aborted", "A call joined a transaction that an earlier joined call failed, so it was refused before it ran: the transaction rolls back", { cause: failed.cause });
 }
 
 export interface SerialTransactions<Conn> {
@@ -75,7 +75,7 @@ export function serialTransactions<Conn>(driver: TransactionDriver<Conn>, defaul
   function exclusiveWith<T>(run: (conn: Conn, token: Token, deadline: Deadline) => Promise<T>, options: TransactionOptions | undefined): Promise<T> {
     const fatal = driver.health();
     if (fatal) return Promise.reject(fatal);
-    if (context.getStore()?.token.active) throw new FrameworkError("nested transactions are not supported");
+    if (context.getStore()?.token.active) throw new FrameworkError("mesh_transaction_nested", "nested transactions are not supported");
     queued++;
     const work = tail.then(async () => {
       queued--;
@@ -113,7 +113,7 @@ export function serialTransactions<Conn>(driver: TransactionDriver<Conn>, defaul
       if (token.failed) return Promise.reject(refusal(token.failed));
       const operations = frame.token.operations;
       const work = frame.tail.then(() => {
-        if (!token.active) throw new FrameworkError("A call joined a transaction that ended before the call's turn came: await every call joined to a transaction before its callback returns");
+        if (!token.active) throw new FrameworkError("mesh_transaction_ended", "A call joined a transaction that ended before the call's turn came: await every call joined to a transaction before its callback returns");
         if (token.failed) throw refusal(token.failed);
         // Inside then, so a callback that throws before returning a promise is caught too.
         return context.run({ token, tail: Promise.resolve() }, () => run(operations));
@@ -126,7 +126,7 @@ export function serialTransactions<Conn>(driver: TransactionDriver<Conn>, defaul
       try { await driver.begin(conn, deadline); }
       catch (cause) { throw driver.report(cause, "begin"); }
       let active = true;
-      const guard = () => { if (!active) throw new FrameworkError("Transaction operations are no longer active"); };
+      const guard = () => { if (!active) throw new FrameworkError("mesh_transaction_ended", "Transaction operations are no longer active"); };
       const failed = (cause: unknown) => { token.statementFailed ??= { cause }; };
       token.operations = driver.operations(conn, guard, failed);
       try {
@@ -135,10 +135,10 @@ export function serialTransactions<Conn>(driver: TransactionDriver<Conn>, defaul
         token.active = false; // a call from here on starts a new transaction instead of joining
         if (token.statementFailed) {
           const first = token.statementFailed.cause;
-          throw first instanceof DatabaseBusyError ? first : new FrameworkError("A statement of this transaction failed, so Postgres aborted the transaction even though its callback caught the error", { cause: first });
+          throw first instanceof DatabaseBusyError ? first : new FrameworkError("mesh_transaction_aborted", "A statement of this transaction failed, so Postgres aborted the transaction even though its callback caught the error", { cause: first });
         }
         if (token.failed) {
-          throw new FrameworkError("A call joined to this transaction failed, so the transaction is rolled back even though its callback caught the error", { cause: token.failed.cause });
+          throw new FrameworkError("mesh_transaction_aborted", "A call joined to this transaction failed, so the transaction is rolled back even though its callback caught the error", { cause: token.failed.cause });
         }
         try { await driver.commit(conn); }
         catch (cause) { throw driver.report(cause, "commit"); }

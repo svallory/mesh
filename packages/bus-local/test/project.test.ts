@@ -160,7 +160,7 @@ describe("connect() and disconnect() with localBus", () => {
     for (let cycle = 1; cycle <= 8; cycle++) {
       await app.connect();
       if (cycle === 1) {
-        await expect(app.connect()).rejects.toThrow(new FrameworkError("connect() was called while connected; call disconnect() first"));
+        await expect(app.connect()).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", "connect() was called while connected; call disconnect() first"));
       }
       expect(config.counts.created - before).toBe(cycle);
       if (cycle % 4 === 1) {
@@ -175,7 +175,7 @@ describe("connect() and disconnect() with localBus", () => {
 });
 
 describe("a second process on the same SQLite file", () => {
-  test("one that delivers holds the claim: connect() here fails with MESH_DELIVERER_TAKEN naming its pid, and succeeds once it disconnects", async () => {
+  test("one that delivers holds the claim: connect() here fails with mesh_delivery_taken naming its pid, and succeeds once it disconnects", async () => {
     const other = await worker("deliver");
     try {
       const taken = await rejection(app.connect());

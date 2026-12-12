@@ -80,7 +80,7 @@ export function mergeHandlers(list: readonly SectionHandlers[]): SectionHandlers
     for (const [kind, into] of [["process", process], ["listen", listen]] as const) {
       for (const [key, handler] of Object.entries(handlers[kind] ?? {})) {
         if (key in process || key in listen)
-          throw new FrameworkError(`Two handlers sections declare the handler ${key} (${at[key] ?? "unknown"} and ${handlers.at[key] ?? "unknown"}): a generated file was edited by hand; rebuild with mesh build`);
+          throw new FrameworkError("mesh_generated_mismatch", `Two handlers sections declare the handler ${key} (${at[key] ?? "unknown"} and ${handlers.at[key] ?? "unknown"}): a generated file was edited by hand; rebuild with mesh build`);
         into[key] = handler;
         at[key] = handlers.at[key] ?? "unknown";
       }
@@ -148,7 +148,7 @@ export type Keep = "until-delivered" | "all" | { readonly days: number };
  * segments that pick one declared event, or be a former FQN of `events.renamed`) to its rule, and `default` is the rule
  * of every other row. A row is deleted once every reader has passed it and its own event's rule allows it, so rows can be
  * deleted while an older row is kept (a hole); a history read that takes an event from below one of its holes is then
- * `MESH_EVENTS_DELETED`.
+ * `mesh_outbox_deleted`.
  */
 export interface PerEventKeep {
   readonly default: Keep;
@@ -164,7 +164,7 @@ export interface KeepRules {
 /** The two string values of `events.keep`. */
 export const KEEP_VALUES: readonly ("until-delivered" | "all")[] = Object.freeze(["until-delivered", "all"]);
 
-/** A problem with `events.keep`, as the build reports it and `bind` throws it (`MESH_EVENTS_CONFIG`). */
+/** A problem with `events.keep`, as the build reports it and `bind` throws it (`mesh_config_events`). */
 export interface KeepProblem {
   readonly message: string;
   readonly fix: string;
@@ -420,29 +420,29 @@ export function loadEvents(config: EventsConfig | undefined): Promise<EventsModu
   if (!loading) {
     const load = config.load;
     if (typeof load !== "function")
-      return Promise.reject(new FrameworkError(`events.load must be a function that imports the events module, () => import("./src/events.ts"), and is ${describe(load)}`));
+      return Promise.reject(new FrameworkError("mesh_config_invalid_option", `events.load must be a function that imports the events module, () => import("./src/events.ts"), and is ${describe(load)}`));
     loading = (async () => {
       let loaded: unknown;
       try {
         loaded = await load();
       } catch (cause) {
-        throw new FrameworkError(`events.load() rejected: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+        throw new FrameworkError("mesh_authored_invalid_result", `events.load() rejected: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
       }
       if (typeof loaded !== "object" || loaded === null)
-        throw new FrameworkError(`events.load() must resolve with the events module, and resolved with ${describe(loaded)}`);
+        throw new FrameworkError("mesh_authored_invalid_export", `events.load() must resolve with the events module, and resolved with ${describe(loaded)}`);
       const metadata = (loaded as { metadata?: unknown }).metadata;
       if (metadata !== undefined && typeof metadata !== "function")
-        throw new FrameworkError(`The events module exports metadata as ${describe(metadata)}: it must be a function ({ event, context }) => ({ ... })`);
+        throw new FrameworkError("mesh_authored_invalid_export", `The events module exports metadata as ${describe(metadata)}: it must be a function ({ event, context }) => ({ ... })`);
       const context = (loaded as { context?: unknown }).context;
       if (context !== undefined && typeof context !== "function")
-        throw new FrameworkError(`The events module exports context as ${describe(context)}: it must be a function (event) => ({ ... }), the context handlers run with`);
+        throw new FrameworkError("mesh_authored_invalid_export", `The events module exports context as ${describe(context)}: it must be a function (event) => ({ ... }), the context handlers run with`);
       const upcast = (loaded as { upcast?: unknown }).upcast;
       if (upcast !== undefined && typeof upcast !== "function")
-        throw new FrameworkError(`The events module exports upcast as ${describe(upcast)}: it must be a function (stored) => payload, which turns a stored row's payload into its event's current fields`);
+        throw new FrameworkError("mesh_authored_invalid_export", `The events module exports upcast as ${describe(upcast)}: it must be a function (stored) => payload, which turns a stored row's payload into its event's current fields`);
       const handlers = (loaded as { handlers?: unknown }).handlers;
       if (handlers !== undefined) {
         if (typeof handlers !== "object" || handlers === null || Array.isArray(handlers))
-          throw new FrameworkError(`The events module exports handlers as ${describe(handlers)}: it must be an object { process, listen }, each a record of handlers by name`);
+          throw new FrameworkError("mesh_authored_invalid_export", `The events module exports handlers as ${describe(handlers)}: it must be an object { process, listen }, each a record of handlers by name`);
         checkKinds(handlers as Record<string, unknown>);
         const count = Object.values(handlers as Record<string, object | undefined>).reduce((sum, group) => sum + Object.keys(group ?? {}).length, 0);
         if (count > 0 && config.bus === undefined)
@@ -469,9 +469,9 @@ export function kindOf(name: string, handler: unknown): HandlerKind | undefined 
   const { name: kindName, owner } = (kind ?? {}) as Partial<HandlerKind>;
   const functions = ["check", "start", "adopt", "stored"] as const;
   if (typeof kind !== "object" || kind === null || typeof kindName !== "string" || typeof owner !== "string" || functions.some((key) => typeof (kind as Record<string, unknown>)[key] !== "function"))
-    throw new FrameworkError(`The handler ${JSON.stringify(name)} carries ${describe(kind)} as its kind: a handler kind is an object { name, owner, check, start, adopt, stored }, made by the extension that contributes it`);
+    throw new FrameworkError("mesh_handler_invalid", `The handler ${JSON.stringify(name)} carries ${describe(kind)} as its kind: a handler kind is an object { name, owner, check, start, adopt, stored }, made by the extension that contributes it`);
   if (CORE_KINDS.has(kindName) || !KIND_WORD.test(kindName))
-    throw new FrameworkError(`The handler ${JSON.stringify(name)} carries a kind named ${JSON.stringify(kindName)} from ${owner}: an extension's kind cannot take the name of a core kind, and its name is one lowercase word`);
+    throw new FrameworkError("mesh_extension_contract", `The handler ${JSON.stringify(name)} carries a kind named ${JSON.stringify(kindName)} from ${owner}: an extension's kind cannot take the name of a core kind, and its name is one lowercase word`);
   return kind as HandlerKind;
 }
 
@@ -483,18 +483,18 @@ export function kindOf(name: string, handler: unknown): HandlerKind | undefined 
 function checkKinds(handlers: Record<string, unknown>): void {
   for (const [key, group] of Object.entries(handlers)) {
     if (group !== undefined && (typeof group !== "object" || group === null || Array.isArray(group)))
-      throw new FrameworkError(`The events module's handlers.${key} is ${describe(group)}: it must be a record of handlers by name`);
+      throw new FrameworkError("mesh_authored_invalid_export", `The events module's handlers.${key} is ${describe(group)}: it must be a record of handlers by name`);
     for (const [name, handler] of Object.entries(group ?? {})) {
       const kind = kindOf(name, handler);
       if (kind !== undefined && kind.name !== key)
-        throw new FrameworkError(`The events module lists the ${kind.name} handler ${JSON.stringify(name)} under handlers.${key}: list it under handlers.${kind.name}`);
+        throw new FrameworkError("mesh_handler_invalid", `The events module lists the ${kind.name} handler ${JSON.stringify(name)} under handlers.${key}: list it under handlers.${kind.name}`);
       if (kind === undefined && !CORE_KINDS.has(key))
-        throw new FrameworkError(`The events module's handlers has the kind ${JSON.stringify(key)}, and its handler ${JSON.stringify(name)} is not one an extension made for that kind: the kinds are process, listen and those an extension's handlers carry, such as project from @meshfw/event-sourcing`);
+        throw new FrameworkError("mesh_handler_invalid", `The events module's handlers has the kind ${JSON.stringify(key)}, and its handler ${JSON.stringify(name)} is not one an extension made for that kind: the kinds are process, listen and those an extension's handlers carry, such as project from @meshfw/event-sourcing`);
     }
   }
   for (const [key, group] of Object.entries(handlers))
     if (!CORE_KINDS.has(key) && Object.keys(group ?? {}).length === 0)
-      throw new FrameworkError(`The events module's handlers has the kind ${JSON.stringify(key)}, with no handler under it and none of that kind anywhere in the module: the kinds are process, listen and those an extension's handlers carry. Check the spelling, or remove the empty group`);
+      throw new FrameworkError("mesh_handler_invalid", `The events module's handlers has the kind ${JSON.stringify(key)}, with no handler under it and none of that kind anywhere in the module: the kinds are process, listen and those an extension's handlers carry. Check the spelling, or remove the empty group`);
 }
 
 /** Whether `stored`, what `kind.stored` returned, is `kind.name` or `kind.name:<one lowercase word>`. */
@@ -525,12 +525,12 @@ export async function publishEvent(
 ): Promise<EventRecord> {
   const quiet = quiets.get(tx);
   if (quiet !== undefined)
-    throw new FrameworkError(`The publish step of ${target.entity}#${target.action} (${target.at}) ran inside ${quiet.label}, or in an action it or a seam started while it ran, and a ${quiet.kind.name} handler may not publish: a handler of a kind ${quiet.kind.owner} contributes is run again over history to rebuild what it writes, and a rebuild must never re-raise events. Publish from the action the event records, or from a process handler`);
+    throw new FrameworkError("mesh_usage_wrong_state", `The publish step of ${target.entity}#${target.action} (${target.at}) ran inside ${quiet.label}, or in an action it or a seam started while it ran, and a ${quiet.kind.name} handler may not publish: a handler of a kind ${quiet.kind.owner} contributes is run again over history to rebuild what it writes, and a rebuild must never re-raise events. Publish from the action the event records, or from a process handler`);
   const declaration = eventDeclaration(value);
   if (!declaration)
-    throw new FrameworkError(`The publish step of ${target.entity}#${target.action} (${target.at}) must return an instance of a declared event, such as new InvoicePaid({ ... }), and returned ${describe(value)}. A publish that should sometimes raise nothing is written inside a when=`);
+    throw new FrameworkError("mesh_authored_invalid_result", `The publish step of ${target.entity}#${target.action} (${target.at}) must return an instance of a declared event, such as new InvoicePaid({ ... }), and returned ${describe(value)}. A publish that should sometimes raise nothing is written inside a when=`);
   if (typeof tx.appendEvent !== "function")
-    throw new FrameworkError(`${target.entity}#${target.action} publishes an event, and the data layer has no appendEvent: a project that declares an event needs a data adapter with the outbox operations`);
+    throw new FrameworkError("mesh_adapter_contract", `${target.entity}#${target.action} publishes an event, and the data layer has no appendEvent: a project that declares an event needs a data adapter with the outbox operations`);
   const event = Object.freeze({
     id: uuidv7(),
     name: declaration.fqn,
@@ -563,7 +563,7 @@ async function metadataOf(events: EventsConfig | undefined, event: MetadataArgum
   if (metadata === undefined) return Object.freeze({});
   const result: unknown = await (metadata as MetadataFunction)({ event, context: (context ?? {}) as Readonly<ActionContext> });
   if (typeof result !== "object" || result === null || Array.isArray(result))
-    throw new FrameworkError(`The events module's metadata function returned ${describe(result)} for the event ${event.name} published by ${target.entity}#${target.action} (${target.at}): it must return an object of plain JSON values`);
+    throw new FrameworkError("mesh_authored_invalid_result", `The events module's metadata function returned ${describe(result)} for the event ${event.name} published by ${target.entity}#${target.action} (${target.at}): it must return an object of plain JSON values`);
   return deepFrozen(jsonCopy(result, "the metadata")) as object;
 }
 
@@ -573,7 +573,7 @@ function jsonCopy(value: unknown, what: string): unknown {
   try {
     text = JSON.stringify(value);
   } catch (cause) {
-    throw new FrameworkError(`${what} cannot be stored as JSON: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    throw new FrameworkError("mesh_outbox_invalid_row", `${what} cannot be stored as JSON: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
   return text === undefined ? null : JSON.parse(text);
 }
@@ -601,20 +601,20 @@ export function describe(value: unknown): string {
 
 /**
  * Core's read of the outbox, and the only way any reader reaches it: the committed rows above `after`, at most `limit`,
- * in order. A cursor behind the deleted-through position is `MESH_EVENTS_DELETED`, naming the oldest kept position, and
- * one above the highest position ever assigned is `MESH_CURSOR_AHEAD`; both are checked against the same statement that
+ * in order. A cursor behind the deleted-through position is `mesh_outbox_deleted`, naming the oldest kept position, and
+ * one above the highest position ever assigned is `mesh_outbox_cursor_ahead`; both are checked against the same statement that
  * read the rows, so no row is ever skipped silently. With `renamed`, the binding's checked rename map, a row stored under
  * a former FQN comes back under the name of the event it now is. With `check`, a reader that chose its own cursor (a
- * history read) is also refused with `MESH_EVENTS_DELETED` when an event it takes has a hole above the cursor (rule KE3),
+ * history read) is also refused with `mesh_outbox_deleted` when an event it takes has a hole above the cursor (rule KE3),
  * checked against the hole record of the same statement.
  */
 export async function rows(layer: DataLayer, after: number, limit: number, renamed: ReadonlyMap<string, string> = NO_RENAMES, check?: HoleCheck): Promise<OutboxPage> {
   if (typeof layer.readOutbox !== "function")
-    throw new FrameworkError("The data layer has no readOutbox: a project that declares an event needs a data adapter with the outbox operations");
+    throw new FrameworkError("mesh_adapter_contract", "The data layer has no readOutbox: a project that declares an event needs a data adapter with the outbox operations");
   if (!Number.isSafeInteger(after) || after < 0)
-    throw new FrameworkError(`A read of the outbox takes a cursor that is a whole number, 0 or more, and was given ${typeof after === "number" ? after : describe(after)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `A read of the outbox takes a cursor that is a whole number, 0 or more, and was given ${typeof after === "number" ? after : describe(after)}`);
   if (!Number.isSafeInteger(limit) || limit < 1)
-    throw new FrameworkError(`A read of the outbox takes a limit that is a whole number, 1 or more, and was given ${typeof limit === "number" ? limit : describe(limit)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `A read of the outbox takes a limit that is a whole number, 1 or more, and was given ${typeof limit === "number" ? limit : describe(limit)}`);
   const page = await layer.readOutbox(after, limit);
   if (after < page.deletedThrough) throw new EventsDeletedError(after, page.deletedThrough + 1);
   if (after > page.highest) throw new CursorAheadError(after, page.highest);
@@ -631,7 +631,7 @@ export interface HoleCheck {
 }
 
 /**
- * The `MESH_EVENTS_DELETED` for a read from `after` that takes an event with rows deleted above `after` while older
+ * The `mesh_outbox_deleted` for a read from `after` that takes an event with rows deleted above `after` while older
  * rows are kept (a hole of the hole record `holes`, stored names read through `renamed`), naming the event whose hole
  * is highest; null when the read takes no such event (rule KE3).
  */
@@ -705,23 +705,23 @@ const DEFAULT_LIMIT = 100;
  * Read a page of kept events through `rows`: each row is turned back into an instance of its class (`classes`, by FQN),
  * and the filters drop what they do not match. The cursor counts filtered rows, so a filter never makes a later read
  * read a row again; a page that matched nothing moves the cursor all the same. A row whose stored name matches no
- * declared event is `MESH_EVENT_UNDECLARED`, never skipped.
+ * declared event is `mesh_outbox_undeclared_event`, never skipped.
  */
 export async function readEventsFrom(
   layer: DataLayer, classes: ReadonlyMap<string, EventClass>, query: ReadEventsQuery = {}, renamed: ReadonlyMap<string, string> = NO_RENAMES,
   upcast?: EventsModule["upcast"],
 ): Promise<ReadEventsPage> {
   if (typeof query !== "object" || query === null)
-    throw new FrameworkError(`readEvents takes an object, { after, limit, names, entity, key }, and was given ${describe(query)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `readEvents takes an object, { after, limit, names, entity, key }, and was given ${describe(query)}`);
   const { after = 0, limit = DEFAULT_LIMIT, names, entity, key } = query;
   if (names !== undefined) {
     if (!Array.isArray(names) || names.some((name) => typeof name !== "string"))
-      throw new FrameworkError("readEvents: names must be an array of event FQNs, such as [Mesh.fqnOf(InvoicePaid)]");
+      throw new FrameworkError("mesh_usage_invalid_argument", "readEvents: names must be an array of event FQNs, such as [Mesh.fqnOf(InvoicePaid)]");
     for (const name of names)
-      if (!classes.has(name)) throw new FrameworkError(`readEvents: names lists ${JSON.stringify(name)}, which is not a declared event${renamedClause(renamed, name)}; the project declares ${[...classes.keys()].join(", ") || "none"}`);
+      if (!classes.has(name)) throw new FrameworkError("mesh_usage_invalid_argument", `readEvents: names lists ${JSON.stringify(name)}, which is not a declared event${renamedClause(renamed, name)}; the project declares ${[...classes.keys()].join(", ") || "none"}`);
   }
-  if (entity !== undefined && typeof entity !== "string") throw new FrameworkError("readEvents: entity must be an entity's FQN, such as \"billing.Invoice\"");
-  if (key !== undefined && (typeof key !== "object" || key === null || Array.isArray(key))) throw new FrameworkError("readEvents: key must be a record's key, such as { id }");
+  if (entity !== undefined && typeof entity !== "string") throw new FrameworkError("mesh_usage_invalid_argument", "readEvents: entity must be an entity's FQN, such as \"billing.Invoice\"");
+  if (key !== undefined && (typeof key !== "object" || key === null || Array.isArray(key))) throw new FrameworkError("mesh_usage_invalid_argument", "readEvents: key must be a record's key, such as { id }");
   const wanted = names && new Set(names);
   // A history read chooses its own cursor: an event it takes with rows deleted above it (a hole) is refused, never skipped.
   const page = await rows(layer, after, limit, renamed, { takes: (name) => wanted === undefined || wanted.has(name) });
@@ -758,14 +758,14 @@ export function recordOf(row: OutboxRow, eventClass: EventClass, upcast?: Events
     try {
       stored = upcast(row);
     } catch (cause) {
-      throw new FrameworkError(`The events module's upcast threw on the ${row.name} at position ${row.position}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+      throw new FrameworkError("mesh_authored_invalid_result", `The events module's upcast threw on the ${row.name} at position ${row.position}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
     }
     if (typeof stored !== "object" || stored === null || Array.isArray(stored))
-      throw new FrameworkError(`The events module's upcast returned ${describe(stored)} for the ${row.name} at position ${row.position}: it must return the event's fields, an object`);
+      throw new FrameworkError("mesh_authored_invalid_result", `The events module's upcast returned ${describe(stored)} for the ${row.name} at position ${row.position}: it must return the event's fields, an object`);
     if (typeof (stored as { then?: unknown }).then === "function") {
       // Refused, never awaited: mark it handled so an async upcast that rejects leaves no unhandled rejection behind.
       Promise.resolve(stored).then(undefined, () => {});
-      throw new FrameworkError(`The events module's upcast returned a promise for the ${row.name} at position ${row.position}: it must return the event's fields, an object, without awaiting`);
+      throw new FrameworkError("mesh_authored_invalid_result", `The events module's upcast returned a promise for the ${row.name} at position ${row.position}: it must return the event's fields, an object, without awaiting`);
     }
   }
   const fields = { ...(stored as Record<string, unknown>) };
@@ -775,7 +775,7 @@ export function recordOf(row: OutboxRow, eventClass: EventClass, upcast?: Events
   try {
     payload = new eventClass(fields as never);
   } catch (cause) {
-    throw new FrameworkError(`The outbox row at position ${row.position} holds a ${row.name} that its class no longer accepts (its fields changed since it was published): ${cause instanceof Error ? cause.message : String(cause)}. ${upcast === undefined ? "Export upcast from the events module to turn old payloads into today's fields (upcasters() of @meshfw/event-sourcing)" : `The events module's upcast left it in a shape the class refuses: give ${row.name} a step that turns this payload into today's fields`}`, { cause });
+    throw new FrameworkError("mesh_outbox_payload_outdated", `The outbox row at position ${row.position} holds a ${row.name} that its class no longer accepts (its fields changed since it was published): ${cause instanceof Error ? cause.message : String(cause)}. ${upcast === undefined ? "Export upcast from the events module to turn old payloads into today's fields (upcasters() of @meshfw/event-sourcing)" : `The events module's upcast left it in a shape the class refuses: give ${row.name} a step that turns this payload into today's fields`}`, { cause });
   }
   return Object.freeze({
     id: row.id,

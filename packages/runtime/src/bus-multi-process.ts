@@ -199,7 +199,7 @@ function scenario(name: string, layer: DataLayer, print: (line: string) => void)
     case "rename-old": return { domain: FULL, module: { handlers: { process: { before: echoing(layer, [Alpha]) } } } };
     case "rename-new": return { domain: FULL, module: { handlers: { process: { after: echoing(layer, [Alpha], { renamedFrom: "before" }) } } } };
     case "empty": return { domain: FULL, module: {} };
-    default: throw new FrameworkError(`runMultiProcessWorker: no scenario named ${JSON.stringify(name)}`);
+    default: throw new FrameworkError("mesh_usage_invalid_argument", `runMultiProcessWorker: no scenario named ${JSON.stringify(name)}`);
   }
 }
 
@@ -481,7 +481,7 @@ export function multiProcessChecks(
     assert(after.leases.every((lease) => lease.runId === null), "stop releases every lease");
   });
 
-  add("a lease another process took over: runHandler and position reject with MESH_HANDLER_LOST (taken), record nothing, and the handler leaves core.handlers", { timing: IN_PROCESS }, async (ctx) => {
+  add("a lease another process took over: runHandler and position reject with mesh_handler_lost (taken), record nothing, and the handler leaves core.handlers", { timing: IN_PROCESS }, async (ctx) => {
     let core: BusCore | undefined;
     const binding = ctx.scenario("old-list", { bus: watched(ctx.bus, (handed) => { core = handed; }), keep: "all" });
     await ctx.start(binding);
@@ -499,16 +499,16 @@ export function multiProcessChecks(
     assert(taken instanceof HandlerLostError && taken.reason === "taken" && taken.handler === "h" && taken.position === p && !taken.retryable, `runHandler gave ${String(taken)}`);
     assert(!core!.handlers.some((each) => each.name === "h"), "a lost lease leaves core.handlers");
     const again = await rejection(() => core!.runHandler(handler, row));
-    assert(again instanceof HandlerLostError && again.reason === "taken", `a registered handler not held gives MESH_HANDLER_LOST, got ${String(again)}`);
-    assert(await rejection(() => core!.position(handler)) instanceof HandlerLostError, "position of a handler not held is MESH_HANDLER_LOST");
+    assert(again instanceof HandlerLostError && again.reason === "taken", `a registered handler not held gives mesh_handler_lost, got ${String(again)}`);
+    assert(await rejection(() => core!.position(handler)) instanceof HandlerLostError, "position of a handler not held is mesh_handler_lost");
     const retried = await rejection(() => core!.retry(handler, row, [0, 0]));
-    assert(retried instanceof HandlerLostError, `retry rethrows MESH_HANDLER_LOST instead of counting a try, got ${String(retried)}`);
+    assert(retried instanceof HandlerLostError, `retry rethrows mesh_handler_lost instead of counting a try, got ${String(retried)}`);
     assert(!(await ctx.echoed()).has(p!), "nothing was handled");
     const lease = await ctx.lease("h");
     assert(lease?.runId === OTHER && lease.position < p!, "the other process's lease and position are untouched");
   });
 
-  if (bus().manifest.capabilities.includes("dead-letters")) add("dead letters: retryFailed for a handler whose lease another live process holds is MESH_HANDLER_LOST, replays nothing and keeps the row; once this process holds it, it replays", { timing: IN_PROCESS }, async (ctx) => {
+  if (bus().manifest.capabilities.includes("dead-letters")) add("dead letters: retryFailed for a handler whose lease another live process holds is mesh_handler_lost, replays nothing and keeps the row; once this process holds it, it replays", { timing: IN_PROCESS }, async (ctx) => {
     const publisher = ctx.bind(FULL, {});
     const [p] = await ctx.publish(publisher, [Alpha, 1]);
     const row = (await ctx.layer.readOutbox!(p! - 1, 1)).rows[0]!;
@@ -530,7 +530,7 @@ export function multiProcessChecks(
     assert((await ctx.lease("h"))?.runId === null, "the call releases the lease it took");
   });
 
-  if (bus().manifest.capabilities.includes("dead-letters")) for (const kind of ["process", "listen"] as const) add(`dead letters: a ${kind} handler replayed by retryFailed whose lease another process takes while its body runs: the call rejects with MESH_HANDLER_LOST naming the event, and keeps the event it had not removed`, { timing: IN_PROCESS }, async (ctx) => {
+  if (bus().manifest.capabilities.includes("dead-letters")) for (const kind of ["process", "listen"] as const) add(`dead letters: a ${kind} handler replayed by retryFailed whose lease another process takes while its body runs: the call rejects with mesh_handler_lost naming the event, and keeps the event it had not removed`, { timing: IN_PROCESS }, async (ctx) => {
     const publisher = ctx.bind(FULL, {});
     const published = await ctx.publish(publisher, [Alpha, 1], [Alpha, 2]);
     const rows = (await ctx.layer.readOutbox!(published[0]! - 1, 2)).rows;
@@ -593,7 +593,7 @@ export function multiProcessChecks(
     assert(JSON.stringify(ctx.seen.get("h")) === JSON.stringify([a1, a3]), `got ${JSON.stringify(ctx.seen.get("h"))}`);
   });
 
-  add("an event only another live build declares is passed, and its row deleted, by a handler whose union lacks it; one no live build declares stops the handler with MESH_EVENT_UNDECLARED and is kept", { timing: IN_PROCESS }, async (ctx) => {
+  add("an event only another live build declares is passed, and its row deleted, by a handler whose union lacks it; one no live build declares stops the handler with mesh_outbox_undeclared_event and is kept", { timing: IN_PROCESS }, async (ctx) => {
     const binding = ctx.scenario("old-list");
     await binding.deliver();
     const publisher = ctx.bind(WITH_GONE, {});
@@ -608,16 +608,16 @@ export function multiProcessChecks(
     await ctx.layer.transaction((tx) => ops(tx).deleteProcess(OTHER));
     const [g3, a4] = await ctx.publish(publisher, [Gone, 3], [Alpha, 4]);
     const error = await rejection(() => binding.deliver());
-    assert(error instanceof HandlerStoppedError, `deliver() was to reject with MESH_HANDLER_STOPPED, and ${error === undefined ? "resolved" : `rejected with ${String(error)}`}`);
+    assert(error instanceof HandlerStoppedError, `deliver() was to reject with mesh_handler_stopped, and ${error === undefined ? "resolved" : `rejected with ${String(error)}`}`);
     const [stop, ...rest] = error.stopped;
     assert(rest.length === 0 && stop?.handler === "h" && stop.position === g3, `h alone stops at the undeclared row ${g3}, got ${JSON.stringify(error.stopped.map(({ handler, position }) => ({ handler, position })))}`);
-    assert(stop.cause instanceof EventUndeclaredError && stop.cause.eventName === "multi.Gone" && stop.cause.position === g3, `the stop's cause is MESH_EVENT_UNDECLARED for multi.Gone at ${g3}, got ${String(stop.cause)}`);
+    assert(stop.cause instanceof EventUndeclaredError && stop.cause.eventName === "multi.Gone" && stop.cause.position === g3, `the stop's cause is mesh_outbox_undeclared_event for multi.Gone at ${g3}, got ${String(stop.cause)}`);
     assert(((await ctx.lease("h"))?.position ?? -1) < g3!, "h's position stays below the undeclared row");
     assert((await ctx.outbox()).some((row) => row.position === g3), "the undeclared row was deleted");
     assert(!(ctx.seen.get("h") ?? []).includes(a4!), "the Alpha after it was not handled");
   });
 
-  add("a started handler that meets a row no live build declares stops with MESH_EVENT_UNDECLARED, not a yield, and keeps its lease", { timing: IN_PROCESS }, async (ctx) => {
+  add("a started handler that meets a row no live build declares stops with mesh_outbox_undeclared_event, not a yield, and keeps its lease", { timing: IN_PROCESS }, async (ctx) => {
     const rejected: { position: number; error: unknown }[] = [];
     const binding = ctx.scenario("old-list", { bus: rejecting(ctx.bus, rejected) });
     await ctx.start(binding);
@@ -629,13 +629,13 @@ export function multiProcessChecks(
     await sleep(100);
     const [first] = rejected;
     assert(first!.error instanceof EventUndeclaredError && first!.error.eventName === "multi.Gone" && first!.error.position === g1,
-      `the refusal is MESH_EVENT_UNDECLARED for multi.Gone at ${g1}, got ${String(first!.error)}`);
+      `the refusal is mesh_outbox_undeclared_event for multi.Gone at ${g1}, got ${String(first!.error)}`);
     const lease = (await ctx.lease("h"))!;
     assert(lease.runId === runId && lease.generation === taken.generation && lease.position < g1!, `h stopped, not yielded: it keeps its lease below the Gone row, got ${JSON.stringify(lease)}`);
     assert(!(ctx.seen.get("h") ?? []).includes(a2!), "the Alpha after it was not handled");
   });
 
-  add("a row no live build declares that a stale snapshot passed is met by the fence below the next listed row, and refused as MESH_EVENT_UNDECLARED naming that row", { timing: IN_PROCESS }, async (ctx) => {
+  add("a row no live build declares that a stale snapshot passed is met by the fence below the next listed row, and refused as mesh_outbox_undeclared_event naming that row", { timing: IN_PROCESS }, async (ctx) => {
     let core: BusCore | undefined;
     // A bus that never delivers, so the check alone hands core its rows.
     const inert: EventBus = Object.freeze({
@@ -653,7 +653,7 @@ export function multiProcessChecks(
     await ctx.layer.transaction((tx) => ops(tx).deleteProcess(OTHER));
     const refused = await rejection(() => core!.runHandler(handler, rows[1]!));
     assert(refused instanceof EventUndeclaredError && refused.eventName === "multi.Gone" && refused.position === g1,
-      `runHandler for Alpha ${a2} is refused with MESH_EVENT_UNDECLARED for multi.Gone at ${g1}, not the fence's internal marker, got ${String(refused)}`);
+      `runHandler for Alpha ${a2} is refused with mesh_outbox_undeclared_event for multi.Gone at ${g1}, not the fence's internal marker, got ${String(refused)}`);
     assert(!(await ctx.echoed()).has(a2!), "nothing was handled");
     assert(core!.handlers.some((each) => each.name === "h"), "a stop is not a lost lease: h is still held");
   });
@@ -696,11 +696,11 @@ export function multiProcessChecks(
     assert(lease.runId === (await ownRunId(ctx)) && lease.generation === 4, `h was taken once, at generation 4, got ${JSON.stringify(lease)}`);
     const handler = core!.handlers.find((each) => each.name === "h");
     assert(handler !== undefined, "h is held");
-    assert(await core!.position(handler) === 0, "position of a held handler is not MESH_HANDLER_LOST");
+    assert(await core!.position(handler) === 0, "position of a held handler is not mesh_handler_lost");
   });
 
   add("a handler the bus stopped after a failure keeps its lease while its process lives, so no other process takes it", { timing: IN_PROCESS }, async (ctx) => {
-    const failing: EventsModule = { handlers: { process: { h: { events: [Alpha], run: () => { throw new FrameworkError("not retryable"); } } } } };
+    const failing: EventsModule = { handlers: { process: { h: { events: [Alpha], run: () => { throw new FrameworkError("mesh_usage_invalid_argument", "not retryable"); } } } } };
     const binding = ctx.bind(FULL, failing);
     await ctx.start(binding);
     const runId = await ownRunId(ctx);
@@ -712,7 +712,7 @@ export function multiProcessChecks(
     assert(lease.runId === runId && lease.generation === taken.generation, `the stopped handler keeps its lease, got ${JSON.stringify(lease)}`);
   });
 
-  add("a renewal of a process row that is gone loses the instance with MESH_DELIVERER_LOST", { timing: { renewMs: 30, lapseMs: 1500 } }, async (ctx) => {
+  add("a renewal of a process row that is gone loses the instance with mesh_delivery_lost", { timing: { renewMs: 30, lapseMs: 1500 } }, async (ctx) => {
     let lost: unknown;
     const binding = ctx.scenario("old-list", { bus: watched(ctx.bus, (core) => { core.onClaimLost((error) => { lost = error; }); }) });
     await ctx.start(binding);
@@ -875,7 +875,7 @@ export function multiProcessChecks(
     assert(took < 300 + 30 + 500, `lost within the lapse and the grace, after ${took} ms`);
   };
 
-  add("a renewal still unsettled when the row lapses loses the instance with MESH_DELIVERER_LOST", { timing: { renewMs: 30, lapseMs: 300 } }, async (ctx) => {
+  add("a renewal still unsettled when the row lapses loses the instance with mesh_delivery_lost", { timing: { renewMs: 30, lapseMs: 300 } }, async (ctx) => {
     await hangingRenewal(ctx, true);
   });
 
@@ -1165,7 +1165,7 @@ export function multiProcessChecks(
   });
 
   if (posix) {
-    add("a holder paused past the lapse and resumed writes nothing and stops with MESH_DELIVERER_LOST", { file: true }, async (ctx) => {
+    add("a holder paused past the lapse and resumed writes nothing and stops with mesh_delivery_lost", { file: true }, async (ctx) => {
       const worker = await ctx.spawn("basic", ["--keep=all"]);
       const binding = ctx.scenario("basic", { keep: "all" });
       await ctx.start(binding);
@@ -1175,7 +1175,7 @@ export function multiProcessChecks(
       const [p2, p3] = await ctx.publish(binding, [Alpha, 2], [Alpha, 3]);
       await until(async () => ((await ctx.lease("count"))?.position ?? -1) >= p3!, "this process took over", 8000);
       worker.kill("SIGCONT");
-      await until(() => worker.output().includes("LOST MESH_DELIVERER_LOST"), "the woken worker lost its instance");
+      await until(() => worker.output().includes("LOST mesh_delivery_lost"), "the woken worker lost its instance");
       await sleep(200);
       const echoed = await ctx.echoed();
       assert([p1, p2, p3].every((p) => echoed.get(p!) === 1), `nothing was handled twice, got ${JSON.stringify([...echoed])}`);

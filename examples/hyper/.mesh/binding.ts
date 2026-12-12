@@ -102,18 +102,25 @@ export interface ConnectOptions {
 export async function connect(options: ConnectOptions = {}): $Promise<void> {
   if ($disconnecting) await $disconnecting;
   if ($defaultLayer)
-    throw new $FrameworkError("connect() was called while connected; call disconnect() first");
+    throw new $FrameworkError(
+      "mesh_usage_wrong_state",
+      "connect() was called while connected; call disconnect() first",
+    );
   const { default: config } = await import("../mesh.config");
   const data: unknown = config.data;
   if (!$isDataLayer(data))
     throw new $FrameworkError(
+      "mesh_adapter_contract",
       `The data adapter "${config.data.name}" configured in mesh.config.ts has no run-time half: connect() needs a data layer with transaction(), refuseIfFailed() and close()`,
     );
   // The events module is loaded now, so that a `load` that fails fails here and not at the first publish.
   const events = (config as { readonly events?: $EventsConfig }).events;
   await $loadEvents(events);
   if ($defaultLayer)
-    throw new $FrameworkError("connect() was called while connected; call disconnect() first");
+    throw new $FrameworkError(
+      "mesh_usage_wrong_state",
+      "connect() was called while connected; call disconnect() first",
+    );
   // `config` is read as the project wrote it, so a configuration that is not typed with `defineConfig` still binds.
   const binding = bind(data, { seams: (config as { readonly seams?: $Seams }).seams, events });
   if (options.deliver === false || events?.bus === undefined) {
@@ -177,6 +184,7 @@ export async function transaction<T>(fn: () => $Promise<T>): $Promise<T> {
   const binding = ($bindingInScope($frame) as Binding | undefined) ?? $defaultBinding;
   if (!binding)
     throw new $FrameworkError(
+      "mesh_usage_not_connected",
       "transaction was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own",
     );
   return binding.transaction(fn);
@@ -205,7 +213,7 @@ export function published(): readonly $EventRecord<DomainEvent>[] {
  * A page of the events the outbox keeps, after the cursor `after` (default 0), on the binding in scope, else on the
  * connected one: `{ events, cursor, highest }`, where `cursor` is what to pass as `after` next, and `highest` is the
  * outbox's highest assigned position in the same snapshot. `limit` (default 100) bounds the rows read,
- * filtered ones included. A cursor behind the deleted rows is `MESH_EVENTS_DELETED`; inside a transaction it throws
+ * filtered ones included. A cursor behind the deleted rows is `mesh_outbox_deleted`; inside a transaction it throws
  * `FrameworkError`, since a transaction's own events come from `published()`.
  */
 export function readEvents(query?: $ReadEventsQuery): $Promise<$ReadEventsPage<DomainEvent>> {
@@ -217,6 +225,7 @@ function $deliveryBinding(name: string): Binding {
   const binding = ($bindingInScope($frame) as Binding | undefined) ?? $defaultBinding;
   if (!binding)
     throw new $FrameworkError(
+      "mesh_usage_not_connected",
       `${name} was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own`,
     );
   return binding;

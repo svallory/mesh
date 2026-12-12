@@ -226,6 +226,7 @@ export function bindEvidenceReference(
               const $value = await $expressions["record.step.0.set.recordedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &recordedBy (src/domain/work/evidence-reference.mesh.mx:25:23) produced no value, and the relationship recordedBy is required",
                 );
               $changes.recordedById = $record.recordedById = $value;
@@ -275,6 +276,7 @@ export function bindEvidenceReference(
             const $result = await tx.selectByKey(tables.evidence_references, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.EvidenceReference#record: a step after the write deleted the row this action returns",
               );
             return $result as EvidenceReference;

@@ -160,7 +160,7 @@ export interface WriteGuard {
  * millisecond); an integer key becomes the highest stored value plus one, computed in the
  * write transaction, so a rolled-back insert leaves no gap. Inserts into one table run one at a time
  * within one layer, so parallel inserts get distinct consecutive keys; across processes on a server dialect, one of two
- * parallel fills fails with a retryable `MESH_DATABASE_BUSY`. Deleting the highest row frees its key for the
+ * parallel fills fails with a retryable `mesh_database_busy`. Deleting the highest row frees its key for the
  * next insert, so a key is not a monotonic cursor. A value the caller supplies is
  * stored as given. The adapter must declare `integer-key-fill` to take an integer key.
  */

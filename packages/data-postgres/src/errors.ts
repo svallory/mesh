@@ -76,7 +76,7 @@ export function mapPostgresError(cause: unknown, database: string, stage: Stage,
   if (code !== undefined && NO_ANSWER.has(code)) return new DatabaseBusyError(database, 0, { reason: "connection", during: "connect", cause });
   if ((sqlstate !== undefined && (sqlstate.startsWith("28") || sqlstate === "3D000")) || (code !== undefined && (REFUSED.test(code) || code === "ERR_INVALID_URL"))) {
     const message = error instanceof Error ? error.message : String(error);
-    return new FrameworkError(`Cannot connect to the database ${database}: ${message}${sqlstate === undefined ? "" : ` (SQLSTATE ${sqlstate})`}`, { cause });
+    return new FrameworkError("mesh_database_unavailable", `Cannot connect to the database ${database}: ${message}${sqlstate === undefined ? "" : ` (SQLSTATE ${sqlstate})`}`, { cause });
   }
   return cause;
 }

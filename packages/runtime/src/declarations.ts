@@ -35,7 +35,7 @@ export interface Declared<Instance extends object = object> {
 export function fqnOf(declared: Declared): string {
   const declaration = (declared as { [DECLARATION]?: Declaration } | null | undefined)?.[DECLARATION];
   if (declaration === undefined || typeof declaration.fqn !== "string")
-    throw new FrameworkError("Mesh.fqnOf takes the class of an event or a command that `mesh build` generated, and this is not one");
+    throw new FrameworkError("mesh_usage_invalid_argument", "Mesh.fqnOf takes the class of an event or a command that `mesh build` generated, and this is not one");
   return declaration.fqn;
 }
 
@@ -48,9 +48,9 @@ export function fqnOf(declared: Declared): string {
 export function checkFields<Output>(schema: StandardSchemaV1<unknown, Output>, fields: unknown, kind: Declaration["kind"], fqn: string): Output {
   const result = schema["~standard"].validate(fields);
   if (result instanceof Promise)
-    throw new FrameworkError(`The fields of ${kind} ${fqn} were checked by a schema that answers asynchronously, and a constructor cannot wait`);
+    throw new FrameworkError("mesh_usage_invalid_schema_result", `The fields of ${kind} ${fqn} were checked by a schema that answers asynchronously, and a constructor cannot wait`);
   if (typeof result !== "object" || result === null || !("value" in result || "issues" in result))
-    throw new FrameworkError("Malformed Standard Schema result: expected an object containing value or issues");
+    throw new FrameworkError("mesh_usage_invalid_schema_result", "Malformed Standard Schema result: expected an object containing value or issues");
   if (result.issues !== undefined) {
     throw new InvalidInputError(result.issues.map((issue: StandardSchemaV1.Issue) => issueOf(issue, ` (${kind} ${fqn})`)));
   }

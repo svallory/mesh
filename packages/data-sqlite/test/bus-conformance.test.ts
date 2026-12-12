@@ -115,7 +115,7 @@ describe("data-sqlite's claim", () => {
   const empty = (layer: ReturnType<typeof sqlite>) =>
     bindDomain({}, layer, { events: { bus: testBus(), load: async () => ({}) } }, new AsyncLocalStorage());
 
-  test("a claim another process holds is MESH_DELIVERER_TAKEN naming its pid, and is claimed once that process is killed and its claim lapses", async () => {
+  test("a claim another process holds is mesh_delivery_taken naming its pid, and is claimed once that process is killed and its claim lapses", async () => {
     const file = join(scratch, "other.db");
     const layer = sqlite({ file });
     await createSchema(layer, tables);
@@ -149,7 +149,7 @@ describe("data-sqlite's claim", () => {
     }
   }, 30_000);
 
-  test("a claim that waits for the lock past the layer's wait is MESH_DATABASE_BUSY, and the next deliver() claims", async () => {
+  test("a claim that waits for the lock past the layer's wait is mesh_database_busy, and the next deliver() claims", async () => {
     const file = join(scratch, "busy.db");
     const layer = sqliteWith({ file }, { waitMs: 50 });
     await createSchema(layer, tables);

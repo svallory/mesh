@@ -21,7 +21,7 @@ describe("mapPostgresError", () => {
     const raw = pgError(sqlstate);
     const error = mapPostgresError(wrapped(raw), DB, "statement") as DatabaseBusyError;
     expect(error).toBeInstanceOf(DatabaseBusyError);
-    expect(error).toMatchObject({ code: "MESH_DATABASE_BUSY", reason, sqlstate, retryable: true, file: DB, waitedMs: 0 });
+    expect(error).toMatchObject({ code: "mesh_database_busy", reason, sqlstate, retryable: true, file: DB, waitedMs: 0 });
     expect(error.message).toContain(text);
     expect(error.message).toEndWith(`(SQLSTATE ${sqlstate})`);
     expect((error.cause as Error).cause).toBe(raw);
@@ -86,7 +86,7 @@ describe("mapPostgresError", () => {
     expect(mapPostgresError(pgError("25P02"), DB, "statement")).toBeInstanceOf(Error);
     const plain = new Error("not a database error");
     expect(mapPostgresError(plain, DB, "statement")).toBe(plain);
-    const mesh = new FrameworkError("already reported");
+    const mesh = new FrameworkError("mesh_database_failed", "already reported");
     expect(mapPostgresError(Object.assign(new Error("outer"), { cause: mesh }), DB, "statement")).toBe(mesh);
     expect(mapPostgresError("a string", DB, "statement")).toBe("a string");
   });

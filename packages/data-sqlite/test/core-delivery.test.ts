@@ -247,7 +247,7 @@ describe("core's claim renewal", () => {
   });
 
   test("a renewal that fails with an error that is not transient loses the claim at once, as before", async () => {
-    const world = await started({ renew: async () => { throw new FrameworkError("boom"); } }, { renewMs: 30, lapseMs: 2_000 });
+    const world = await started({ renew: async () => { throw new FrameworkError("mesh_internal_invariant", "boom"); } }, { renewMs: 30, lapseMs: 2_000 });
     try {
       const asked = Date.now();
       await until(() => world.lost.length > 0, "the claim is lost");

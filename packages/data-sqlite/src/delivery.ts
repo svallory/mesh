@@ -20,7 +20,7 @@ const NOW_MS = "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
 function missingTable(cause: unknown): unknown {
   const message = cause instanceof Error ? cause.message : "";
   return /no such (table|column)/.test(message) && /mesh_(outbox|handler_progress|subscription_progress)|run_id|generation|renewed_at/.test(message)
-    ? new FrameworkError("The deliverer's tables (mesh_outbox_state with the claim, mesh_handler_progress, mesh_subscription_progress, mesh_outbox_failures) do not exist in this database: prepare the schema with `mesh db push` (or createSchema in a test) after building a project that declares an event", { cause })
+    ? new FrameworkError("mesh_schema_missing", "The deliverer's tables (mesh_outbox_state with the claim, mesh_handler_progress, mesh_subscription_progress, mesh_outbox_failures) do not exist in this database: prepare the schema with `mesh db push` (or createSchema in a test) after building a project that declares an event", { cause })
     : cause;
 }
 
@@ -32,7 +32,7 @@ function withTables<T>(statement: () => T): T {
 function missingMultiTable(cause: unknown): unknown {
   const message = cause instanceof Error ? cause.message : "";
   return /no such (table|column)|has no column named/.test(message) && /mesh_(outbox|delivery_process|handler_progress|subscription_progress)|run_id|keep|declared|renewed_at/.test(message)
-    ? new FrameworkError("The tables for delivery from several processes (mesh_delivery_process, and the keep and run_id columns) do not exist in this database: prepare the schema with `mesh db push` after setting localBus({ processes: \"many\" }) (or createSchema in a test, with a schema built for a bus that declares multi-process)", { cause })
+    ? new FrameworkError("mesh_schema_missing", "The tables for delivery from several processes (mesh_delivery_process, and the keep and run_id columns) do not exist in this database: prepare the schema with `mesh db push` after setting localBus({ processes: \"many\" }) (or createSchema in a test, with a schema built for a bus that declares multi-process)", { cause })
     : cause;
 }
 
@@ -42,7 +42,7 @@ function withMultiTables<T>(statement: () => T): T {
 
 const date = (ms: number | null): Date | null => (ms === null ? null : new Date(ms));
 
-/** The delivery operations over `client`, each guarded by `guard` (the transaction is still running) and `busy` (a lock is `MESH_DATABASE_BUSY`). */
+/** The delivery operations over `client`, each guarded by `guard` (the transaction is still running) and `busy` (a lock is `mesh_database_busy`). */
 type StateRow = {
   deleted_through: number; highest: number; generation: number; run_id: string | null; renewed_at: number | null;
   host: string | null; pid: number | null; started_at: number | null; now: number; holes?: string | null;
@@ -141,7 +141,7 @@ export function deliveryOperations(client: () => Database, run: <T>(statement: (
       return row?.position ?? null;
     }),
     deleteOutboxRows: (after, through, names, since, limit) => exec(() => {
-      if (!Number.isSafeInteger(limit) || limit < 1) throw new FrameworkError(`deleteOutboxRows takes a limit that is a whole number, 1 or more, and was given ${limit}`);
+      if (!Number.isSafeInteger(limit) || limit < 1) throw new FrameworkError("mesh_usage_invalid_argument", `deleteOutboxRows takes a limit that is a whole number, 1 or more, and was given ${limit}`);
       const deleted = db().query(
         `DELETE FROM ${OUTBOX_TABLE} WHERE position IN (
            SELECT position FROM ${OUTBOX_TABLE}

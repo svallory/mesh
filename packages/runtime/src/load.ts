@@ -169,7 +169,7 @@ export async function loadRows(
   const entityPlan = planOf(plan, entity);
   for (const name of names)
     if (!Object.hasOwn(entityPlan.relations, name) && !Object.hasOwn(entityPlan.computed, name))
-      throw new FrameworkError(unknownName(plan, entity, name));
+      throw new FrameworkError("mesh_query_invalid", unknownName(plan, entity, name));
   // Decided before anything loads: a name the caller is not admitted to is not queried, so a denied caller learns
   // nothing from it, not even that a required belongs-to points at a row that is gone. A name admitted row by row
   // (`narrowed`) is loaded with its condition.
@@ -221,8 +221,8 @@ function readByBodies(entityPlan: EntityPlan, names: readonly string[]): Set<str
 function assertServable(plan: LoadPlan, entity: string, entityPlan: EntityPlan, name: string): void {
   const relation = Object.hasOwn(entityPlan.relations, name) ? entityPlan.relations[name] : undefined;
   if (relation) {
-    if (relation.kind !== "belongs-to" && relation.column === null) throw new FrameworkError(noBelongsToBack(entity, name, relation));
-    if (relation.kind !== "belongs-to" && relation.through?.exit === null) throw new FrameworkError(noExit(entity, name, relation));
+    if (relation.kind !== "belongs-to" && relation.column === null) throw new FrameworkError("mesh_query_unavailable", noBelongsToBack(entity, name, relation));
+    if (relation.kind !== "belongs-to" && relation.through?.exit === null) throw new FrameworkError("mesh_query_unavailable", noExit(entity, name, relation));
     return;
   }
   const computed = Object.hasOwn(entityPlan.computed, name) ? entityPlan.computed[name] : undefined;
@@ -366,7 +366,7 @@ const related = (value: unknown): Work[] => (Array.isArray(value) ? (value as Wo
 
 function planOf(plan: LoadPlan, entity: string): EntityPlan {
   const found = Object.hasOwn(plan, entity) ? plan[entity] : undefined;
-  if (!found) throw new FrameworkError(`The load plan has no entity ${entity}`);
+  if (!found) throw new FrameworkError("mesh_generated_mismatch", `The load plan has no entity ${entity}`);
   return found;
 }
 
@@ -380,7 +380,7 @@ async function ensureField(
   plan: LoadPlan, entity: string, tx: DataOperations, rows: Work[], name: string, options: LoadOptions, depth: number,
 ): Promise<void> {
   if (depth > MAX_DEPTH)
-    throw new FrameworkError(`Loading ${entity}#${name} went more than ${MAX_DEPTH} levels deep: a computed field reads itself through rows that lead back to each other`);
+    throw new FrameworkError("mesh_query_unavailable", `Loading ${entity}#${name} went more than ${MAX_DEPTH} levels deep: a computed field reads itself through rows that lead back to each other`);
   // Own members only: a field may be named like a member of `Object.prototype` (`toString`), which every row inherits.
   const todo = rows.filter((row) => !Object.hasOwn(row, name));
   if (todo.length === 0) return;
@@ -390,7 +390,7 @@ async function ensureField(
     return;
   }
   const computed = Object.hasOwn(entityPlan.computed, name) ? entityPlan.computed[name] : undefined;
-  if (!computed) throw new FrameworkError(unknownName(plan, entity, name));
+  if (!computed) throw new FrameworkError("mesh_query_invalid", unknownName(plan, entity, name));
   if (computed.kind === "rollup") {
     const route = rollupRoute(plan, entity, name, computed);
     if (perRow(computed, route)) for (const row of todo) row[name] = await rollupOneRow(plan, entity, entityPlan, name, computed, tx, row);
@@ -407,7 +407,7 @@ async function ensureField(
     // is dropped, as `expr.pure` drops it, since the field has already failed.
     if (value !== null && (typeof value === "object" || typeof value === "function") && typeof (value as { then?: unknown }).then === "function") {
       (value as PromiseLike<unknown>).then(undefined, () => {});
-      throw new FrameworkError(`${what} returned a promise: a computed field is synchronous, and reads only its record and what it loads. Compute it from them; a read through \`privileged\` or anything else that awaits belongs in a step or a check`);
+      throw new FrameworkError("mesh_authored_invalid_result", `${what} returned a promise: a computed field is synchronous, and reads only its record and what it loads. Compute it from them; a read through \`privileged\` or anything else that awaits belongs in a step or a check`);
     }
     // A translated body gives unknown as null; a plain body's result is what it returned.
     row[name] = value === undefined && !computed.plain ? null : value;
@@ -439,8 +439,8 @@ export function guarded(plan: LoadPlan, entity: string, row: Work, what = "compu
   const names = (key: string) => Object.hasOwn(entityPlan.relations, key) || Object.hasOwn(entityPlan.computed, key);
   const unloaded = (key: string) =>
     what === "before"
-      ? new FrameworkError(`\`before\` holds the stored columns of ${entity} only, so ${entity}#${key} is not on it: Mesh never loads a relationship or computed field onto \`before\`. Compare the stored key (\`before.${key}Id\` for a relationship), or read the proposed record's in an expression Mesh can see (\`&${key}\`)`)
-      : new FrameworkError(`A plain ${what} read ${entity}#${key}, which was not loaded: Mesh could not tell from the body that it reads it. Read it as \`&${key}\` in the same body (a related record's as the whole chain, \`&relationship.${key}\`) so Mesh loads what it reads: \`self.${key}\` and a read through a variable are not followed`);
+      ? new FrameworkError("mesh_authored_unloaded_read", `\`before\` holds the stored columns of ${entity} only, so ${entity}#${key} is not on it: Mesh never loads a relationship or computed field onto \`before\`. Compare the stored key (\`before.${key}Id\` for a relationship), or read the proposed record's in an expression Mesh can see (\`&${key}\`)`)
+      : new FrameworkError("mesh_authored_unloaded_read", `A plain ${what} read ${entity}#${key}, which was not loaded: Mesh could not tell from the body that it reads it. Read it as \`&${key}\` in the same body (a related record's as the whole chain, \`&relationship.${key}\`) so Mesh loads what it reads: \`self.${key}\` and a read through a variable are not followed`);
   const wrap = (key: string, value: unknown): unknown => {
     const relation = Object.hasOwn(entityPlan.relations, key) ? entityPlan.relations[key] : undefined;
     if (!relation || value === null || typeof value !== "object") return value;
@@ -498,7 +498,7 @@ const originals = new WeakMap<object, object>();
  */
 export function readOnlyRecord(row: Work, where: string): Work {
   const refuse = (): never => {
-    throw new FrameworkError(`${where}: a function cannot change the record. Use a \`set\` step (\`set &field=...\`) to change a field; \`run\` is for work outside the record`);
+    throw new FrameworkError("mesh_authored_read_only", `${where}: a function cannot change the record. Use a \`set\` step (\`set &field=...\`) to change a field; \`run\` is for work outside the record`);
   };
   const wrap = (value: unknown): unknown => {
     if (value === null || typeof value !== "object") return value;
@@ -586,7 +586,7 @@ async function ensurePath(
   if (rest.length === 0) return;
   const relations = planOf(plan, entity).relations;
   const relation = Object.hasOwn(relations, head) ? relations[head] : undefined;
-  if (!relation) throw new FrameworkError(`${entity}#${head} is a computed field, and nothing can be loaded through it (${path.join(".")})`);
+  if (!relation) throw new FrameworkError("mesh_query_invalid", `${entity}#${head} is a computed field, and nothing can be loaded through it (${path.join(".")})`);
   const next: Work[] = [];
   for (const row of rows) {
     const value = row[head];
@@ -631,7 +631,7 @@ async function loadRelation(
     for (const row of rows) {
       const key = row[relation.column];
       if (key === null || key === undefined) {
-        if (!relation.nullable && row !== pending) throw new FrameworkError(`${describe(entity, name, relation)} has no key in ${relation.column}, and it is not nullable`);
+        if (!relation.nullable && row !== pending) throw new FrameworkError("mesh_record_broken_reference", `${describe(entity, name, relation)} has no key in ${relation.column}, and it is not nullable`);
         row[name] = null;
         continue;
       }
@@ -640,12 +640,12 @@ async function loadRelation(
         row[name] = null;
         continue;
       }
-      if (!related) throw new FrameworkError(`${describe(entity, name, relation)} points at ${relation.target} ${JSON.stringify(key)}, which does not exist`);
+      if (!related) throw new FrameworkError("mesh_record_broken_reference", `${describe(entity, name, relation)} points at ${relation.target} ${JSON.stringify(key)}, which does not exist`);
       row[name] = related;
     }
     return;
   }
-  if (relation.column === null) throw new FrameworkError(noBelongsToBack(entity, name, relation));
+  if (relation.column === null) throw new FrameworkError("mesh_query_unavailable", noBelongsToBack(entity, name, relation));
   // A row with no key yet (a create's pending record) has nothing pointing at it.
   const keys = [...new Set(rows.map((row) => row[entityPlan.key]).filter((key) => key !== null && key !== undefined))];
   if (relation.kind === "has-many" && relation.through) {
@@ -663,7 +663,7 @@ async function loadRelation(
     const group = grouped.get(row[entityPlan.key]) ?? [];
     if (relation.kind === "has-many") row[name] = group;
     else if (group.length > 1)
-      throw new FrameworkError(`${describe(entity, name, relation)} found ${group.length} rows for ${JSON.stringify(row[entityPlan.key])}, and a has-one is for at most one; use has-many and choose the row in code`);
+      throw new FrameworkError("mesh_record_broken_reference", `${describe(entity, name, relation)} found ${group.length} rows for ${JSON.stringify(row[entityPlan.key])}, and a has-one is for at most one; use has-many and choose the row in code`);
     else row[name] = group[0] ?? null;
   }
 }
@@ -689,7 +689,7 @@ async function loadThrough(
   link: EntityPlan, far: EntityPlan, tx: DataOperations, rows: Work[], keys: unknown[], narrowing?: Narrowing,
 ): Promise<void> {
   const exit = relation.through.exit;
-  if (exit === null) throw new FrameworkError(noExit(entity, name, relation));
+  if (exit === null) throw new FrameworkError("mesh_query_unavailable", noExit(entity, name, relation));
   const exits = new Map<unknown, unknown[]>();
   const linkWhere = narrowing?.link;
   const farWhere = narrowing?.target;
@@ -708,7 +708,7 @@ async function loadThrough(
     row[name] = (exits.get(row[entityPlan.key]) ?? []).flatMap((key) => {
       const related = found.get(key);
       if (!related && excluded.has(key)) return [];
-      if (!related) throw new FrameworkError(`${describe(entity, name, relation)} goes through a row of ${relation.through.target} that points at ${relation.target} ${JSON.stringify(key)}, which does not exist`);
+      if (!related) throw new FrameworkError("mesh_record_broken_reference", `${describe(entity, name, relation)} goes through a row of ${relation.through.target} that points at ${relation.target} ${JSON.stringify(key)}, which does not exist`);
       return [related];
     });
 }
@@ -768,14 +768,14 @@ function rollupRoute(
     const relations = planOf(plan, current).relations;
     const relation = Object.hasOwn(relations, segment) ? relations[segment] : undefined;
     if (!relation) {
-      if (index === 0) throw new FrameworkError(`${label} cannot be loaded: ${entity} has no relationship ${segment}`);
-      if (index !== computed.of.length - 1) throw new FrameworkError(`${label} cannot be loaded: ${current} has no relationship ${segment}`);
+      if (index === 0) throw new FrameworkError("mesh_query_unavailable", `${label} cannot be loaded: ${entity} has no relationship ${segment}`);
+      if (index !== computed.of.length - 1) throw new FrameworkError("mesh_query_unavailable", `${label} cannot be loaded: ${current} has no relationship ${segment}`);
       attribute = segment;
       break;
     }
     if (relation.kind !== "belongs-to" && relation.column === null)
-      throw new FrameworkError(`${label} cannot be loaded: ${keyHolder(relation)} has no belongs-to back to ${current}`);
-    if (relation.kind !== "belongs-to" && relation.through?.exit === null) throw new FrameworkError(`${label} cannot be loaded: ${keyHolder(relation)}, the link entity, has not exactly one belongs-to to ${relation.target} to leave by`);
+      throw new FrameworkError("mesh_query_unavailable", `${label} cannot be loaded: ${keyHolder(relation)} has no belongs-to back to ${current}`);
+    if (relation.kind !== "belongs-to" && relation.through?.exit === null) throw new FrameworkError("mesh_query_unavailable", `${label} cannot be loaded: ${keyHolder(relation)}, the link entity, has not exactly one belongs-to to ${relation.target} to leave by`);
     steps.push({ from: current, name: segment, relation });
     current = relation.target;
   }
@@ -862,7 +862,7 @@ async function rollupRows(
     }
     const anchor = anchorOf(row);
     if (anchor === null || anchor === undefined) {
-      if (owned && !relation.nullable && row !== pending) throw new FrameworkError(`${describe(entity, path, relation)} has no key in ${relation.column}, and it is not nullable`);
+      if (owned && !relation.nullable && row !== pending) throw new FrameworkError("mesh_record_broken_reference", `${describe(entity, path, relation)} has no key in ${relation.column}, and it is not nullable`);
       row[name] = nothing(computed);
       continue;
     }
@@ -908,7 +908,7 @@ async function rollupRows(
     if (found.has(anchor)) row[name] = found.get(anchor);
     else if (excluded.has(anchor)) row[name] = nothing(computed);
     else if (route.required)
-      throw new FrameworkError(`\`${computed.fn} :${name} of=&${computed.of.join(".")}\` on ${entity} ${JSON.stringify(row[entityPlan.key])} reaches no ${route.targetName} row: a key on its path points at a row that does not exist`);
+      throw new FrameworkError("mesh_record_broken_reference", `\`${computed.fn} :${name} of=&${computed.of.join(".")}\` on ${entity} ${JSON.stringify(row[entityPlan.key])} reaches no ${route.targetName} row: a key on its path points at a row that does not exist`);
     else row[name] = nothing(computed);
   }
 }

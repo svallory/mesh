@@ -73,7 +73,7 @@ describe("castInput and failJoined", () => {
   test("when refuseIfFailed refuses, castInput rejects with that refusal before the input is cast", async () => {
     let cast = 0;
     const counted: StandardSchemaV1<unknown, number> = { "~standard": { version: 1, vendor: "test", validate: (value) => { cast++; return { value: value as number }; } } };
-    const refusal = new FrameworkError("refused", { cause: new Error("the first failure") });
+    const refusal = new FrameworkError("mesh_transaction_aborted", "refused", { cause: new Error("the first failure") });
     const layer = { transaction: async () => { throw new Error("must not open"); }, refuseIfFailed: () => { throw refusal; }, close: async () => {} } as unknown as DataLayer;
     await expect(castInput(layer, counted, 3)).rejects.toBe(refusal);
     expect(cast).toBe(0);
@@ -81,7 +81,7 @@ describe("castInput and failJoined", () => {
 
   test("whatever the layer's transaction rejects with, the caller gets the original error", async () => {
     const original = new Error("the original");
-    const broken = { transaction: async () => { throw new FrameworkError("the layer is unusable"); }, refuseIfFailed: () => true, close: async () => {} } as unknown as DataLayer;
+    const broken = { transaction: async () => { throw new FrameworkError("mesh_database_unusable", "the layer is unusable"); }, refuseIfFailed: () => true, close: async () => {} } as unknown as DataLayer;
     await expect(failJoined(broken, original)).rejects.toBe(original);
     const resolving = { transaction: async () => "swallowed", refuseIfFailed: () => true, close: async () => {} } as unknown as DataLayer;
     await expect(failJoined(resolving, original)).rejects.toBe(original);
@@ -123,7 +123,7 @@ describe("castInput with a read cap", () => {
   test("a limit above the cap is one InvalidInputError issue at limit, too_big, pointing at the option", async () => {
     const error = await castInput(topLevel, query, { limit: 51 }, cap).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(InvalidInputError);
-    expect((error as InvalidInputError).code).toBe("MESH_INVALID_INPUT");
+    expect((error as InvalidInputError).code).toBe("mesh_input_invalid");
     expect((error as InvalidInputError).issues).toEqual([{ label: null, code: "too_big", path: ["limit"], message: "must be at most 50", source, details: null }]);
   });
 

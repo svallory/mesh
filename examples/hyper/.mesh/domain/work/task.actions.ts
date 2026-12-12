@@ -322,6 +322,7 @@ export function bindTask(
               const $value = await $expressions["create.step.0.set.creator"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &creator (src/domain/work/task.mesh.mx:75:20) produced no value, and the relationship creator is required",
                 );
               $changes.creatorId = $record.creatorId = $value;
@@ -371,6 +372,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#create: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -493,6 +495,7 @@ export function bindTask(
               const $value = await $expressions["update.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:92:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -545,6 +548,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#update: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -662,6 +666,7 @@ export function bindTask(
               const $value = await $expressions["setPriority.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:103:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -721,6 +726,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#setPriority: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -858,6 +864,7 @@ export function bindTask(
               const $value = await $expressions["move.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:129:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -911,6 +918,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#move: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -1039,6 +1047,7 @@ export function bindTask(
               const $value = await $expressions["reopen.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:146:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -1091,6 +1100,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#reopen: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -1166,6 +1176,7 @@ export function bindTask(
               const $value = await $expressions["touch.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:151:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -1310,6 +1321,7 @@ export function bindTask(
               const $value = await $expressions["cancel.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:162:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -1363,6 +1375,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#cancel: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -1568,6 +1581,7 @@ export function bindTask(
               const $value = await $expressions["complete.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:224:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -1604,6 +1618,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#complete: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -1737,6 +1752,7 @@ export function bindTask(
               const $value = await $expressions["assign.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:271:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -1773,6 +1789,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#assign: a step after the write deleted the row this action returns",
               );
             return $result as Task;
@@ -1902,6 +1919,7 @@ export function bindTask(
               const $value = await $expressions["unassign.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/work/task.mesh.mx:295:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;
@@ -1938,6 +1956,7 @@ export function bindTask(
             const $result = await tx.selectByKey(tables.tasks, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Task#unassign: a step after the write deleted the row this action returns",
               );
             return $result as Task;

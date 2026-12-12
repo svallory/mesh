@@ -225,7 +225,7 @@ export function authorizer(entity: string, action: string, policies: readonly Po
   /** `filter` and `admits` decide a read from the checks that do not read the record; one that does is `rows`' and `admitsRows`'. */
   const readsTheRecord = (): FrameworkError | undefined => {
     const reads = policies.find((policy) => policy.when?.record || policy.checks.some((check) => check.record));
-    return reads && new FrameworkError(`${entity}#${action}: policy :${reads.name} reads the record, so it is a condition on each row `
+    return reads && new FrameworkError("mesh_generated_mismatch", `${entity}#${action}: policy :${reads.name} reads the record, so it is a condition on each row `
       + "of the query and is folded into it by rows (a load: admitsRows), never decided for the whole read by filter or admits");
   };
   /** The conditions the checks that read the record were bound to, by spec; one bound to a constant is in `results`. */
@@ -237,7 +237,7 @@ export function authorizer(entity: string, action: string, policies: readonly Po
       const bindOne = (spec: Spec | PolicyCheckSpec) => {
         if (results.has(spec) || bound.has(spec)) return;
         if (!spec.sql)
-          throw new FrameworkError(`${entity}#${action}: policy :${policy.name} reads the record, and its check carries no condition to fold into the query; rebuild the project with \`mesh build\``);
+          throw new FrameworkError("mesh_generated_mismatch", `${entity}#${action}: policy :${policy.name} reads the record, and its check carries no condition to fold into the query; rebuild the project with \`mesh build\``);
         const value = bindCondition(tableOf, spec.sql(), scope as never, mark);
         if (value === true || value === false || value === null) results.set(spec, value);
         else bound.set(spec, value);
@@ -286,11 +286,11 @@ export function authorizer(entity: string, action: string, policies: readonly Po
   /** A check that throws fails the call as a denial does: inside a running transaction, it fails that transaction. */
   const guarded = async (layer: DataLayer, scope: object, wanted: (record: boolean) => boolean) => {
     try { await evaluate(scope, wanted); }
-    catch (error) { await reject(layer, error instanceof Error ? error : new FrameworkError(`A policy check of ${entity}#${action} threw ${String(error)}`)); }
+    catch (error) { await reject(layer, error instanceof Error ? error : new FrameworkError("mesh_authored_invalid_result", `A policy check of ${entity}#${action} threw ${String(error)}`)); }
   };
   /** The specs of the checks the last `guard` listed, in its order: `statement` records a denial's results on them. */
   let guardedSpecs: readonly PolicyCheckSpec[] | undefined;
-  const stale = (policy: PolicySpec) => new FrameworkError(`${entity}#${action}: policy :${policy.name} has a check that reads the record and no SQL condition; the generated actions are out of date, rebuild the project`);
+  const stale = (policy: PolicySpec) => new FrameworkError("mesh_generated_mismatch", `${entity}#${action}: policy :${policy.name} has a check that reads the record and no SQL condition; the generated actions are out of date, rebuild the project`);
   return Object.freeze({
     get answering(): boolean { return answering; },
     guard(scope: object, tableOf: TableOf): WriteGuard | undefined | null {
@@ -330,19 +330,19 @@ export function authorizer(entity: string, action: string, policies: readonly Po
       return Object.freeze({ checks: Object.freeze(checks), policies: Object.freeze(entries) });
     },
     async statement<T>(write: () => Promise<T>): Promise<T> {
-      if (answering) throw new FrameworkError(`${entity}#${action}: a permission question took the guarded delete; the generated actions are out of date, rebuild the project`);
+      if (answering) throw new FrameworkError("mesh_generated_mismatch", `${entity}#${action}: a permission question took the guarded delete; the generated actions are out of date, rebuild the project`);
       try {
         return await write();
       } catch (error) {
         if (!(error instanceof PolicyGuardDenial)) throw error;
         const specs = guardedSpecs;
         if (specs === undefined)
-          throw new FrameworkError(`${entity}#${action}: a guarded write reported a policy denial before guard() built its guard; the generated actions are out of date, rebuild the project`, { cause: error });
+          throw new FrameworkError("mesh_generated_mismatch", `${entity}#${action}: a guarded write reported a policy denial before guard() built its guard; the generated actions are out of date, rebuild the project`, { cause: error });
         if (error.results.length !== specs.length) throw guardCountMismatch(error.results.length, specs.length, error);
         specs.forEach((spec, i) => results.set(spec, outcome(error.results[i])));
         const denied = decide();
         if (denied === undefined)
-          throw new FrameworkError(`${entity}#${action}: the data adapter's policy guard reported a denial that its own results admit; nothing was deleted, and the call fails`, { cause: error });
+          throw new FrameworkError("mesh_adapter_contract", `${entity}#${action}: the data adapter's policy guard reported a denial that its own results admit; nothing was deleted, and the call fails`, { cause: error });
         throw denied;
       }
     },
@@ -385,7 +385,7 @@ export function authorizer(entity: string, action: string, policies: readonly Po
       if (!deniedEarly()) {
         // A binding that throws (a parameter's helper, a value of the wrong type) fails the call as a check that throws does.
         try { bindAll(scope, tableOf); }
-        catch (error) { await reject(layer, error instanceof Error ? error : new FrameworkError(`A policy check of ${entity}#${action} threw ${String(error)}`)); }
+        catch (error) { await reject(layer, error instanceof Error ? error : new FrameworkError("mesh_authored_invalid_result", `A policy check of ${entity}#${action} threw ${String(error)}`)); }
         where = formula();
       }
       if (answering) answer(where === false ? denialNow() : undefined);

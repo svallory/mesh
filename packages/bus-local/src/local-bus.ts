@@ -22,7 +22,7 @@ export interface LocalBusOptions {
    * `[100, 1000, 10000]` after `start()` and `[0, 0, 0]` in `deliver()` rounds; a value given here applies to both.
    */
   readonly retryDelays?: readonly number[];
-  /** The rows a live subscription may have waiting for its callback before it ends with `MESH_SUBSCRIPTION_OVERFLOW`; default 10 000. */
+  /** The rows a live subscription may have waiting for its callback before it ends with `mesh_subscription_overflow`; default 10 000. */
   readonly maxQueue?: number;
   /**
    * After `start()`, called with the `HandlerStoppedError` each time a handler stops, in place of the line the bus
@@ -93,20 +93,20 @@ function checked(options: LocalBusOptions | undefined): {
 } {
   if (options === undefined) return { pollInterval: POLL_INTERVAL, retryDelays: undefined, maxQueue: undefined, onStopped: undefined, processes: "one" };
   if (typeof options !== "object" || options === null || Array.isArray(options))
-    throw new FrameworkError(`localBus takes { pollInterval, retryDelays, maxQueue, onStopped, processes }, and was given ${describe(options)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `localBus takes { pollInterval, retryDelays, maxQueue, onStopped, processes }, and was given ${describe(options)}`);
   for (const key of Object.keys(options))
-    if (!OPTION_NAMES.has(key)) throw new FrameworkError(`localBus has no option ${JSON.stringify(key)}; its options are pollInterval, retryDelays, maxQueue, onStopped and processes`);
+    if (!OPTION_NAMES.has(key)) throw new FrameworkError("mesh_config_invalid_option", `localBus has no option ${JSON.stringify(key)}; its options are pollInterval, retryDelays, maxQueue, onStopped and processes`);
   const { pollInterval, retryDelays, maxQueue, onStopped, processes } = options;
   if (pollInterval !== undefined && !isDelay(pollInterval, 1))
-    throw new FrameworkError(`localBus: pollInterval is how often a round runs after start(), in milliseconds, a whole number from 1 to ${MAX_DELAY}, and is ${describe(pollInterval)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `localBus: pollInterval is how often a round runs after start(), in milliseconds, a whole number from 1 to ${MAX_DELAY}, and is ${describe(pollInterval)}`);
   if (retryDelays !== undefined && (!Array.isArray(retryDelays) || retryDelays.some((delay) => !isDelay(delay, 0))))
-    throw new FrameworkError(`localBus: retryDelays is the delay before each retry, in milliseconds, an array of whole numbers from 0 to ${MAX_DELAY} (such as [100, 1000, 10000]), and is ${describe(retryDelays)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `localBus: retryDelays is the delay before each retry, in milliseconds, an array of whole numbers from 0 to ${MAX_DELAY} (such as [100, 1000, 10000]), and is ${describe(retryDelays)}`);
   if (maxQueue !== undefined && (typeof maxQueue !== "number" || !Number.isSafeInteger(maxQueue) || maxQueue < 1))
-    throw new FrameworkError(`localBus: maxQueue is how many rows a subscription may have waiting for its callback, a whole number of 1 or more, and is ${describe(maxQueue)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `localBus: maxQueue is how many rows a subscription may have waiting for its callback, a whole number of 1 or more, and is ${describe(maxQueue)}`);
   if (onStopped !== undefined && typeof onStopped !== "function")
-    throw new FrameworkError(`localBus: onStopped is the function called with the HandlerStoppedError when a handler stops after start(), and is ${describe(onStopped)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `localBus: onStopped is the function called with the HandlerStoppedError when a handler stops after start(), and is ${describe(onStopped)}`);
   if (processes !== undefined && processes !== "one" && processes !== "many")
-    throw new FrameworkError(`localBus: processes is how many processes may deliver the database, "one" or "many", and is ${describe(processes)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `localBus: processes is how many processes may deliver the database, "one" or "many", and is ${describe(processes)}`);
   return { pollInterval: pollInterval ?? POLL_INTERVAL, retryDelays: retryDelays === undefined ? undefined : Object.freeze([...retryDelays]), maxQueue, onStopped, processes: processes ?? "one" };
 }
 
@@ -263,7 +263,7 @@ function instance(core: BusCore, settings: InstanceSettings): EventBusInstance {
 
   /**
    * Feed `handler` from its own cursor; resolves with its stop in a `deliver()` round, else null. A read of its cursor
-   * that fails (`MESH_EVENTS_DELETED`, `MESH_CURSOR_AHEAD`, `MESH_EVENT_UNDECLARED`) stops this handler alone, at the
+   * that fails (`mesh_outbox_deleted`, `mesh_outbox_cursor_ahead`, `mesh_outbox_undeclared_event`) stops this handler alone, at the
    * position after its cursor: the reader that asked ends, with that error, and the round goes on.
    */
   const feedHandler = async (handler: RegisteredHandler, mode: "started" | "deliver"): Promise<StoppedHandler | null> => {
@@ -328,7 +328,7 @@ function instance(core: BusCore, settings: InstanceSettings): EventBusInstance {
       }
     } catch (error) {
       if (error instanceof DelivererLostError || error instanceof DatabaseBusyError) throw error;
-      // MESH_EVENTS_DELETED, MESH_CURSOR_AHEAD, MESH_EVENT_UNDECLARED: the reader that asked ends, with that error.
+      // mesh_outbox_deleted, mesh_outbox_cursor_ahead, mesh_outbox_undeclared_event: the reader that asked ends, with that error.
       subscription.end(error);
     }
   };

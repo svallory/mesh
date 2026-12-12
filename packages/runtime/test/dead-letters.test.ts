@@ -117,7 +117,7 @@ describe("testBus's set-aside branch", () => {
   });
 
   test("a set-aside that is refused stops the handler with the refusal as its cause", async () => {
-    const refused = new FrameworkError("refused");
+    const refused = new FrameworkError("mesh_database_failed", "refused");
     const { core, handled } = fakeCore("skip", new Map([[2, new Error("down")]]), refused);
     const error = await deliver(core) as { stopped?: StoppedHandler[] };
     expect(error?.stopped?.map((stop) => [stop.position, stop.cause])).toEqual([[2, refused]]);

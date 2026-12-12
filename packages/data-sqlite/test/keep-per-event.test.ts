@@ -1,7 +1,7 @@
 // Core's deletion pass under a per-event keep (`events.keep: { default, events }`) over a data-sqlite layer: each row
 // is deleted by its own event's rule once every reader has passed it, rows deleted above a kept one are holes recorded
 // per stored name in mesh_outbox_state.holes, a history read or a first subscription open that takes an event from
-// below one of its holes is MESH_EVENTS_DELETED, and a registration sees a hole as a deletion (Registration.deletedAny).
+// below one of its holes is mesh_outbox_deleted, and a registration sees a hole as a deletion (Registration.deletedAny).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtemp, rm } from "node:fs/promises";

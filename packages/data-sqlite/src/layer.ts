@@ -46,7 +46,7 @@ export interface SQLiteLayer extends DataAdapter, DataLayer {
    * (Bun.gc(true) forces it); until then a transaction fails with `DatabaseBusyError`.
    * When another connection holds the write lock, `BEGIN IMMEDIATE` is retried after an awaited sleep for up to
    * 5 s in all (`busy_timeout` stays 0, since SQLite's own wait would freeze the process), then fails with
-   * `DatabaseBusyError` (`MESH_DATABASE_BUSY`). A file database is put in WAL mode when it opens. Any other
+   * `DatabaseBusyError` (`mesh_database_busy`). A file database is put in WAL mode when it opens. Any other
    * SQLITE_BUSY is reported as `DatabaseBusyError` too, without a retry.
    * close() drops the native handle and
    * its prepared statements, so a file database's write lock is released once that
@@ -66,7 +66,7 @@ export function sqliteTable(handle: TableHandle): SQLiteTable {
 function entityTable(handle: TableHandle): SQLiteTable {
   const table = sqliteTable(handle);
   const name = getTableName(table);
-  if (CORE_TABLE_NAMES.has(name)) throw new FrameworkError(`The table ${name} is Mesh's own: the outbox is written by publish and read through rows() and readEvents, never through data operations`);
+  if (CORE_TABLE_NAMES.has(name)) throw new FrameworkError("mesh_schema_reserved_table", `The table ${name} is Mesh's own: the outbox is written by publish and read through rows() and readEvents, never through data operations`);
   return table;
 }
 
@@ -84,7 +84,7 @@ const states = new WeakMap<DataLayer, State>();
 /** Internal bridge for schema preparation: uses the same queue and connection. */
 export function sqliteState(layer: DataLayer, caller = "createSchema"): State {
   const state = states.get(layer);
-  if (!state) throw new FrameworkError(`${caller} requires a data layer made by sqlite()`);
+  if (!state) throw new FrameworkError("mesh_config_missing", `${caller} requires a data layer made by sqlite()`);
   return state;
 }
 
@@ -120,7 +120,7 @@ function isBusy(cause: unknown): boolean {
   return false;
 }
 
-/** The error a caller gets for a raw busy failure that is not retried: `MESH_DATABASE_BUSY`, never the SQLite error. A Mesh error passes unchanged. */
+/** The error a caller gets for a raw busy failure that is not retried: `mesh_database_busy`, never the SQLite error. A Mesh error passes unchanged. */
 function reportBusy(cause: unknown, file: string): unknown {
   return isBusy(cause) ? new DatabaseBusyError(file, 0, { cause }) : cause;
 }
@@ -128,7 +128,7 @@ function reportBusy(cause: unknown, file: string): unknown {
 function connectionError(operation: string, file: string, cause: unknown): unknown {
   if (cause instanceof MeshError) return cause;
   if (isBusy(cause)) return new DatabaseBusyError(file, 0, { cause });
-  return new FrameworkError(`Cannot ${operation} for SQLite file ${JSON.stringify(file)}. Check the database path, permissions and connection state.`, { cause });
+  return new FrameworkError("mesh_database_unavailable", `Cannot ${operation} for SQLite file ${JSON.stringify(file)}. Check the database path, permissions and connection state.`, { cause });
 }
 
 /**
@@ -158,14 +158,14 @@ export function sqlite(options: SQLiteOptions): SQLiteLayer {
 /** `sqlite()` with internal settings; tests use it to shorten the wait for a lock. Not exported from the package. */
 export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer {
   if (!options || typeof options.file !== "string" || options.file.trim().length === 0) {
-    throw new FrameworkError('sqlite requires a non-empty file; pass { file: ":memory:" } or a database path');
+    throw new FrameworkError("mesh_config_invalid_option", 'sqlite requires a non-empty file; pass { file: ":memory:" } or a database path');
   }
   const configured = Object.freeze({ file: options.file });
   const defaultWaitMs = tuning.waitMs ?? DEFAULT_WAIT_MS;
   let connection: Database | undefined;
   let db: BunSQLiteDatabase | undefined;
   let unusable: { transaction: unknown; rollback: unknown } | undefined;
-  const healthError = () => unusable === undefined ? undefined : new FrameworkError(
+  const healthError = () => unusable === undefined ? undefined : new FrameworkError("mesh_database_unusable",
     "this data layer is unusable: a rollback failed, so its connection may still be inside a transaction. Close it; the next transaction opens a new connection, which for a file database can find the file locked until the old connection is garbage-collected.",
     { cause: unusable },
   );
@@ -177,7 +177,7 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
       if (configured.file !== ":memory:") {
         const mode = await retryWhileBusy(configured.file, deadline, () => opened!.query("PRAGMA journal_mode=WAL").get() as { journal_mode?: string } | null);
         if (mode?.journal_mode?.toLowerCase() !== "wal") {
-          throw new FrameworkError(`Cannot switch SQLite file ${JSON.stringify(configured.file)} to WAL mode: the database answered ${JSON.stringify(mode?.journal_mode ?? null)}. Mesh runs file databases in WAL mode only`);
+          throw new FrameworkError("mesh_database_unavailable", `Cannot switch SQLite file ${JSON.stringify(configured.file)} to WAL mode: the database answered ${JSON.stringify(mode?.journal_mode ?? null)}. Mesh runs file databases in WAL mode only`);
         }
       }
       connection = opened;
@@ -187,7 +187,7 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
       throw cause instanceof FrameworkError || cause instanceof DatabaseBusyError ? cause : connectionError("open a connection", configured.file, cause);
     }
   };
-  /** A statement of a running transaction: a lock it meets is reported as `MESH_DATABASE_BUSY` where it happens, not retried. */
+  /** A statement of a running transaction: a lock it meets is reported as `mesh_database_busy` where it happens, not retried. */
   function busy<T>(statement: () => T): T {
     try { return statement(); } catch (cause) { throw reportBusy(cause, configured.file); }
   }
@@ -246,7 +246,7 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
       try { database.run(sql.raw("ROLLBACK")); }
       catch (rollback) {
         unusable = { transaction: cause, rollback };
-        throw new FrameworkError("Transaction failed and ROLLBACK failed", { cause: unusable });
+        throw new FrameworkError("mesh_database_unusable", "Transaction failed and ROLLBACK failed", { cause: unusable });
       }
     },
     report: (cause, stage) => stage === "begin" ? connectionError("run BEGIN IMMEDIATE", configured.file, cause) : reportBusy(cause, configured.file),
@@ -274,7 +274,7 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
   const renewOutside = (method: string, statement: (conn: Database) => boolean, deadline: number, turn?: (deadline: number) => Promise<number>): Promise<boolean> => {
     // Its own connection would wait for this transaction's write lock, which is held until the renewal gives up.
     if (queue.insideTransaction()) {
-      return Promise.reject(new FrameworkError(`${method} cannot run inside a transaction of this layer: it renews on a connection of its own, which waits for the write lock this transaction holds`));
+      return Promise.reject(new FrameworkError("mesh_transaction_inside", `${method} cannot run inside a transaction of this layer: it renews on a connection of its own, which waits for the write lock this transaction holds`));
     }
     const run = renewing.then(async () => renewOnce(statement, turn ? await turn(deadline) : deadline));
     renewing = run.catch(() => undefined);
@@ -294,7 +294,7 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
       // A statement sent on this connection while a transaction is open would see that transaction's uncommitted rows;
       // inside one, the read is refused rather than queued behind the transaction that is waiting for it.
       if (queue.insideTransaction()) {
-        return Promise.reject(new FrameworkError("The outbox cannot be read inside a transaction: the read sees committed rows only, and a transaction's own events come from published() (from #mesh)"));
+        return Promise.reject(new FrameworkError("mesh_transaction_inside", "The outbox cannot be read inside a transaction: the read sees committed rows only, and a transaction's own events come from published() (from #mesh)"));
       }
       return queue.exclusive(async () => busy(() => readOutbox(connection!, after, limit)));
     },
@@ -309,7 +309,7 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
     refuseIfFailed: () => queue.refuseIfFailed(),
     async close() {
       const { running, queued } = queue.counts();
-      if (running || queued) throw new FrameworkError(`Cannot close SQLite data layer: ${running} running and ${queued} queued; wait for transactions to settle`);
+      if (running || queued) throw new FrameworkError("mesh_usage_wrong_state", `Cannot close SQLite data layer: ${running} running and ${queued} queued; wait for transactions to settle`);
       await renewing;
       renewalConnection?.close();
       renewalConnection = undefined;

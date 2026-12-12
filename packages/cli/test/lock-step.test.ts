@@ -1,7 +1,7 @@
 // The `lock` step end to end (ADR-0100). The fixture (`fixtures/lock-step/domain/notes/note.mesh.mx`) locks an update, an
 // update whose lock is `optional` and a destroy on `version`. The project is built by the real `mesh` command on the
 // SQLite adapter, type-checked by tsc under the strictest flags, and run on SQLite in memory: a call that sends the stored
-// version writes and bumps it, a stale one is one `expected-version` issue, after the not-found answer and the policies
+// version writes and bumps it, a stale one is one `expected_version` issue, after the not-found answer and the policies
 // that read the record, and before any check.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
@@ -51,7 +51,7 @@ describe("the lock step", () => {
     const anyone = {};
     const { Note } = domain.notes as { Note: { make: Call; edit: Call; touch: Call; seal: Call; drop: Call; read: (input: object, context: object) => Promise<Row[]> } };
     const stale = (expectedVersion: unknown, actualVersion: number) => ({
-      label: "lock", code: "expected-version", path: ["expectedVersion"],
+      label: "lock", code: "expected_version", path: ["expectedVersion"],
       message: `the record changed since it was read: version is ${actualVersion}, and the call expected ${expectedVersion}`,
       source: { file: "domain/notes/note.mesh.mx", line: 17, column: 9 }, details: { expectedVersion, actualVersion },
     });
@@ -79,7 +79,7 @@ describe("the lock step", () => {
         expect(await Note.touch({ id: note.id, body: "u", expectedVersion: null }, anyone)).toMatchObject({ version: 4 });
         expect((await failureOf(Note.touch({ id: note.id, expectedVersion: 3 }, anyone))).issues?.map((issue) => issue.details)).toEqual([{ expectedVersion: 3, actualVersion: 4 }]);
         // A destroy compares and writes no version: stale refused, the stored one deletes.
-        expect((await failureOf(Note.drop({ id: note.id, expectedVersion: 1 }, anyone))).issues?.map((issue) => issue.code)).toEqual(["expected-version"]);
+        expect((await failureOf(Note.drop({ id: note.id, expectedVersion: 1 }, anyone))).issues?.map((issue) => issue.code)).toEqual(["expected_version"]);
         await Note.drop({ id: note.id, expectedVersion: 4 }, anyone);
         expect(await Note.read({}, anyone)).toEqual([]);
         // A policy that reads the record runs before the comparison: a sealed note is forbidden, stale or not.

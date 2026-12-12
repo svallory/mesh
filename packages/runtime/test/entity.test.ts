@@ -133,7 +133,7 @@ describe("bindDomain", () => {
 
   test("a call outside any run uses the connected binding; with neither, it rejects as not connected", async () => {
     await expect(Task.open({ title: "x" })).rejects.toThrow(
-      new FrameworkError("work.Task#open was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"),
+      new FrameworkError("mesh_usage_not_connected", "work.Task#open was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"),
     );
     const connected = bindDomain(domain, layerNamed("connected"), {}, frame);
     const scoped = bindDomain(domain, layerNamed("scoped"), {}, frame);
@@ -168,7 +168,7 @@ describe("bindDomain", () => {
   test("an entity value bound with one async frame is refused by a binding with another", () => {
     bindDomain(domain, layerNamed("db"), {}, frame);
     expect(() => bindDomain(domain, layerNamed("db"), {}, new AsyncLocalStorage<unknown>())).toThrow(
-      new FrameworkError("work.Task was bound before with another async frame: a project's entity values are bound only through its own bind()"),
+      new FrameworkError("mesh_usage_wrong_state", "work.Task was bound before with another async frame: a project's entity values are bound only through its own bind()"),
     );
   });
 
@@ -264,7 +264,7 @@ describe("bindDomain", () => {
 });
 
 describe("the call frame", () => {
-  const ENDED = new FrameworkError("a call was made inside a transaction that has ended: await every entity call and privileged read before the function or the transaction callback returns");
+  const ENDED = new FrameworkError("mesh_transaction_ended", "a call was made inside a transaction that has ended: await every entity call and privileged read before the function or the transaction callback returns");
 
   test("inside an action's function, an entity call and a privileged read join its transaction and resolve with read-only views", async () => {
     const { layer, opened } = joiningLayer();
@@ -395,11 +395,11 @@ describe("the call frame", () => {
   test("privileged and an entity call throw while a computed field is evaluated, naming the field", async () => {
     const binding = bindDomain(framed, joiningLayer().layer, {}, frame);
     const message = (what: string) => `${what} was called while computed :balance of bank.Account is evaluated: a computed field and a read policy read the record and what it loads, and call no action, make no privileged read and ask no action's policies. Load what it needs instead, or do it in a step or a check`;
-    await expect(binding.run(() => Account.read({ computed: () => Mesh.privileged(Account) }))).rejects.toThrow(new FrameworkError(message("Mesh.privileged(bank.Account)")));
+    await expect(binding.run(() => Account.read({ computed: () => Mesh.privileged(Account) }))).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", message("Mesh.privileged(bank.Account)")));
     const reads = await binding.run(async () => Mesh.privileged(Account));
-    await expect(binding.run(() => Account.read({ computed: () => reads.read({}) }))).rejects.toThrow(new FrameworkError(message("Mesh.privileged(bank.Account).read")));
+    await expect(binding.run(() => Account.read({ computed: () => reads.read({}) }))).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", message("Mesh.privileged(bank.Account).read")));
     // So is an entity call.
-    await expect(binding.run(() => Account.read({ computed: () => Account.act({}) }))).rejects.toThrow(new FrameworkError(message("bank.Account#act")));
+    await expect(binding.run(() => Account.read({ computed: () => Account.act({}) }))).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", message("bank.Account#act")));
     // All refuse by throwing, not by rejecting: a handle obtained before the mark too, and an entity call.
     const refusesBy = (call: () => Promise<unknown>) => { try { call().catch(() => undefined); return "returned"; } catch { return "threw"; } };
     expect((await binding.run(() => Account.read({ computed: () => refusesBy(() => reads.read({})) })))[0]!.computed).toBe("threw");
@@ -413,22 +413,22 @@ describe("the call frame", () => {
   test("privileged and an entity call throw while a read policy is evaluated, naming the policy", async () => {
     const binding = bindDomain(framed, joiningLayer().layer, {}, frame);
     const message = (what: string) => `${what} was called while policy :mine of bank.Account is evaluated: a computed field and a read policy read the record and what it loads, and call no action, make no privileged read and ask no action's policies. Load what it needs instead, or do it in a step or a check`;
-    await expect(binding.run(() => Account.read({ policy: () => Mesh.privileged(Account) }))).rejects.toThrow(new FrameworkError(message("Mesh.privileged(bank.Account)")));
-    await expect(binding.run(() => Account.read({ policy: () => Account.act({}) }))).rejects.toThrow(new FrameworkError(message("bank.Account#act")));
+    await expect(binding.run(() => Account.read({ policy: () => Mesh.privileged(Account) }))).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", message("Mesh.privileged(bank.Account)")));
+    await expect(binding.run(() => Account.read({ policy: () => Account.act({}) }))).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", message("bank.Account#act")));
     // A policy check may await: a call made after the await is still refused.
-    await expect(binding.run(() => Account.read({ policy: async () => { await Promise.resolve(); return Account.act({}); } }))).rejects.toThrow(new FrameworkError(message("bank.Account#act")));
+    await expect(binding.run(() => Account.read({ policy: async () => { await Promise.resolve(); return Account.act({}); } }))).rejects.toThrow(new FrameworkError("mesh_usage_wrong_state", message("bank.Account#act")));
     expect(await binding.run(() => Account.read({ policy: () => true }))).toHaveLength(1);
   });
 
   test("privileged of a value that is not an entity value is a FrameworkError; of one no binding has bound, not connected", async () => {
-    expect(() => Mesh.privileged({} as never)).toThrow(new FrameworkError("Mesh.privileged() takes an entity value, such as Mesh.privileged(Task), and was given an object that is not one"));
+    expect(() => Mesh.privileged({} as never)).toThrow(new FrameworkError("mesh_usage_invalid_argument", "Mesh.privileged() takes an entity value, such as Mesh.privileged(Task), and was given an object that is not one"));
     expect(() => Mesh.privileged(undefined as never)).toThrow(/was given undefined$/);
     const Unbound = entity("x.Unbound", () => ({}), () => ({ read: async (_input: object) => [] }), () => ({}));
-    expect(() => Mesh.privileged(Unbound)).toThrow(new FrameworkError("Mesh.privileged(x.Unbound) was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+    expect(() => Mesh.privileged(Unbound)).toThrow(new FrameworkError("mesh_usage_not_connected", "Mesh.privileged(x.Unbound) was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
     // Bound, it only names the entity: the read is what finds no binding in scope and none connected.
     bindDomain({ Unbound }, layerNamed("db"), {}, frame);
     const reads = Mesh.privileged(Unbound);
-    await expect(reads.read({})).rejects.toThrow(new FrameworkError("Mesh.privileged(x.Unbound).read was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+    await expect(reads.read({})).rejects.toThrow(new FrameworkError("mesh_usage_not_connected", "Mesh.privileged(x.Unbound).read was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
   });
 
   test("a privileged handle kept past disconnect() reads nothing: outside any scope, its read is not connected and opens no transaction", async () => {
@@ -442,7 +442,7 @@ describe("the call frame", () => {
     releaseBinding(binding);
     await settled(binding);
     const before = opened;
-    await expect(reads.read({})).rejects.toThrow(new FrameworkError("Mesh.privileged(work.Task).read was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+    await expect(reads.read({})).rejects.toThrow(new FrameworkError("mesh_usage_not_connected", "Mesh.privileged(work.Task).read was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
     expect(opened).toBe(before);
     // Connected again, the same handle reads through the binding connected now.
     const again = bindDomain(domain, layerNamed("again"), {}, frame);

@@ -298,6 +298,7 @@ export function bindSubmission(
               const $value = await $expressions["submit.step.0.set.submitter"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &submitter (src/domain/work/submission.mesh.mx:67:22) produced no value, and the relationship submitter is required",
                 );
               $changes.submitterId = $record.submitterId = $value;
@@ -315,6 +316,7 @@ export function bindSubmission(
               const $value = await $expressions["submit.step.0.set.taskVersion"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &taskVersion (src/domain/work/submission.mesh.mx:70:24) produced no value, and taskVersion is required",
                 );
               $changes.taskVersion = $record.taskVersion = $value;
@@ -367,6 +369,7 @@ export function bindSubmission(
             const $result = await tx.selectByKey(tables.submissions, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Submission#submit: a step after the write deleted the row this action returns",
               );
             return $result as Submission;
@@ -553,6 +556,7 @@ export function bindSubmission(
             const $result = await tx.selectByKey(tables.submissions, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Submission#withdraw: a step after the write deleted the row this action returns",
               );
             return $result as Submission;
@@ -647,6 +651,7 @@ export function bindSubmission(
               const $value = await $expressions["settle.step.0.set.state"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &state (src/domain/work/submission.mesh.mx:106:18) produced no value, and state is required",
                 );
               $changes.state = $record.state = $value;
@@ -709,6 +714,7 @@ export function bindSubmission(
             const $result = await tx.selectByKey(tables.submissions, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Submission#settle: a step after the write deleted the row this action returns",
               );
             return $result as Submission;
@@ -812,6 +818,7 @@ export function bindSubmission(
               const $value = await $expressions["recordAccepted.step.0.set.submitter"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &submitter (src/domain/work/submission.mesh.mx:121:22) produced no value, and the relationship submitter is required",
                 );
               $changes.submitterId = $record.submitterId = $value;
@@ -862,6 +869,7 @@ export function bindSubmission(
             const $result = await tx.selectByKey(tables.submissions, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Submission#recordAccepted: a step after the write deleted the row this action returns",
               );
             return $result as Submission;

@@ -73,12 +73,12 @@ export function capabilityDiagnostics(document: ModelDocument, adapter: DataAdap
 
 /**
  * The checks of `events` that need the model or both manifests (spec, Events and commands, "Configuration and the
- * events module"): a project that declares an event sets `events.bus`, with no default (`MESH_EVENTS_CONFIG`), and each
+ * events module"): a project that declares an event sets `events.bus`, with no default (`mesh_config_events`), and each
  * capability `events.requires` lists is declared by the bus (a bus capability) or by the data adapter (a data
  * capability), else `MESH_CAPABILITY` naming the capability and the adapter; and `events.renamed` maps former FQNs that no
- * event declares to declared events (`renamedProblems`), each problem a `MESH_EVENTS_CONFIG` at the `renamed` key
+ * event declares to declared events (`renamedProblems`), each problem a `mesh_config_events` at the `renamed` key
  * (`positions.renamed`, else `at`); and a per-event `events.keep` names declared events (`keepEventsProblems`, a former FQN
- * of a valid `renamed` read as its event), each problem a `MESH_EVENTS_CONFIG` at the `keep` key; and a handler of a `handlers` section needs a bus that declares `ordered-delivery`, else
+ * of a valid `renamed` read as its event), each problem a `mesh_config_events` at the `keep` key; and a handler of a `handlers` section needs a bus that declares `ordered-delivery`, else
  * `MESH_CAPABILITY` at its line. `checkEvents` in `config.ts` has already refused a bus that is not one, a name that
  * is no capability and a `renamed` of the wrong shape.
  */
@@ -91,18 +91,18 @@ export function eventsDiagnostics(
   const renamed = config.events?.renamed;
   const renamedChecks = renamed === undefined ? [] : renamedProblems(renamed, fqns);
   for (const problem of renamedChecks)
-    diagnostics.push(error("MESH_EVENTS_CONFIG", problem.message, positions?.renamed ?? at, problem.fix));
+    diagnostics.push(error("mesh_config_events", problem.message, positions?.renamed ?? at, problem.fix));
   // A per-event keep may name an event by a former FQN, so its names are checked once the rename map is valid.
   if (renamedChecks.length === 0) {
     const checked = renamed === undefined ? undefined : renamedMap(renamed, fqns);
     const map = checked !== undefined && "map" in checked ? checked.map : undefined;
     for (const problem of keepEventsProblems(config.events?.keep, fqns, map))
-      diagnostics.push(error("MESH_EVENTS_CONFIG", problem.message, positions?.keep ?? at, problem.fix));
+      diagnostics.push(error("mesh_config_events", problem.message, positions?.keep ?? at, problem.fix));
   }
   const bus = config.events?.bus;
   const declared = document.events ?? [];
   if (declared.length > 0 && bus === undefined) {
-    diagnostics.push(error("MESH_EVENTS_CONFIG",
+    diagnostics.push(error("mesh_config_events",
       `The project declares ${declared.length === 1 ? "the event" : "events, among them"} ${declared[0]!.fqn}, and mesh.config.ts sets no events.bus: an event is delivered by a bus, and there is no default`,
       at, "Set events: { bus: localBus() } in mesh.config.ts (localBus from @meshfw/bus-local)"));
   }

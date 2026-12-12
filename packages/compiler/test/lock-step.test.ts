@@ -257,7 +257,7 @@ describe("generated code", () => {
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(edit).toContain('label: "lock",');
-    expect(edit).toContain('code: "expected-version",');
+    expect(edit).toContain('code: "expected_version",');
     expect(edit).toContain("actualVersion: $before.version,");
     // `expectedVersion` is never applied to the record.
     expect(edit).not.toMatch(/\$changes\.expectedVersion|\$record\.expectedVersion/);
@@ -280,7 +280,7 @@ describe("generated code", () => {
     document = clean(source);
     const lines = explainAction(document.entities[0]!, "edit", document)!;
     expect(lines).toContain("               expectedVersion (from lock &version, not stored)");
-    expect(lines.find((l) => l.includes("lock &version:"))).toBe("  checks       lock &version: the caller's expectedVersion must be the stored version, compared before the checks and reported alone (expected-version); the write adds 1 to version");
+    expect(lines.find((l) => l.includes("lock &version:"))).toBe("  checks       lock &version: the caller's expectedVersion must be the stored version, compared before the checks and reported alone (expected_version); the write adds 1 to version");
     expect(explainAction(document.entities[0]!, "drop", document)!.join("\n")).toContain("expectedVersion (from lock &version, optional, not stored)");
   });
   test("the generated tree type-checks", async () => {
