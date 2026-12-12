@@ -53,7 +53,7 @@ describe("service values", () => {
 
   test("two service values with one FQN in one domain are refused by bindDomain", () => {
     const twin = service("work.Work", {}, () => ({}));
-    expect(() => bindDomain({ Work, twin }, memoryLayer().layer, {}, frame)).toThrow(new FrameworkError("Two service values in the domain have the FQN work.Work"));
+    expect(() => bindDomain({ Work, twin }, memoryLayer().layer, {}, frame)).toThrow(new FrameworkError("mesh_generated_mismatch", "Two service values in the domain have the FQN work.Work"));
     // The same value reached twice (a barrel and a namespace) is one, and a value bound with another frame is refused.
     expect(() => bindDomain({ Work, again: Work }, memoryLayer().layer, {}, frame)).not.toThrow();
     expect(() => bindDomain({ Work }, memoryLayer().layer, {}, new AsyncLocalStorage())).toThrow(/bound before with another async frame/);
@@ -186,13 +186,13 @@ describe("the uses check", () => {
       await Claim.create({ task: "x" }, context);
     };
     const error = await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)));
-    expect(error).toEqual(new FrameworkError(unlisted("work.Claim#create", "create", "Claim")));
+    expect(error).toEqual(new FrameworkError("mesh_usage_undeclared_call", unlisted("work.Claim#create", "create", "Claim")));
     hooks.bodies["work.Work#handOver"] = async ({ context }) => {
       await Task.create({ title: "x" }, context);
       await Task.destroy({ id: "x" }, context).catch(() => undefined);
     };
     const caught = await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)));
-    expect((caught as { cause?: unknown }).cause).toEqual(new FrameworkError(unlisted("work.Task#destroy", "destroy", "Task")));
+    expect((caught as { cause?: unknown }).cause).toEqual(new FrameworkError("mesh_usage_undeclared_call", unlisted("work.Task#destroy", "destroy", "Task")));
     expect(created).toBe(false);
     expect(rows(state, "tasks")).toEqual([]);
   });
@@ -200,14 +200,14 @@ describe("the uses check", () => {
   test("an unlisted call is refused before its input is cast: the refusal is the uses check's, not InvalidInputError", async () => {
     const { binding } = world();
     hooks.bodies["work.Work#handOver"] = ({ context }) => Task.destroy({}, context);
-    expect(await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)))).toEqual(new FrameworkError(unlisted("work.Task#destroy", "destroy", "Task")));
+    expect(await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)))).toEqual(new FrameworkError("mesh_usage_undeclared_call", unlisted("work.Task#destroy", "destroy", "Task")));
   });
 
   test("a Mesh.privileged read of an entity the uses lines list without :read is refused", async () => {
     const Writer = service("work.Writer", { go: { schema: schemaOf(), policies: [{ name: "open", when: null, checks: [{ kind: "authorize-if", check: "() => true", record: false, run: () => true }] }], uses: { "work.Task": ["create"] }, body: () => Mesh.privileged(Task).read({}) } },
       (call) => ({ go: (input: object, context?: object) => call("go", input, [context]) }));
     const binding = bindDomain({ ...domain, Writer }, memoryLayer().layer, {}, frame);
-    expect(await rejection(() => binding.run(() => Writer.go({}, actor)))).toEqual(new FrameworkError(
+    expect(await rejection(() => binding.run(() => Writer.go({}, actor)))).toEqual(new FrameworkError("mesh_usage_undeclared_call",
       "work.Writer#go called Mesh.privileged(work.Task).read, which its `uses` lines do not list: add :read to `uses entity=Task actions=[...]`"));
   });
 
@@ -220,7 +220,7 @@ describe("the uses check", () => {
       return Mesh.privileged(Member).read({});
     };
     expect(await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor))))
-      .toEqual(new FrameworkError(unlisted("Mesh.privileged(work.Member).read", "read", "Member")));
+      .toEqual(new FrameworkError("mesh_usage_undeclared_call", unlisted("Mesh.privileged(work.Member).read", "read", "Member")));
     expect(rows(state, "tasks")).toEqual([]);
   });
 
@@ -233,7 +233,7 @@ describe("the uses check", () => {
       return Mesh.checkPolicies(Task.destroy as never, { id: "x" } as never, {}).catch(() => "caught");
     };
     const error = await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)));
-    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError(unlisted("Mesh.checkPolicies(work.Task#destroy)", "destroy", "Task")));
+    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError("mesh_usage_undeclared_call", unlisted("Mesh.checkPolicies(work.Task#destroy)", "destroy", "Task")));
     expect(rows(state, "tasks")).toEqual([]);
   });
 
@@ -256,7 +256,7 @@ describe("the uses check", () => {
     const { binding } = world();
     for (const open of [(fn: () => Promise<unknown>) => binding.transaction(fn), (fn: () => Promise<unknown>) => binding.run(fn)]) {
       hooks.bodies["work.Work#handOver"] = ({ context }) => open(() => Claim.create({ task: "x" }, context));
-      expect(await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)))).toEqual(new FrameworkError(unlisted("work.Claim#create", "create", "Claim")));
+      expect(await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)))).toEqual(new FrameworkError("mesh_usage_undeclared_call", unlisted("work.Claim#create", "create", "Claim")));
     }
   });
 
@@ -280,7 +280,7 @@ describe("where an operation may be called (R17)", () => {
       return helper().catch(() => "caught");
     };
     const error = await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)));
-    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError(`billing.Billing#charge was called inside work.Work#handOver: ${R17}`));
+    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError("mesh_transaction_inside", `billing.Billing#charge was called inside work.Work#handOver: ${R17}`));
     expect(rows(state, "tasks")).toEqual([]);
   });
 
@@ -302,7 +302,7 @@ describe("where an operation may be called (R17)", () => {
       for (const [op, call] of [["work.Work#handOver", (context: object) => Work.handOver({ task: "t" }, context)], ["billing.Billing#charge", (context: object) => Billing.charge({}, context)]] as const) {
         hooks.steps["work.Task#create"] = ({ context }) => open(() => call(context as object));
         const error = await rejection(() => binding.run(() => Task.create({ title: "x" }, actor)));
-        expect(error).toEqual(new FrameworkError(`${op} was called inside work.Task#create: ${R17}`));
+        expect(error).toEqual(new FrameworkError("mesh_transaction_inside", `${op} was called inside work.Task#create: ${R17}`));
       }
     }
     expect(rows(state, "tasks")).toEqual([]);
@@ -316,7 +316,7 @@ describe("where an operation may be called (R17)", () => {
     hooks.steps["work.Task#create"] = ({ context }) => Claim.create({ task: "x" }, context as object);
     // The nested action's policy check fails the joined transaction; the refusal that follows carries R17's error.
     const error = await rejection(() => binding.run(() => Task.create({ title: "x" }, actor)));
-    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError(`billing.Billing#charge was called inside work.Task#create: ${R17}`));
+    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError("mesh_transaction_inside", `billing.Billing#charge was called inside work.Task#create: ${R17}`));
     expect(rows(state, "tasks")).toEqual([]);
     expect(rows(state, "claims")).toEqual([]);
   });
@@ -328,7 +328,7 @@ describe("where an operation may be called (R17)", () => {
     hooks.policies["work.Task#create"] = async () => { await Billing.charge({}, actor); return true; };
     hooks.bodies["work.Work#handOver"] = ({ context }) => Task.create({ title: "x" }, context);
     const error = await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor)));
-    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError(`billing.Billing#charge was called inside work.Work#handOver: ${R17}`));
+    expect((error as { cause?: unknown }).cause).toEqual(new FrameworkError("mesh_transaction_inside", `billing.Billing#charge was called inside work.Work#handOver: ${R17}`));
     expect(rows(state, "tasks")).toEqual([]);
     expect(rows(state, "claims")).toEqual([]);
   });
@@ -339,7 +339,7 @@ describe("where an operation may be called (R17)", () => {
     hooks.bodies["work.Work#handOver"] = ({ context }) => Task.create({ title: "x" }, context);
     hooks.deep = async () => { await Billing.charge({}, actor); return true; };
     expect(await rejection(() => binding.run(() => Work.handOver({ task: "t" }, actor))))
-      .toEqual(new FrameworkError(`billing.Billing#charge was called inside work.Work#handOver: ${R17}`));
+      .toEqual(new FrameworkError("mesh_transaction_inside", `billing.Billing#charge was called inside work.Work#handOver: ${R17}`));
     expect(rows(state, "claims")).toEqual([]);
     expect(rows(state, "tasks")).toEqual([]);
     delete hooks.deep;
@@ -361,7 +361,7 @@ describe("where an operation may be called (R17)", () => {
     }
     const { binding, state } = world({ afterWrite: (_db, { entity }) => charge({ entity }) });
     expect(await rejection(() => binding.run(() => Task.create({ title: "x" }, actor))))
-      .toEqual(new FrameworkError(`billing.Billing#charge was called inside work.Task#create: ${R17}`));
+      .toEqual(new FrameworkError("mesh_transaction_inside", `billing.Billing#charge was called inside work.Task#create: ${R17}`));
     expect(rows(state, "tasks")).toEqual([]);
     expect(rows(state, "claims")).toEqual([]);
   });

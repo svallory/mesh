@@ -108,7 +108,7 @@ describe("waiting for a lock", () => {
     } finally { await first.close(); await second.close(); }
   });
 
-  test("a lock held past the wait fails with MESH_DATABASE_BUSY, and the layer works once the lock is gone", async () => {
+  test("a lock held past the wait fails with mesh_database_busy, and the layer works once the lock is gone", async () => {
     const layer = sqliteWith({ file }, { waitMs: 300 });
     let lock: ReturnType<typeof holder> | undefined;
     try {
@@ -122,7 +122,7 @@ describe("waiting for a lock", () => {
       });
       expect(error).toBeInstanceOf(DatabaseBusyError);
       const busy = error as DatabaseBusyError;
-      expect(busy.code).toBe("MESH_DATABASE_BUSY");
+      expect(busy.code).toBe("mesh_database_busy");
       expect(busy.file).toBe(file);
       expect(busy.waitedMs).toBeGreaterThanOrEqual(300);
       expect(busy.waitedMs).toBeLessThan(1500);
@@ -273,7 +273,7 @@ describe("WAL", () => {
     } finally { lock.release(); await layer.close(); }
   });
 
-  test("the switch fails with MESH_DATABASE_BUSY when that write lasts past the wait, and a later open works", async () => {
+  test("the switch fails with mesh_database_busy when that write lasts past the wait, and a later open works", async () => {
     const old = new Database(file);
     old.run("CREATE TABLE records (id text PRIMARY KEY NOT NULL, n integer NOT NULL)");
     old.close();
@@ -294,7 +294,7 @@ describe("WAL", () => {
 });
 
 describe("a busy statement that is not retried", () => {
-  test("schema preparation that meets a lock fails at once with MESH_DATABASE_BUSY, never the raw error", async () => {
+  test("schema preparation that meets a lock fails at once with mesh_database_busy, never the raw error", async () => {
     const layer = sqliteWith({ file }, { waitMs: 3000 });
     let lock: ReturnType<typeof holder> | undefined;
     try {
@@ -305,7 +305,7 @@ describe("a busy statement that is not retried", () => {
       lock.release();
       expect(error).toBeInstanceOf(DatabaseBusyError);
       expect((error as DatabaseBusyError).waitedMs).toBe(0);
-      expect((error as DatabaseBusyError).code).toBe("MESH_DATABASE_BUSY");
+      expect((error as DatabaseBusyError).code).toBe("mesh_database_busy");
       expect(performance.now() - started).toBeLessThan(1500);
       await createSchema(layer, { table, other });
     } finally { lock?.release(); await layer.close(); }
@@ -346,7 +346,7 @@ describe("one deadline for a call", () => {
 
 describe("busy errors inside a transaction", () => {
   // SQLITE_LOCKED (a lock held inside this connection, or a shared-cache one) is busy too, as each extended code is.
-  test.each(["SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_LOCKED_SHAREDCACHE"])("a COMMIT that meets a lock (%s) is reported as MESH_DATABASE_BUSY, and the transaction rolls back", async (code) => {
+  test.each(["SQLITE_BUSY", "SQLITE_LOCKED", "SQLITE_LOCKED_SHAREDCACHE"])("a COMMIT that meets a lock (%s) is reported as mesh_database_busy, and the transaction rolls back", async (code) => {
     const layer = sqlite({ file });
     try {
       await createSchema(layer, { table });
@@ -372,7 +372,7 @@ describe("busy errors inside a transaction", () => {
     try {
       await createSchema(layer, { table });
       const busy = Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
-      const mine = new FrameworkError("my own message", { cause: busy });
+      const mine = new FrameworkError("mesh_database_failed", "my own message", { cause: busy });
       expect(await layer.transaction(async () => { throw mine; }).catch((cause: unknown) => cause)).toBe(mine);
       const raw = await layer.transaction(async () => { throw busy; }).catch((cause: unknown) => cause);
       expect(raw).toBeInstanceOf(DatabaseBusyError);

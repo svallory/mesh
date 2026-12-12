@@ -1,6 +1,6 @@
 // Core's deletion pass under a per-event keep (`events.keep: { default, events }`) over a data-postgres layer: rows of
 // an event kept "all" stay while passed rows of the others are deleted above them, the hole record is written and read
-// back from readOutbox's statement, and a history read from below a hole is MESH_EVENTS_DELETED naming the event.
+// back from readOutbox's statement, and a history read from below a hole is mesh_outbox_deleted naming the event.
 import { afterAll, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {

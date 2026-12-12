@@ -39,28 +39,28 @@ export interface DrizzleCommands<T extends Table> {
  * that did not come from the emitted schema is a programming error, never a silent no-op.
  */
 export function drizzleTable<T extends Table>(handle: TableHandle, kind: DrizzleEntityClass<T>, dialect: string): T {
-  if (!is(handle, kind)) throw new FrameworkError(`Expected a Drizzle ${dialect} table from the emitted schema`);
+  if (!is(handle, kind)) throw new FrameworkError("mesh_generated_mismatch", `Expected a Drizzle ${dialect} table from the emitted schema`);
   return handle as T;
 }
 
 function checkNames(table: Table, row: Key): void {
   const columns = getTableColumns(table);
   for (const name of Object.keys(row)) {
-    if (!Object.hasOwn(columns, name)) throw new FrameworkError(`Unknown column "${name}"; use an attribute in the emitted table`);
+    if (!Object.hasOwn(columns, name)) throw new FrameworkError("mesh_query_invalid", `Unknown column "${name}"; use an attribute in the emitted table`);
   }
 }
 
 export function keyCondition(table: Table, key: Key): SQL {
   const names = Object.keys(key);
-  if (names.length === 0) throw new FrameworkError("A row key must contain at least one column");
+  if (names.length === 0) throw new FrameworkError("mesh_query_invalid", "A row key must contain at least one column");
   checkNames(table, key);
   const columns = getTableColumns(table);
   const condition = and(...names.map((name) => {
     const column = columns[name];
-    if (!column) throw new FrameworkError(`Unknown column "${name}"`);
+    if (!column) throw new FrameworkError("mesh_query_invalid", `Unknown column "${name}"`);
     return eq(column, key[name]);
   }));
-  if (!condition) throw new FrameworkError("A row key must contain at least one column");
+  if (!condition) throw new FrameworkError("mesh_query_invalid", "A row key must contain at least one column");
   return condition;
 }
 
@@ -124,18 +124,18 @@ function checkSql(table: Table, check: WriteGuard["checks"][number], options: Co
  */
 function guardSql(table: Table, keyed: SQL, guard: WriteGuard, nonce: string, options: ConditionSqlOptions, raise: (marker: SQL) => SQL): SQL {
   if (typeof guard !== "object" || guard === null || !Array.isArray(guard.checks) || !Array.isArray(guard.policies))
-    throw new FrameworkError("A policy guard must be { checks, policies } with two lists");
+    throw new FrameworkError("mesh_generated_mismatch", "A policy guard must be { checks, policies } with two lists");
   const key = soleKey(table);
-  if (!key) throw new FrameworkError("A guarded delete needs a table with a single-column primary key");
+  if (!key) throw new FrameworkError("mesh_generated_mismatch", "A guarded delete needs a table with a single-column primary key");
   const checks = guard.checks.map((check) => checkSql(table, check, options));
   const at = (index: unknown): SQL => {
     if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= checks.length)
-      throw new FrameworkError(`A policy guard's policy points at check ${String(index)}, and the guard has ${checks.length}`);
+      throw new FrameworkError("mesh_generated_mismatch", `A policy guard's policy points at check ${String(index)}, and the guard has ${checks.length}`);
     return checks[index]!;
   };
   const policies = guard.policies.map((policy) => {
     if (typeof policy !== "object" || policy === null || !Array.isArray(policy.forbid) || (policy.authorize !== null && !Array.isArray(policy.authorize)))
-      throw new FrameworkError("Each policy of a policy guard must be { forbid, authorize } with forbid a list and authorize a list or null");
+      throw new FrameworkError("mesh_generated_mismatch", "Each policy of a policy guard must be { forbid, authorize } with forbid a list and authorize a list or null");
     const parts = policy.forbid.map((index: number) => sql`((${at(index)}) is false)`);
     if (policy.authorize !== null)
       parts.push(policy.authorize.length === 0 ? sql`false` : sql`(${sql.join(policy.authorize.map((index: number) => sql`((${at(index)}) is true)`), sql` or `)})`);
@@ -165,7 +165,7 @@ export function drizzleOperations<T extends Table>(commands: DrizzleCommands<T>,
       // so it reaches the caller unchanged, as does a policy guard's denial; anything else is a raw driver error.
       if (cause instanceof MeshError || cause instanceof PolicyGuardDenial) throw cause;
       // M2: typed constraint errors arrive with the M3 contract.
-      throw new FrameworkError("Database operation failed", { cause });
+      throw new FrameworkError("mesh_database_failed", "Database operation failed", { cause });
     }
   };
   const byKey = async (handle: TableHandle, key: Key, lock: boolean) => {
@@ -249,14 +249,14 @@ export function drizzleOperations<T extends Table>(commands: DrizzleCommands<T>,
     // One grouped statement: `select anchor, fn(value) from table where anchor in (...) group by anchor`. An anchor that
     // reaches no row has no group, so it is left out; the driver's values are decoded here, as the columns decode.
     rollup: (query: RollupQuery) => execute(async (): Promise<RollupRow[]> => {
-      if (!declared("aggregates")) throw new FrameworkError(`rollup needs the aggregates capability, and the ${capabilities?.adapter ?? "Drizzle"} data layer does not declare it`);
-      if (!commands.rows) throw new FrameworkError(`rollup is not available: the ${capabilities?.adapter ?? "Drizzle"} dialect has no rows command to run its grouped statement`);
-      if (!(["count", "sum", "avg", "min", "max"] as readonly string[]).includes(query.fn)) throw new FrameworkError(`Unknown rollup function "${String(query.fn)}"; use count, sum, avg, min or max`);
-      if (!Array.isArray(query.anchors)) throw new FrameworkError("A rollup's anchors must be a list");
-      if (query.anchors.length > ROLLUP_ANCHORS) throw new FrameworkError(`A rollup takes at most ${ROLLUP_ANCHORS} anchors, and this one has ${query.anchors.length}: ask in chunks`);
+      if (!declared("aggregates")) throw new FrameworkError("mesh_adapter_capability", `rollup needs the aggregates capability, and the ${capabilities?.adapter ?? "Drizzle"} data layer does not declare it`);
+      if (!commands.rows) throw new FrameworkError("mesh_adapter_capability", `rollup is not available: the ${capabilities?.adapter ?? "Drizzle"} dialect has no rows command to run its grouped statement`);
+      if (!(["count", "sum", "avg", "min", "max"] as readonly string[]).includes(query.fn)) throw new FrameworkError("mesh_query_invalid", `Unknown rollup function "${String(query.fn)}"; use count, sum, avg, min or max`);
+      if (!Array.isArray(query.anchors)) throw new FrameworkError("mesh_query_invalid", "A rollup's anchors must be a list");
+      if (query.anchors.length > ROLLUP_ANCHORS) throw new FrameworkError("mesh_query_invalid", `A rollup takes at most ${ROLLUP_ANCHORS} anchors, and this one has ${query.anchors.length}: ask in chunks`);
       // A row condition (a read policy folded into a caller's load) on the start or on a hop runs only where conditions do.
       const narrowed = query.where !== undefined || (Array.isArray(query.hops) && query.hops.some((step) => step?.where !== undefined || step?.linkWhere !== undefined));
-      if (narrowed && !declared("conditions")) throw new FrameworkError(`A rollup with a where runs a condition as SQL, and the ${capabilities?.adapter ?? "Drizzle"} data layer does not declare the conditions capability`);
+      if (narrowed && !declared("conditions")) throw new FrameworkError("mesh_adapter_capability", `A rollup with a where runs a condition as SQL, and the ${capabilities?.adapter ?? "Drizzle"} data layer does not declare the conditions capability`);
       const where = (root: Table, condition: Condition | undefined) => (condition === undefined ? sql`` : sql` and (${conditionSql(root, condition, conditions)})`);
       const table = commands.table(query.table);
       const anchor = columnOf(table, query.anchor);
@@ -271,16 +271,16 @@ export function drizzleOperations<T extends Table>(commands: DrizzleCommands<T>,
         // the hop printer of conditions, each hop's `where` in its `on` and its `linkWhere` in the link's subquery (their
         // own subqueries alias `t1`, `l1`, ..., which no route alias takes). The distinct derived table keeps each last row once per anchor (R12), however
         // many paths reach it; an inner join drops a hop that matches nothing.
-        if (!declared("joins")) throw new FrameworkError(`A rollup with hops crosses relationships, which runs as a join, and the ${capabilities?.adapter ?? "Drizzle"} data layer does not declare the joins capability`);
-        if (!Array.isArray(query.hops) || query.hops.length === 0) throw new FrameworkError("A rollup's hops must be a non-empty list of { hop }; a rollup over one table has none");
-        if (query.hops.length > ROLLUP_HOPS) throw new FrameworkError(`A rollup crosses at most ${ROLLUP_HOPS} relationships, and this one crosses ${query.hops.length}`);
-        if (typeof query.key !== "string") throw new FrameworkError("A rollup with hops needs key, the primary key of the last hop's table");
+        if (!declared("joins")) throw new FrameworkError("mesh_adapter_capability", `A rollup with hops crosses relationships, which runs as a join, and the ${capabilities?.adapter ?? "Drizzle"} data layer does not declare the joins capability`);
+        if (!Array.isArray(query.hops) || query.hops.length === 0) throw new FrameworkError("mesh_query_invalid", "A rollup's hops must be a non-empty list of { hop }; a rollup over one table has none");
+        if (query.hops.length > ROLLUP_HOPS) throw new FrameworkError("mesh_query_invalid", `A rollup crosses at most ${ROLLUP_HOPS} relationships, and this one crosses ${query.hops.length}`);
+        if (typeof query.key !== "string") throw new FrameworkError("mesh_query_invalid", "A rollup with hops needs key, the primary key of the last hop's table");
         const aliases: Table[] = [commands.dialect.alias(table, "h0")];
         const joins: SQL[] = [];
         let last: Table = table;
         query.hops.forEach((step, index) => {
           const hop = typeof step === "object" && step !== null ? step.hop : undefined;
-          if (typeof hop !== "object" || hop === null) throw new FrameworkError("Each of a rollup's hops must be { hop: { table, column, outer, key } }");
+          if (typeof hop !== "object" || hop === null) throw new FrameworkError("mesh_query_invalid", "Each of a rollup's hops must be { hop: { table, column, outer, key } }");
           const n = index + 1;
           last = commands.table(hop.table);
           const far = commands.dialect.alias(last, `h${n}`);

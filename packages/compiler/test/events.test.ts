@@ -342,7 +342,7 @@ describe("MESH_EVENT_NOT_PUBLISHED", () => {
   });
 });
 
-describe("the bus at build time (MESH_EVENTS_CONFIG, MESH_CAPABILITY)", () => {
+describe("the bus at build time (mesh_config_events, MESH_CAPABILITY)", () => {
   const at = { file: "/project/mesh.config.ts", line: 1, column: 1, offset: 0 };
   const bus = (capabilities: readonly string[]) => ({ manifest: { adapter: "fake", capabilities }, create: () => { throw new Error("never started"); } }) as never;
   const data = (capabilities: readonly string[]) => ({ ...configOf("/project").data, capabilities: { adapter: "sqlite", capabilities } }) as never;
@@ -351,7 +351,7 @@ describe("the bus at build time (MESH_EVENTS_CONFIG, MESH_CAPABILITY)", () => {
 
   test("a project that declares an event and sets no bus: one error naming the event, at the config", () => {
     expect(eventsDiagnostics(declared(), { data: data([]) }, at)).toEqual([{
-      severity: "error", code: "MESH_EVENTS_CONFIG", position: at,
+      severity: "error", code: "mesh_config_events", position: at,
       message: "The project declares the event billing.InvoicePaid, and mesh.config.ts sets no events.bus: an event is delivered by a bus, and there is no default",
       hint: "Set events: { bus: localBus() } in mesh.config.ts (localBus from @meshfw/bus-local)",
     }]);
@@ -385,7 +385,7 @@ describe("the bus at build time (MESH_EVENTS_CONFIG, MESH_CAPABILITY)", () => {
   });
 });
 
-describe("the rename map at build time (events.renamed, MESH_EVENTS_CONFIG)", () => {
+describe("the rename map at build time (events.renamed, mesh_config_events)", () => {
   const at = { file: "/project/mesh.config.ts", line: 1, column: 1, offset: 0 };
   const key = { file: "mesh.config.ts", line: 4, column: 5, offset: 80 };
   const data = { ...configOf("/project").data, capabilities: { adapter: "sqlite", capabilities: [] } } as never;
@@ -403,28 +403,28 @@ describe("the rename map at build time (events.renamed, MESH_EVENTS_CONFIG)", ()
     expect(check({}, none())).toEqual([]);
   });
 
-  test("each problem is one MESH_EVENTS_CONFIG at the renamed key, with its fix", () => {
+  test("each problem is one mesh_config_events at the renamed key, with its fix", () => {
     expect(check({ "billing.InvoicePaid": "sales.refunds.RefundIssued", "a.B": "RefundIssue", "c.D": "InvoicePaid" })).toEqual([
-      { code: "MESH_EVENTS_CONFIG", position: key, message: "`events.renamed` maps \"billing.InvoicePaid\", which is a declared event: each key is a former FQN that no event declares now", fix: "Remove the entry, or correct the key" },
-      { code: "MESH_EVENTS_CONFIG", position: key, message: "`events.renamed` maps \"a.B\" to \"RefundIssue\", which is no declared event; the project declares audit.InvoicePaid, billing.InvoicePaid, sales.refunds.RefundIssued", fix: "Correct the name" },
-      { code: "MESH_EVENTS_CONFIG", position: key, message: "`events.renamed` maps \"c.D\" to \"InvoicePaid\", which is ambiguous: audit.InvoicePaid or billing.InvoicePaid", fix: "Write more of the name" },
+      { code: "mesh_config_events", position: key, message: "`events.renamed` maps \"billing.InvoicePaid\", which is a declared event: each key is a former FQN that no event declares now", fix: "Remove the entry, or correct the key" },
+      { code: "mesh_config_events", position: key, message: "`events.renamed` maps \"a.B\" to \"RefundIssue\", which is no declared event; the project declares audit.InvoicePaid, billing.InvoicePaid, sales.refunds.RefundIssued", fix: "Correct the name" },
+      { code: "mesh_config_events", position: key, message: "`events.renamed` maps \"c.D\" to \"InvoicePaid\", which is ambiguous: audit.InvoicePaid or billing.InvoicePaid", fix: "Write more of the name" },
     ]);
   });
 
   test("a chain is refused, naming the key the value is; a project with no event refuses a non-empty map; without a key position the file start is used", () => {
     expect(check({ "a.RefundIssued": "b.RefundIssued", "b.RefundIssued": "sales.refunds.RefundIssued" })).toEqual([{
-      code: "MESH_EVENTS_CONFIG", position: key, fix: "Correct the name",
+      code: "mesh_config_events", position: key, fix: "Correct the name",
       message: "`events.renamed` maps \"a.RefundIssued\" to \"b.RefundIssued\", which is no declared event; it is itself a key of events.renamed, and a former name maps straight to the event it is now; the project declares audit.InvoicePaid, billing.InvoicePaid, sales.refunds.RefundIssued",
     }]);
     expect(check({ "billing.InvoicePaid": "finance.InvoicePaid" }, none())).toEqual([{
-      code: "MESH_EVENTS_CONFIG", position: key, fix: "Remove events.renamed, or declare the event",
+      code: "mesh_config_events", position: key, fix: "Remove events.renamed, or declare the event",
       message: "`events.renamed` maps \"billing.InvoicePaid\", and the project declares no event: the map renames stored events to declared ones",
     }]);
     expect(check({ "a.B": "Nope" }, document(), null)[0]!.position).toEqual(at);
   });
 });
 
-describe("a per-event keep at build time (events.keep { default, events }, MESH_EVENTS_CONFIG)", () => {
+describe("a per-event keep at build time (events.keep { default, events }, mesh_config_events)", () => {
   const at = { file: "/project/mesh.config.ts", line: 1, column: 1, offset: 0 };
   const key = { file: "mesh.config.ts", line: 5, column: 5, offset: 90 };
   const data = { ...configOf("/project").data, capabilities: { adapter: "sqlite", capabilities: [] } } as never;
@@ -445,21 +445,21 @@ describe("a per-event keep at build time (events.keep { default, events }, MESH_
     expect(eventsDiagnostics(none(), { data, events: { keep: { days: 3 } } }, at)).toEqual([]);
   });
 
-  test("each problem is one MESH_EVENTS_CONFIG at the keep key: unknown, ambiguous, and one event named twice", () => {
+  test("each problem is one mesh_config_events at the keep key: unknown, ambiguous, and one event named twice", () => {
     expect(check({ "audit.InvoicePayed": "all", InvoicePaid: "all", RefundIssued: "all", "sales.refunds.RefundIssued": { days: 1 } })).toEqual([
-      { code: "MESH_EVENTS_CONFIG", position: key, fix: "Correct the name", message: "`events.keep.events` names \"audit.InvoicePayed\", which is no declared event; the project declares audit.InvoicePaid, billing.InvoicePaid, sales.refunds.RefundIssued" },
-      { code: "MESH_EVENTS_CONFIG", position: key, fix: "Write more of the name", message: "`events.keep.events` names \"InvoicePaid\", which is ambiguous: audit.InvoicePaid or billing.InvoicePaid" },
-      { code: "MESH_EVENTS_CONFIG", position: key, fix: "Remove the second one", message: "`events.keep.events` names sales.refunds.RefundIssued twice (as \"RefundIssued\" and \"sales.refunds.RefundIssued\")" },
+      { code: "mesh_config_events", position: key, fix: "Correct the name", message: "`events.keep.events` names \"audit.InvoicePayed\", which is no declared event; the project declares audit.InvoicePaid, billing.InvoicePaid, sales.refunds.RefundIssued" },
+      { code: "mesh_config_events", position: key, fix: "Write more of the name", message: "`events.keep.events` names \"InvoicePaid\", which is ambiguous: audit.InvoicePaid or billing.InvoicePaid" },
+      { code: "mesh_config_events", position: key, fix: "Remove the second one", message: "`events.keep.events` names sales.refunds.RefundIssued twice (as \"RefundIssued\" and \"sales.refunds.RefundIssued\")" },
     ]);
     // a former FQN and the event's current name are the same event
     expect(check({ "old.Refund": "all", RefundIssued: "until-delivered" }, { "old.Refund": "sales.refunds.RefundIssued" })).toEqual([
-      { code: "MESH_EVENTS_CONFIG", position: key, fix: "Remove the second one", message: "`events.keep.events` names sales.refunds.RefundIssued twice (as \"old.Refund\" and \"RefundIssued\")" },
+      { code: "mesh_config_events", position: key, fix: "Remove the second one", message: "`events.keep.events` names sales.refunds.RefundIssued twice (as \"old.Refund\" and \"RefundIssued\")" },
     ]);
   });
 
   test("a project with no event refuses a named rule; a bad rename map is reported alone; without a key position the file start is used", () => {
     expect(check({ "audit.Viewed": "all" }, undefined, none())).toEqual([{
-      code: "MESH_EVENTS_CONFIG", position: key, fix: "Remove the entry, or declare the event",
+      code: "mesh_config_events", position: key, fix: "Remove the entry, or declare the event",
       message: "`events.keep.events` names \"audit.Viewed\", and the project declares no event: each key names a declared event",
     }]);
     // the keep names are checked once the map is valid: a key of a bad map would otherwise be reported twice

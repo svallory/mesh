@@ -44,11 +44,11 @@ const defaultLoader: DrizzleKitLoader = {
 export async function loadDrizzleKit(caller: PushCaller, loader: DrizzleKitLoader = defaultLoader): Promise<DrizzleKitApi> {
   let path: string;
   try { path = loader.resolve(KIT_API); }
-  catch (cause) { throw new FrameworkError(missingDrizzleKit(caller), { cause }); }
+  catch (cause) { throw new FrameworkError("mesh_schema_tool_missing", missingDrizzleKit(caller), { cause }); }
   try { return await loader.load(path) as DrizzleKitApi; }
   catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause);
-    throw new FrameworkError(`${caller} cannot load drizzle-kit, which is installed (${path}): ${reason}`, { cause });
+    throw new FrameworkError("mesh_schema_tool_missing", `${caller} cannot load drizzle-kit, which is installed (${path}): ${reason}`, { cause });
   }
 }
 
@@ -88,10 +88,10 @@ export function checkTableNames(tables: Readonly<Record<string, TableHandle>>): 
   for (const handle of Object.values(tables)) {
     const table = postgresTable(handle);
     const problem = postgresNameProblem(getTableName(table), "table");
-    if (problem) throw new FrameworkError(problem);
+    if (problem) throw new FrameworkError("mesh_schema_invalid_name", problem);
     for (const column of Object.values(getTableColumns(table))) {
       const problem = postgresNameProblem(column.name, "column");
-      if (problem) throw new FrameworkError(problem);
+      if (problem) throw new FrameworkError("mesh_schema_invalid_name", problem);
     }
   }
 }
@@ -137,7 +137,7 @@ export async function planSchemaPush(
     : names;
   const foreign = await foreignObjects(db, owned);
   if (foreign.length > 0) {
-    throw new FrameworkError(`${caller} prepares a Postgres schema that holds only this project's tables, and public also holds ${foreign.join(", ")}: use a database of its own for this project, or drop them`);
+    throw new FrameworkError("mesh_schema_unsafe_push", `${caller} prepares a Postgres schema that holds only this project's tables, and public also holds ${foreign.join(", ")}: use a database of its own for this project, or drop them`);
   }
   const kit = await loadDrizzleKit(caller, loader);
   const bridge = { execute: async (query: unknown) => ({ rows: [...await db.execute(query as never)] }) };

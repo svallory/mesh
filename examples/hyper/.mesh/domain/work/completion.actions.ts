@@ -196,6 +196,7 @@ export function bindCompletion(
               const $value = await $expressions["record.step.0.set.completedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &completedBy (src/domain/work/completion.mesh.mx:24:24) produced no value, and the relationship completedBy is required",
                 );
               $changes.completedById = $record.completedById = $value;
@@ -245,6 +246,7 @@ export function bindCompletion(
             const $result = await tx.selectByKey(tables.completions, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Completion#record: a step after the write deleted the row this action returns",
               );
             return $result as Completion;

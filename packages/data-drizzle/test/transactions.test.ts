@@ -99,7 +99,7 @@ describe("serialTransactions", () => {
   });
 
   test("a failed rollback rejects with the driver's error instead of the callback's", async () => {
-    const fatal = new FrameworkError("rollback failed");
+    const fatal = new FrameworkError("mesh_database_unusable", "rollback failed");
     const { queue, log } = fixture({ rollback: async () => { throw fatal; } });
     await expect(queue.transaction(async () => { throw new Error("boom"); })).rejects.toBe(fatal);
     // The connection is released even though rollback rejected, and the queue moves on.
@@ -110,7 +110,7 @@ describe("serialTransactions", () => {
 
   test("the health gate refuses a call at once, and refuses a queued call when its turn comes", async () => {
     const { queue, setFatal, log } = fixture();
-    const unusable = new FrameworkError("unusable");
+    const unusable = new FrameworkError("mesh_database_unusable", "unusable");
     setFatal(unusable);
     await expect(queue.transaction(async () => undefined)).rejects.toBe(unusable);
     await expect(queue.exclusive(async () => undefined)).rejects.toBe(unusable);

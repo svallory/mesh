@@ -85,7 +85,7 @@ export function hopLink(hop: Hop, outer: Table, far: Table, linkAlias: string, o
   const from = sql`${columnOf(outer, hop.outer)}`;
   const column = sql`${columnOf(far, hop.column)}`;
   if (!hop.through) return sql`${column} = ${from}`;
-  if (typeof hop.through !== "object") throw new FrameworkError("A hop's through must be an object { table, entry, exit }");
+  if (typeof hop.through !== "object") throw new FrameworkError("mesh_generated_mismatch", "A hop's through must be an object { table, entry, exit }");
   const linkOriginal = options.resolve(hop.through.table);
   const link = options.dialect.alias(linkOriginal, linkAlias);
   const exit = sql`${columnOf(link, hop.through.exit)}`;
@@ -97,12 +97,12 @@ export function hopLink(hop: Hop, outer: Table, far: Table, linkAlias: string, o
 /** A printer over one root: a stack of each depth's table, depth 0 the root. */
 function printer(root: Table, options: ConditionSqlOptions) {
   const prefix = options.aliasPrefix ?? "t";
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(prefix)) throw new FrameworkError(`aliasPrefix must be an identifier, not ${JSON.stringify(prefix)}`);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(prefix)) throw new FrameworkError("mesh_usage_invalid_argument", `aliasPrefix must be an identifier, not ${JSON.stringify(prefix)}`);
   const linkPrefix = prefix === "t" ? "l" : `${prefix}l`;
   const tables: Table[] = [root];
 
   const enter = (hop: Hop, depth: number, body: (from: SQL, link: SQL, key: SQL) => SQL): SQL => {
-    if (typeof hop !== "object" || hop === null) throw new FrameworkError("A condition's hop must be an object { table, column, outer, key }");
+    if (typeof hop !== "object" || hop === null) throw new FrameworkError("mesh_generated_mismatch", "A condition's hop must be an object { table, column, outer, key }");
     const n = depth + 1;
     const original = options.resolve(hop.table);
     const far = options.dialect.alias(original, `${prefix}${n}`);
@@ -115,12 +115,12 @@ function printer(root: Table, options: ConditionSqlOptions) {
   };
 
   const print = (node: Condition, depth: number): SQL => {
-    if (depth >= MAX_DEPTH) throw new FrameworkError(`A condition crosses more than ${MAX_DEPTH} relationships`);
-    if (typeof node !== "object" || node === null) throw new FrameworkError("A condition node must be an object");
+    if (depth >= MAX_DEPTH) throw new FrameworkError("mesh_query_unavailable", `A condition crosses more than ${MAX_DEPTH} relationships`);
+    if (typeof node !== "object" || node === null) throw new FrameworkError("mesh_generated_mismatch", "A condition node must be an object");
     switch (node.kind) {
       case "column": {
         if (!Number.isInteger(node.depth) || node.depth < 0 || node.depth > depth) {
-          throw new FrameworkError(`A condition reads column "${node.name}" at depth ${String(node.depth)}, where only depths 0 to ${depth} are open`);
+          throw new FrameworkError("mesh_generated_mismatch", `A condition reads column "${node.name}" at depth ${String(node.depth)}, where only depths 0 to ${depth} are open`);
         }
         return sql`${columnOf(tables[node.depth]!, node.name)}`;
       }
@@ -135,7 +135,7 @@ function printer(root: Table, options: ConditionSqlOptions) {
       case "first": return enter(node.hop, depth, (from, link, key) =>
         sql`(select ${print(node.value, depth + 1)} from ${from} where ${link} and (${print(node.where, depth + 1)}) is true order by ${key} limit 1)`);
       case "rollup": return rollup(node, depth);
-      default: throw new FrameworkError(`Unknown condition node kind ${JSON.stringify((node as { kind?: unknown }).kind)}`);
+      default: throw new FrameworkError("mesh_generated_mismatch", `Unknown condition node kind ${JSON.stringify((node as { kind?: unknown }).kind)}`);
     }
   };
 
@@ -148,11 +148,11 @@ function printer(root: Table, options: ConditionSqlOptions) {
    */
   const rollup = (node: Extract<Condition, { kind: "rollup" }>, depth: number): SQL => {
     if (!Number.isInteger(node.depth) || node.depth < 0 || node.depth > depth) {
-      throw new FrameworkError(`A condition's rollup starts at depth ${String(node.depth)}, where only depths 0 to ${depth} are open`);
+      throw new FrameworkError("mesh_generated_mismatch", `A condition's rollup starts at depth ${String(node.depth)}, where only depths 0 to ${depth} are open`);
     }
-    if (!Array.isArray(node.hops) || node.hops.length === 0) throw new FrameworkError("A condition's rollup needs a non-empty list of hops");
-    if (node.hops.length > MAX_ROUTE) throw new FrameworkError(`A condition's rollup crosses at most ${MAX_ROUTE} relationships, and this one crosses ${node.hops.length}`);
-    for (const hop of node.hops) if (typeof hop !== "object" || hop === null) throw new FrameworkError("A rollup's hop must be an object { table, column, outer, key }");
+    if (!Array.isArray(node.hops) || node.hops.length === 0) throw new FrameworkError("mesh_generated_mismatch", "A condition's rollup needs a non-empty list of hops");
+    if (node.hops.length > MAX_ROUTE) throw new FrameworkError("mesh_query_unavailable", `A condition's rollup crosses at most ${MAX_ROUTE} relationships, and this one crosses ${node.hops.length}`);
+    for (const hop of node.hops) if (typeof hop !== "object" || hop === null) throw new FrameworkError("mesh_generated_mismatch", "A rollup's hop must be an object { table, column, outer, key }");
     const n = depth + 1;
     const name = `${prefix}${n}`;
     const last = node.hops[node.hops.length - 1]!;
@@ -184,17 +184,17 @@ function printer(root: Table, options: ConditionSqlOptions) {
           : node.fn === "min" || node.fn === "max"
             ? sql`${sql.raw(node.fn)}(${options.dialect.collate && column.dataType === "string" ? options.dialect.collate(operand, "string") : operand})`
             : undefined;
-    if (value === undefined) throw new FrameworkError(`A condition's rollup has the unknown function ${JSON.stringify(node.fn)}; use count, sum, avg, min or max`);
+    if (value === undefined) throw new FrameworkError("mesh_generated_mismatch", `A condition's rollup has the unknown function ${JSON.stringify(node.fn)}; use count, sum, avg, min or max`);
     const filter = node.where === undefined ? sql`` : sql` and (${conditionSql(reached, node.where, { ...options, aliasPrefix: `${prefix}${n}w` })}) is true`;
     return sql`(select ${value} from ${lastOriginal} as ${sql.identifier(name)} where ${reach}${filter})`;
   };
 
   const call = (node: Extract<Condition, { kind: "call" }>, depth: number): SQL => {
     const arity = Object.hasOwn(SQL_FUNCTION_ARITY, node.fn) ? SQL_FUNCTION_ARITY[node.fn] : undefined;
-    if (arity === undefined) throw new FrameworkError(`A condition calls ${JSON.stringify(node.fn)}, which is no SQL function`);
+    if (arity === undefined) throw new FrameworkError("mesh_generated_mismatch", `A condition calls ${JSON.stringify(node.fn)}, which is no SQL function`);
     const many = node.fn === "and" || node.fn === "or";
     if (!Array.isArray(node.args) || (many ? node.args.length < 2 : node.args.length !== arity)) {
-      throw new FrameworkError(`A condition calls ${node.fn} with ${Array.isArray(node.args) ? node.args.length : "no"} arguments`);
+      throw new FrameworkError("mesh_generated_mismatch", `A condition calls ${node.fn} with ${Array.isArray(node.args) ? node.args.length : "no"} arguments`);
     }
     const a = node.args.map((arg) => print(arg, depth));
     switch (node.fn) {
@@ -238,10 +238,10 @@ export function conditionSql(root: Table, condition: Condition, options: Conditi
 
 /** An order as Drizzle SQL keys, first key first: `<key> asc|desc [nulls]`, nulls sorting as the smallest value. */
 export function orderSql(root: Table, order: readonly OrderKey[], options: ConditionSqlOptions): SQL[] {
-  if (!Array.isArray(order)) throw new FrameworkError("order must be a list of { by, desc }");
+  if (!Array.isArray(order)) throw new FrameworkError("mesh_generated_mismatch", "order must be a list of { by, desc }");
   const print = printer(root, options).print;
   return order.map((key) => {
-    if (typeof key !== "object" || key === null || typeof key.desc !== "boolean") throw new FrameworkError("An order key must be { by, desc } with desc a boolean");
+    if (typeof key !== "object" || key === null || typeof key.desc !== "boolean") throw new FrameworkError("mesh_generated_mismatch", "An order key must be { by, desc } with desc a boolean");
     let by = print(key.by);
     const kind = classOfNode(key.by);
     if (options.dialect.collate && kind !== undefined) by = options.dialect.collate(by, kind);

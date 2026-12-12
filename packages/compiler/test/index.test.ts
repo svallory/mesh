@@ -167,9 +167,9 @@ describe("query, exported when the data adapter declares raw-sql", () => {
       .toEqual({ code: 0, output: "" });
     await writeFile(resolve(root, "mesh.config.ts"), memoryConfig);
     const mesh = await import(resolve(root, ".mesh/index.ts"));
-    expect(() => mesh.query`select 1`).toThrow(new FrameworkError("query was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+    expect(() => mesh.query`select 1`).toThrow(new FrameworkError("mesh_usage_not_connected", "query was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
     await mesh.connect();
-    await expect(mesh.query`select 1`).rejects.toThrow(new FrameworkError("query needs the raw-sql capability, and the data layer's transaction has no query operation: use a data adapter that declares raw-sql"));
+    await expect(mesh.query`select 1`).rejects.toThrow(new FrameworkError("mesh_adapter_capability", "query needs the raw-sql capability, and the data layer's transaction has no query operation: use a data adapter that declares raw-sql"));
     await mesh.disconnect();
   }, 30_000);
 });
@@ -187,7 +187,7 @@ describe("the generated index", () => {
     const notes = await import(resolve(root, ".mesh/domain/notes/index.ts"));
     const { closes } = await import(resolve(root, "mesh.config.ts"));
     await expect(notes.Note.create({ text: "a" })).rejects.toThrow(
-      new FrameworkError("notes.Note#create was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+      new FrameworkError("mesh_usage_not_connected", "notes.Note#create was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
     await mesh.disconnect();
     expect(closes.count).toBe(0);
     await mesh.connect();
@@ -282,7 +282,7 @@ describe("the generated index", () => {
     const { root } = await generated(descriptorConfig);
     const mesh = await import(resolve(root, ".mesh/index.ts"));
     const notes = await import(resolve(root, ".mesh/domain/notes/index.ts"));
-    await expect(mesh.connect()).rejects.toThrow(new FrameworkError(
+    await expect(mesh.connect()).rejects.toThrow(new FrameworkError("mesh_adapter_contract",
       'The data adapter "remote" configured in mesh.config.ts has no run-time half: connect() needs a data layer with transaction(), refuseIfFailed() and close()'));
     await expect(notes.Note.read({})).rejects.toBeInstanceOf(FrameworkError);
   });

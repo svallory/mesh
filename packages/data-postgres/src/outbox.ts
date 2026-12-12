@@ -60,20 +60,20 @@ const OUTBOX_MISSING = "The outbox table mesh_outbox does not exist in this data
 export async function withOutboxTables<T>(statement: () => Promise<T>): Promise<T> {
   try { return await statement(); }
   catch (cause) {
-    if (sqlstateOf(cause) === "42P01" || sqlstateOf(cause) === "42703") throw new FrameworkError(OUTBOX_MISSING, { cause });
+    if (sqlstateOf(cause) === "42P01" || sqlstateOf(cause) === "42703") throw new FrameworkError("mesh_schema_missing", OUTBOX_MISSING, { cause });
     throw cause;
   }
 }
 
 function json(value: unknown, what: string): string {
   const text = JSON.stringify(value);
-  if (typeof text !== "string") throw new FrameworkError(`An outbox row's ${what} must be JSON; got ${typeof value}`);
+  if (typeof text !== "string") throw new FrameworkError("mesh_outbox_invalid_row", `An outbox row's ${what} must be JSON; got ${typeof value}`);
   return text;
 }
 
 function checkPosition(value: number, what: string, smallest: number): void {
   if (!Number.isSafeInteger(value) || value < smallest) {
-    throw new FrameworkError(`${what} must be an integer of at least ${smallest}; got ${typeof value === "number" ? value : typeof value}`);
+    throw new FrameworkError("mesh_outbox_invalid_row", `${what} must be an integer of at least ${smallest}; got ${typeof value === "number" ? value : typeof value}`);
   }
 }
 
@@ -81,7 +81,7 @@ function checkPosition(value: number, what: string, smallest: number): void {
 export async function outboxSequence(query: Query): Promise<string> {
   const [row] = await withOutboxTables(() => query(`SELECT pg_get_serial_sequence('${OUTBOX_TABLE}', 'position') AS seq`));
   const seq = row?.seq;
-  if (typeof seq !== "string") throw new FrameworkError(`The column ${OUTBOX_TABLE}.position has no identity sequence: prepare the schema with \`mesh db push\` (or createSchema in a test)`);
+  if (typeof seq !== "string") throw new FrameworkError("mesh_schema_missing", `The column ${OUTBOX_TABLE}.position has no identity sequence: prepare the schema with \`mesh db push\` (or createSchema in a test)`);
   return seq;
 }
 
@@ -106,7 +106,7 @@ export interface Appender {
  * which Postgres delivers to every `LISTEN` after the commit and drops on a rollback (`onAppended`'s wake-up).
  */
 export async function appendEvent(appender: Appender, row: OutboxAppend): Promise<number> {
-  if (!(row.occurredAt instanceof Date) || Number.isNaN(row.occurredAt.getTime())) throw new FrameworkError("An outbox row's occurredAt must be a valid Date");
+  if (!(row.occurredAt instanceof Date) || Number.isNaN(row.occurredAt.getTime())) throw new FrameworkError("mesh_outbox_invalid_row", "An outbox row's occurredAt must be a valid Date");
   const values = [row.id, row.name, row.entity, row.action, json(row.key, "key"), row.causedBy, json(row.metadata, "metadata"), row.occurredAt.toISOString(), json(row.payload, "payload")];
   const { query } = appender;
   if (!appender.prepared) {
@@ -136,7 +136,7 @@ export async function deleteOutboxThrough(query: Query, sequence: string, positi
     const current = int8(state?.deleted_through, "mesh_outbox_state.deleted_through");
     const highest = int8(state?.highest, "the outbox's highest position");
     if (position > highest) {
-      throw new FrameworkError(`deleteOutboxThrough(${position}) is above the highest outbox position ever assigned, ${highest}: only delivered rows, which have positions, can be deleted`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `deleteOutboxThrough(${position}) is above the highest outbox position ever assigned, ${highest}: only delivered rows, which have positions, can be deleted`);
     }
     if (position <= current) return 0;
     const deleted = await query(`DELETE FROM ${OUTBOX_TABLE} WHERE position <= $1`, [position]);

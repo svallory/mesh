@@ -1,5 +1,5 @@
-// Delivery from several processes, the parts that need no database: MESH_HANDLER_LOST, the several-processes wording of
-// MESH_DELIVERER_TAKEN, testBus ending a handler another process holds for the round without reporting it, and the
+// Delivery from several processes, the parts that need no database: mesh_handler_lost, the several-processes wording of
+// mesh_delivery_taken, testBus ending a handler another process holds for the round without reporting it, and the
 // choice of the claim strategy by the bus's manifest over a fake data layer, the argument checks of adopt and keep, and
 // the calls that lock mesh_outbox_state outside the delivery loop (open, forget, adopt, keep) repeated past a
 // serialization failure or a deadlock.
@@ -15,14 +15,14 @@ describe("HandlerLostError", () => {
     const taken = new HandlerLostError("notify", "taken", 812, "the handler \"notify\" was taken over");
     expect(taken).toBeInstanceOf(MeshError);
     expect([taken.code, taken.handler, taken.reason, taken.position, taken.retryable, taken.message, taken.name])
-      .toEqual(["MESH_HANDLER_LOST", "notify", "taken", 812, false, "the handler \"notify\" was taken over", "HandlerLostError"]);
+      .toEqual(["mesh_handler_lost", "notify", "taken", 812, false, "the handler \"notify\" was taken over", "HandlerLostError"]);
     const cause = new Error("x");
     const pending = new HandlerLostError("notify", "pending", 3, "pending", { cause });
     expect([pending.reason, pending.cause]).toEqual(["pending", cause]);
   });
 });
 
-describe("MESH_DELIVERER_TAKEN for the nil claim", () => {
+describe("mesh_delivery_taken for the nil claim", () => {
   const holder = (changes: Partial<ClaimHolder>): ClaimHolder => ({
     database: "app.db", pid: 77, host: "api-3", startedAt: new Date(Date.UTC(2026, 0, 1, 12, 4, 18)), renewedAgoMs: 2000,
     lapsesAt: new Date(Date.UTC(2026, 0, 1, 12, 4, 31)), thisProcess: false, multiProcess: false, ...changes,
@@ -43,7 +43,7 @@ describe("MESH_DELIVERER_TAKEN for the nil claim", () => {
 });
 
 describe("testBus and a handler this process no longer holds", () => {
-  test("MESH_HANDLER_LOST from position or retry ends that handler for the round, unreported; the others and the deletion pass go on", async () => {
+  test("mesh_handler_lost from position or retry ends that handler for the round, unreported; the others and the deletion pass go on", async () => {
     const fed: string[] = [];
     let passes = 0;
     const lost = (name: string) => new HandlerLostError(name, "taken", 0, `${name} was taken over`);

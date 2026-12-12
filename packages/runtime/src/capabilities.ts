@@ -49,7 +49,7 @@ export function defineCapabilities<const C extends readonly Capability[]>(
 export function validateCapabilityManifest(value: unknown): CapabilityManifest {
   const problems: string[] = [];
   const record = typeof value === "object" && value !== null ? value as Record<string, unknown> : undefined;
-  if (!record) throw new FrameworkError("A capability manifest must be an object { adapter, capabilities }");
+  if (!record) throw new FrameworkError("mesh_adapter_contract", "A capability manifest must be an object { adapter, capabilities }");
   if (typeof record.adapter !== "string" || record.adapter.trim() === "") problems.push("adapter must be a non-empty string");
   const names = record.capabilities;
   if (!Array.isArray(names)) problems.push("capabilities must be an array");
@@ -62,6 +62,6 @@ export function validateCapabilityManifest(value: unknown): CapabilityManifest {
       seen.add(name);
     }
   }
-  if (problems.length > 0) throw new FrameworkError(`Invalid capability manifest: ${problems.join("; ")}`);
+  if (problems.length > 0) throw new FrameworkError("mesh_adapter_contract", `Invalid capability manifest: ${problems.join("; ")}`);
   return Object.freeze({ adapter: record.adapter as string, capabilities: Object.freeze([...(names as Capability[])]) });
 }

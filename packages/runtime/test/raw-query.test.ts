@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { bindDomain, FrameworkError, makeQuery, settled, type Binding, type DataLayer, type DataOperations, type RawRow, type RawStatement, type StandardSchemaV1 } from "../src/index.ts";
+import { bindDomain, FrameworkError, makeQuery, settled, type Binding, type FrameworkErrorCode, type DataLayer, type DataOperations, type RawRow, type RawStatement, type StandardSchemaV1 } from "../src/index.ts";
 import { rawSqlConformance } from "../src/testing.ts";
 import * as rawDomain from "./entity-domain/raw.ts";
 import { Ledger } from "./entity-domain/raw.ts";
@@ -40,14 +40,14 @@ function rawLayer(name: string, options: { query?: boolean; rows?: (statement: R
     async transaction<T>(run: (tx: DataOperations) => Promise<T>): Promise<T> {
       const token = joined();
       if (token) {
-        if (token.failed) throw new FrameworkError(REFUSED, { cause: token.failed.cause });
+        if (token.failed) throw new FrameworkError("mesh_transaction_aborted", REFUSED, { cause: token.failed.cause });
         const before = token.tail;
         let release!: () => void;
         token.tail = new Promise<void>((resolve) => { release = resolve; });
         await before;
         try {
           const failed = token.failed as Token["failed"];
-          if (failed) throw new FrameworkError(REFUSED, { cause: failed.cause });
+          if (failed) throw new FrameworkError("mesh_transaction_aborted", REFUSED, { cause: failed.cause });
           return await run(token.tx);
         } catch (cause) {
           token.failed ??= { cause };
@@ -58,14 +58,14 @@ function rawLayer(name: string, options: { query?: boolean; rows?: (statement: R
       opened.push(fresh.tx);
       try {
         const value = await context.run(fresh, () => run(fresh.tx));
-        if (fresh.failed) throw new FrameworkError(ROLLED_BACK, { cause: fresh.failed.cause });
+        if (fresh.failed) throw new FrameworkError("mesh_transaction_aborted", ROLLED_BACK, { cause: fresh.failed.cause });
         return value;
       } finally { fresh.active = false; }
     },
     refuseIfFailed(): boolean {
       const token = joined();
       if (!token) return false;
-      if (token.failed) throw new FrameworkError(REFUSED, { cause: token.failed.cause });
+      if (token.failed) throw new FrameworkError("mesh_transaction_aborted", REFUSED, { cause: token.failed.cause });
       return true;
     },
     close: async () => {},
@@ -117,7 +117,7 @@ describe("the statement query hands the adapter", () => {
     const { query, statements } = project();
     const strings = Object.assign(["select '", "'"].map((piece, index) => index === 0 ? undefined : piece), { raw: ["select '\\x", "'"] });
     const error = await failure(() => query(Object.freeze(strings) as unknown as TemplateStringsArray, "v"));
-    expect(error).toEqual(new FrameworkError("query: the SQL text holds an escape JavaScript cannot read (such as \\x): write a backslash as \\\\"));
+    expect(error).toEqual(new FrameworkError("mesh_query_raw_refused", "query: the SQL text holds an escape JavaScript cannot read (such as \\x): write a backslash as \\\\"));
     expect(statements).toHaveLength(0);
   });
 
@@ -132,7 +132,7 @@ describe("the statement query hands the adapter", () => {
   ])("called with %s in place of a template's strings is refused", async (kind, strings) => {
     const { query, statements } = project();
     const error = await failure(() => query(strings as never));
-    expect(error).toEqual(new FrameworkError(`query is a template tag: write query\`select … \${value}\`, never query(text); it was given ${kind}`));
+    expect(error).toEqual(new FrameworkError("mesh_usage_invalid_argument", `query is a template tag: write query\`select … \${value}\`, never query(text); it was given ${kind}`));
     expect(statements).toHaveLength(0);
   });
 
@@ -140,7 +140,7 @@ describe("the statement query hands the adapter", () => {
     const { query, statements } = project();
     const strings = (((s: TemplateStringsArray) => s) as (s: TemplateStringsArray) => TemplateStringsArray)`select 1`;
     expect(await failure(() => query(strings, 1 as never)))
-      .toEqual(new FrameworkError("query is a template tag: write query`select … ${value}`, never query(text); it was given an array that is not a template's strings"));
+      .toEqual(new FrameworkError("mesh_usage_invalid_argument", "query is a template tag: write query`select … ${value}`, never query(text); it was given an array that is not a template's strings"));
     expect(statements).toHaveLength(0);
   });
 
@@ -161,7 +161,7 @@ describe("the statement query hands the adapter", () => {
   ])("a value that is %s is refused naming its position and kind, never the value", async (kind, value) => {
     const { query, statements } = project();
     const error = await failure(() => query`select ${1} as a, ${value as never} as b`);
-    expect(error).toEqual(new FrameworkError(kindMessage(2, kind)));
+    expect(error).toEqual(new FrameworkError("mesh_query_raw_refused", kindMessage(2, kind)));
     expect((error as Error).message).not.toContain("secret-value");
     expect(statements).toHaveLength(0);
   });
@@ -179,7 +179,7 @@ describe("the binding and the transaction query runs on", () => {
   test("with no binding in scope and none connected it rejects as not connected", async () => {
     const { query, disconnect } = project();
     disconnect();
-    await expect(query`select 1`).rejects.toThrow(new FrameworkError("query was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+    await expect(query`select 1`).rejects.toThrow(new FrameworkError("mesh_usage_not_connected", "query was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
   });
 
   test("outside any transaction it opens one of its own on the connected binding's layer", async () => {
@@ -217,13 +217,13 @@ describe("the binding and the transaction query runs on", () => {
     await binding.transaction(async () => {
       later = new Promise((resolve) => setTimeout(() => resolve(failure(() => query`select 1`)), 5));
     });
-    expect(await later).toEqual(new FrameworkError("a call was made inside a transaction that has ended: await every entity call and privileged read before the function or the transaction callback returns"));
+    expect(await later).toEqual(new FrameworkError("mesh_transaction_ended", "a call was made inside a transaction that has ended: await every entity call and privileged read before the function or the transaction callback returns"));
     expect(statements).toHaveLength(0);
   });
 
   test("a layer whose transaction has no query operation rejects naming the raw-sql capability", async () => {
     const { query } = project({ query: false });
-    expect(await failure(() => query`select 1`)).toEqual(new FrameworkError("query needs the raw-sql capability, and the data layer's transaction has no query operation: use a data adapter that declares raw-sql"));
+    expect(await failure(() => query`select 1`)).toEqual(new FrameworkError("mesh_adapter_capability", "query needs the raw-sql capability, and the data layer's transaction has no query operation: use a data adapter that declares raw-sql"));
   });
 
   test("disconnect() waits for a query in flight: settled() resolves only once it has", async () => {
@@ -244,20 +244,20 @@ describe("the binding and the transaction query runs on", () => {
 
 describe("a failed raw query fails the running transaction", () => {
   test("a database error the callback catches still rolls the transaction back, with the error as the cause", async () => {
-    const cause = new FrameworkError("The raw query failed in the database: no such table: x");
+    const cause = new FrameworkError("mesh_database_failed", "The raw query failed in the database: no such table: x");
     const { query, binding } = project({ rows: () => { throw cause; } });
     const error = await failure(() => binding.transaction(async () => { await query`select * from x`.catch(() => undefined); }));
-    expect(error).toEqual(new FrameworkError(ROLLED_BACK, { cause }));
+    expect(error).toEqual(new FrameworkError("mesh_transaction_aborted", ROLLED_BACK, { cause }));
     expect((error as Error).cause).toBe(cause);
   });
 
   test.each([
-    ["a value that cannot be bound", (query: ReturnType<typeof project>["query"]) => query`select ${undefined as never}`, kindMessage(1, "undefined")],
-    ["a plain call", (query: ReturnType<typeof project>["query"]) => query(["select 1"] as never), "query is a template tag: write query`select … ${value}`, never query(text); it was given an array that is not a template's strings"],
-  ])("so does a misuse the callback catches: %s", async (_name, misuse, message) => {
+    ["a value that cannot be bound", (query: ReturnType<typeof project>["query"]) => query`select ${undefined as never}`, "mesh_query_raw_refused", kindMessage(1, "undefined")],
+    ["a plain call", (query: ReturnType<typeof project>["query"]) => query(["select 1"] as never), "mesh_usage_invalid_argument", "query is a template tag: write query`select … ${value}`, never query(text); it was given an array that is not a template's strings"],
+  ])("so does a misuse the callback catches: %s", async (_name, misuse, code, message) => {
     const { query, binding, statements } = project();
     const error = await failure(() => binding.transaction(async () => { await misuse(query).catch(() => undefined); }));
-    expect(error).toEqual(new FrameworkError(ROLLED_BACK, { cause: new FrameworkError(message) }));
+    expect(error).toEqual(new FrameworkError("mesh_transaction_aborted", ROLLED_BACK, { cause: new FrameworkError(code as FrameworkErrorCode, message) }));
     expect(statements).toHaveLength(0);
   });
 
@@ -274,7 +274,7 @@ describe("a failed raw query fails the running transaction", () => {
 
 describe("where query may not run", () => {
   const marked = (mark: string) =>
-    new FrameworkError(`query was called while ${mark} is evaluated: a computed field and a read policy read the record and what it loads, and run no raw query. Run it from a step, a check or a write policy, through a helper`);
+    new FrameworkError("mesh_usage_wrong_state", `query was called while ${mark} is evaluated: a computed field and a read policy read the record and what it loads, and run no raw query. Run it from a step, a check or a write policy, through a helper`);
 
   test("while a computed field is evaluated it throws synchronously, naming the field", async () => {
     const { query, binding, statements } = project();
@@ -335,7 +335,7 @@ describe("the rows query resolves with", () => {
   test.each([false, true])("a row that does not match rejects naming its index and the issues' paths and messages (async validate: %p)", async (async) => {
     const { query, binding } = project({ rows: () => [{ id: "a" }, { id: 7, secret: "secret-value" }] });
     const error = await failure(() => query.as(idSchema(async))`select id from t`);
-    expect(error).toEqual(new FrameworkError("query.as(schema): row 1 does not match the schema: id: expected a string; is wrong"));
+    expect(error).toEqual(new FrameworkError("mesh_query_raw_refused", "query.as(schema): row 1 does not match the schema: id: expected a string; is wrong"));
     expect((error as Error).message).not.toContain("secret-value");
     // inside a transaction it runs in the joined call, so it fails the transaction
     const inside = await failure(() => binding.transaction(async () => { await query.as(idSchema(async))`select id from t`.catch(() => undefined); }));
@@ -350,7 +350,7 @@ describe("the rows query resolves with", () => {
     ["string", "schema"],
   ])("query.as() given %s throws when as is called, before any statement", (kind, schema) => {
     const { query, statements } = project();
-    expect(() => query.as(schema as never)).toThrow(new FrameworkError(`query.as() takes a Standard Schema, such as a Zod object, and was given ${kind}`));
+    expect(() => query.as(schema as never)).toThrow(new FrameworkError("mesh_usage_invalid_argument", `query.as() takes a Standard Schema, such as a Zod object, and was given ${kind}`));
     expect(statements).toHaveLength(0);
   });
 

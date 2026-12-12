@@ -1,6 +1,6 @@
 // localBus on its own terms (spec, Events and commands, "`localBus`, the first adapter"): its options and manifest, the
 // two retry schedules (inline in `deliver()`, on the handler's own timer after `start()`), stopping and resuming a
-// handler, `MESH_DATABASE_BUSY` that is not a try, `maxQueue`, and no timer left after `stop()`, `deliver()` or a lost
+// handler, `mesh_database_busy` that is not a try, `maxQueue`, and no timer left after `stop()`, `deliver()` or a lost
 // claim. The project is one entity whose `open` publishes `InvoicePaid`, built by the compiler into a scratch folder.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -199,7 +199,7 @@ describe("deliver() rounds", () => {
       const error = await rejection(binding.deliver());
       expect(Date.now() - started).toBeLessThan(1000);
       expect(error).toBeInstanceOf(HandlerStoppedError);
-      expect(error).toMatchObject({ code: "MESH_HANDLER_STOPPED", retryable: false, stopped: [{ handler: "broken", position: 1, event: "InvoicePaid" }] });
+      expect(error).toMatchObject({ code: "mesh_handler_stopped", retryable: false, stopped: [{ handler: "broken", position: 1, event: "InvoicePaid" }] });
       expect(((error as HandlerStoppedError).stopped[0]!.cause as Error).message).toBe("the card was declined");
       // one try and three retries
       expect(seen).toEqual([1, 1, 1, 1]);
@@ -463,7 +463,7 @@ describe("started delivery", () => {
     const reports: unknown[] = [];
     const reads: string[] = [];
     let passes = 0;
-    const deleted = Object.assign(new Error("the events after 0 were deleted"), { code: "MESH_EVENTS_DELETED" });
+    const deleted = Object.assign(new Error("the events after 0 were deleted"), { code: "mesh_outbox_deleted" });
     const handlers = [{ name: "a" }, { name: "b" }];
     const core = fakeCore({
       handlers,
@@ -543,7 +543,7 @@ describe("started delivery", () => {
         await publish(binding);
         await until(() => stops.length === 1, "onStopped is called for a");
         expect(stops[0]).toBeInstanceOf(HandlerStoppedError);
-        expect(stops[0]).toMatchObject({ code: "MESH_HANDLER_STOPPED", stopped: [{ handler: "a", position: 1, event: "InvoicePaid" }] });
+        expect(stops[0]).toMatchObject({ code: "mesh_handler_stopped", stopped: [{ handler: "a", position: 1, event: "InvoicePaid" }] });
         expect((stops[0]!.stopped[0]!.cause as Error).message).toBe("refused");
         await until(() => b.length === 1, "b handles the first event");
         // a handler that stays stopped is reported once, however many rounds follow
@@ -572,7 +572,7 @@ describe("started delivery", () => {
   /** A core with one handler, `a`, whose cursor cannot be read: every started round stops it, with no database. */
   function coreWithBrokenCursor() {
     const state = { passes: 0, wake: undefined as (() => void) | undefined };
-    const deleted = Object.assign(new Error("the events after 0 were deleted"), { code: "MESH_EVENTS_DELETED" });
+    const deleted = Object.assign(new Error("the events after 0 were deleted"), { code: "mesh_outbox_deleted" });
     const core = fakeCore({
       handlers: [{ name: "a" }],
       position: async () => 0,
@@ -657,7 +657,7 @@ describe("started delivery", () => {
     }
   });
 
-  test("MESH_DATABASE_BUSY is not a try: a handler with one retry left survives rounds a held lock ends, and handles the event", async () => {
+  test("mesh_database_busy is not a try: a handler with one retry left survives rounds a held lock ends, and handles the event", async () => {
     const reports: unknown[] = [];
     const seen: number[] = [];
     const file = join(scratch, "busy.db");
@@ -693,7 +693,7 @@ describe("started delivery", () => {
   // transaction that then moves the handler's position meets it. With no retries at all, a busy counted as a try would
   // stop the handler at once; it ends the round instead, and the next round runs the body again (a listen handler is
   // at least once) and moves on.
-  test("MESH_DATABASE_BUSY from runHandler's progress write is not a try: a handler with no retries does not stop", async () => {
+  test("mesh_database_busy from runHandler's progress write is not a try: a handler with no retries does not stop", async () => {
     const reports: unknown[] = [];
     const seen: number[] = [];
     const file = join(scratch, "busy-listen.db");
@@ -725,7 +725,7 @@ describe("started delivery", () => {
     }
   });
 
-  // Spec, Events and commands: a subscription's errors end only that subscription, and MESH_DATABASE_BUSY ends the
+  // Spec, Events and commands: a subscription's errors end only that subscription, and mesh_database_busy ends the
   // round, which the next one retries. A busy or lost read of a subscription's rows is the round's, never the reader's.
   test("a busy database or a lost claim while a subscription's rows are read ends the round, not the subscription; a failed read ends it", async () => {
     const live = (name: string) => {
@@ -738,7 +738,7 @@ describe("started delivery", () => {
     const page = { rows: [], deletedThrough: 0, highest: 0, settled: 0 };
     const busy = new DatabaseBusyError("db", 0);
     const lostClaim = new DelivererLostError("db", "another process claimed the database");
-    const deleted = Object.assign(new Error("the events after 0 were deleted"), { code: "MESH_EVENTS_DELETED" });
+    const deleted = Object.assign(new Error("the events after 0 were deleted"), { code: "mesh_outbox_deleted" });
     for (const failure of [busy, lostClaim]) {
       const subscription = live("s");
       let passes = 0;
@@ -783,7 +783,7 @@ describe("started delivery", () => {
     }
   });
 
-  test("a subscription whose queue passes maxQueue ends with MESH_SUBSCRIPTION_OVERFLOW", async () => {
+  test("a subscription whose queue passes maxQueue ends with mesh_subscription_overflow", async () => {
     const { layer, binding } = await open(localBus({ maxQueue: 2, pollInterval: 20 }), {});
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -793,7 +793,7 @@ describe("started delivery", () => {
       for (let i = 0; i < 5; i++) await publish(binding);
       const ended = await Promise.race([subscription.done, sleep(3000).then(() => "timed out")]);
       expect(ended).toBeInstanceOf(SubscriptionOverflowError);
-      expect(ended).toMatchObject({ code: "MESH_SUBSCRIPTION_OVERFLOW", retryable: true, subscription: "slow", maxQueue: 2 });
+      expect(ended).toMatchObject({ code: "mesh_subscription_overflow", retryable: true, subscription: "slow", maxQueue: 2 });
     } finally {
       release();
       await delivery.stop();
@@ -833,7 +833,7 @@ describe("started delivery", () => {
   });
 });
 
-describe("localBus and handlers another process holds (MESH_HANDLER_LOST)", () => {
+describe("localBus and handlers another process holds (mesh_handler_lost)", () => {
   const lostError = (name: string, position: number) => new HandlerLostError(name, "taken", position, `the handler ${name} was taken over`);
   const page = (positions: number[]) => ({ rows: positions.map((position) => ({ position, name: "x.E" })), deletedThrough: 0, highest: positions.at(-1) ?? 0, settled: positions.at(-1) ?? 0 });
 
@@ -895,7 +895,7 @@ describe("localBus and handlers another process holds (MESH_HANDLER_LOST)", () =
     }
   });
 
-  test("in deliver(), core.retry's MESH_HANDLER_LOST is no stop: the round resolves and the other handler is fed", async () => {
+  test("in deliver(), core.retry's mesh_handler_lost is no stop: the round resolves and the other handler is fed", async () => {
     const fed: string[] = [];
     const core = fakeCore({
       handlers: [{ name: "a" }, { name: "b" }],
@@ -1048,7 +1048,7 @@ describe("localBus and dead letters (onFailure: \"skip\")", () => {
   test("started: a set-aside refused for another reason stops the handler, reported once with the refusal as its cause", async () => {
     const reports: unknown[] = [];
     const passes = { n: 0 };
-    const refused = new FrameworkError("core.setAside refused it");
+    const refused = new FrameworkError("mesh_adapter_contract", "core.setAside refused it");
     const { core } = skipCore(async () => { throw refused; }, passes, {});
     const instance = createLocalBus({ pollInterval: 60_000 }, { report: (error) => { reports.push(error); } }).create(core, { keep: "until-delivered" });
     await instance.start();
@@ -1057,7 +1057,7 @@ describe("localBus and dead letters (onFailure: \"skip\")", () => {
     await instance.stop();
   });
 
-  test("started: a set-aside refused with MESH_HANDLER_LOST (another process took the handler) is no stop and reports nothing", async () => {
+  test("started: a set-aside refused with mesh_handler_lost (another process took the handler) is no stop and reports nothing", async () => {
     const reports: unknown[] = [];
     let calls = 0;
     const { core } = skipCore(async () => { calls++; throw new HandlerLostError("h", "taken", 1, "test"); }, { n: 0 }, {});
@@ -1091,7 +1091,7 @@ describe("localBus and dead letters (onFailure: \"skip\")", () => {
   });
 
   test("deliver(): a refused set-aside is the stop, with the refusal as its cause; a busy one rejects the round", async () => {
-    const refused = new FrameworkError("core.setAside refused it");
+    const refused = new FrameworkError("mesh_adapter_contract", "core.setAside refused it");
     const { core } = skipCore(async () => { throw refused; }, { n: 0 }, {});
     const retrying = fakeCore({ ...Object.fromEntries(["handlers", "position", "rows", "lists", "isRetryable", "setAside", "deletionPass", "onPublished", "onClaimLost", "subscriptions"].map((key) => [key, (core as unknown as Record<string, unknown>)[key]])),
       retry: async () => ({ handler: "h", position: 1, event: "x.E", cause: new Error("down") }) });

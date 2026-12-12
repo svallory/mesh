@@ -55,7 +55,7 @@ function fake(mode: "correct" | "no rollback" | "wrong error" | "no commit" | "b
       if (frame?.token.active) {
         const current = frame.token;
         if (mode === "nests separately") return execute(run);
-        if (mode === "rejects nesting") throw new FrameworkError("nested transactions are not supported");
+        if (mode === "rejects nesting") throw new FrameworkError("mesh_transaction_nested", "nested transactions are not supported");
         // Joins the transaction, but hands the call a copy of its operations: composition could not tell it from a new one.
         if (mode === "copies operations") return run({ ...current.tx! });
         // Joins, but lets calls joined from one frame run at the same time.
@@ -82,7 +82,7 @@ function fake(mode: "correct" | "no rollback" | "wrong error" | "no commit" | "b
     // whether a call made here would join.
     refuseIfFailed() { return context.getStore()?.token.active ?? false; },
     async close() {
-      if (pendingCount && mode !== "closes while busy") throw new FrameworkError("transactions pending");
+      if (pendingCount && mode !== "closes while busy") throw new FrameworkError("mesh_usage_wrong_state", "transactions pending");
       closed = true;
     },
   };

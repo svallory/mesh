@@ -495,7 +495,7 @@ describe("the daemon", () => {
 });
 
 describe("event delivery in the daemon", () => {
-  test("a second daemon on the same --db, while the first is alive on this host, exits 1 at once with MESH_DELIVERER_TAKEN", async () => {
+  test("a second daemon on the same --db, while the first is alive on this host, exits 1 at once with mesh_delivery_taken", async () => {
     const { socket, db, dir } = scratch();
     const first = launch([MAIN, "--socket", socket, "--db", db]);
     await first.ready();
@@ -506,7 +506,7 @@ describe("event delivery in the daemon", () => {
     expect(performance.now() - started).toBeLessThan(10_000);
     expect(second.out()).toBe("");
     expect(second.err()).toContain("the engine could not start");
-    expect(second.err()).toContain("MESH_DELIVERER_TAKEN");
+    expect(second.err()).toContain("mesh_delivery_taken");
     // The first one never noticed.
     const client = await connect(socket);
     expect((await client.call("workspace.get", {})).result).toBeDefined();
@@ -574,7 +574,7 @@ describe("event delivery in the daemon", () => {
     const owner: string = (await client.call("workspace.get", {})).result!.owners[0].id;
     const { subscriptionId } = (await client.call("events.subscribe", { actor: owner, caller: "test", after: 0 })).result!;
     await engine.logged(`subscription ${subscriptionId} stopped on its own`);
-    expect(engine.err()).toContain("MESH_SUBSCRIPTION_OVERFLOW");
+    expect(engine.err()).toContain("mesh_subscription_overflow");
     await eventually(() => subscriptionRows(db).length === 0, "the overflowed subscription's row is gone");
     await eventually(() => client.notifications.some((n) => n.method === "events.stopped"), "events.stopped arrived");
     expect(client.notifications.filter((n) => n.params.subscriptionId === subscriptionId)).toEqual([{ method: "events.stopped", params: { subscriptionId, reason: "overflow" } }]);

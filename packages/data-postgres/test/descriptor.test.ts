@@ -28,7 +28,7 @@ describe("postgres({ url })", () => {
   test.each([
     [undefined, "undefined"], [null, "null"], ["postgres://h/d", '"postgres://h/d"'], [{ url: 5 }, '{"url":5}'], [{ url: null }, '{"url":null}'],
   ])("a bad option throws at once (%p)", (options, shown) => {
-    expect(() => postgres(options as never)).toThrow(new FrameworkError(`postgres requires { url }: a postgres:// URL string, or undefined while it is not configured; got ${shown}`));
+    expect(() => postgres(options as never)).toThrow(new FrameworkError("mesh_config_invalid_option", `postgres requires { url }: a postgres:// URL string, or undefined while it is not configured; got ${shown}`));
   });
 
   test("a missing or empty url fails at the first transaction, naming the option, never at construction", async () => {

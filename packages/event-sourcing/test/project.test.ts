@@ -106,7 +106,7 @@ function history(error: unknown, expected: { handler: string; events: string[]; 
   expect(error).toBeInstanceOf(HandlerHistoryError);
   const failure = error as HandlerHistoryError;
   expect({ code: failure.code, retryable: failure.retryable, handler: failure.handler, events: [...failure.events], reason: failure.reason })
-    .toEqual({ code: "MESH_HANDLER_HISTORY", retryable: false, ...expected });
+    .toEqual({ code: "mesh_handler_history", retryable: false, ...expected });
   return failure.message;
 }
 /** A start must leave the claim's generation and every progress row as they were. */
@@ -164,7 +164,7 @@ describe("starting a new project handler", () => {
     } finally { await layer.close(); }
   });
 
-  test("once a row has been deleted, from the beginning fails with MESH_HANDLER_HISTORY and claims nothing; it still fails after a switch to keep all", async () => {
+  test("once a row has been deleted, from the beginning fails with mesh_handler_history and claims nothing; it still fails after a switch to keep all", async () => {
     const layer = await database();
     try {
       await pay(layer, 2);
@@ -225,7 +225,7 @@ describe("the options a project handler is checked for at start", () => {
     return { manifest: { adapter: "custom", capabilities: capabilities as EventBus["manifest"]["capabilities"] }, create: (core, options) => bus.create(core, options) };
   };
 
-  test("a from other than beginning or now is MESH_HANDLER_OPTION", async () => {
+  test("a from other than beginning or now is mesh_handler_option", async () => {
     const layer = await database();
     try {
       for (const [from, shown] of [["later", '"later"'], [3, "3"], [null, "null"]] as const) {
@@ -283,7 +283,7 @@ describe("restarting a project handler that has a progress row", () => {
     } finally { await layer.close(); }
   });
 
-  test("an event added once rows were deleted is MESH_HANDLER_HISTORY; losing an event is not", async () => {
+  test("an event added once rows were deleted is mesh_handler_history; losing an event is not", async () => {
     const layer = await database();
     try {
       await pay(layer, 1);
@@ -297,7 +297,7 @@ describe("restarting a project handler that has a progress row", () => {
     } finally { await layer.close(); }
   });
 
-  test("an added event with a kept row at or below the handler's position is MESH_HANDLER_HISTORY naming the row", async () => {
+  test("an added event with a kept row at or below the handler's position is mesh_handler_history naming the row", async () => {
     const layer = await database();
     try {
       await bind(layer, { project: { totals: recorder([]) } }).deliver();

@@ -2,7 +2,7 @@
 // which makes handlers of the kind `project`: each builds a read model from every event it lists, from the beginning of
 // history unless `from: "now"`. Core runs the kind through its contributed-kind point (`HANDLER_KIND`); this package
 // decides where a project handler starts, refuses a start that would build a read model from part of the history
-// (`MESH_HANDLER_HISTORY`), and records in the progress row's stored kind whether the history it handled is complete.
+// (`mesh_handler_history`), and records in the progress row's stored kind whether the history it handled is complete.
 // It also gives `upcaster(...)` and `upcasters(...)`, which compose per-event upcasting steps into the events module's
 // `upcast`, core's one upcasting point.
 import { DECLARATION, FrameworkError, HANDLER_KIND, HandlerOptionError, MeshError } from "@meshfw/runtime";
@@ -29,13 +29,13 @@ export interface ProjectHandler<E extends object = object> extends Handler<E> {
 export type HistoryReason = "deleted" | "kept-below" | "kind" | "from";
 
 /**
- * `MESH_HANDLER_HISTORY`: a project handler that starts from the beginning of history would build its read model from
+ * `mesh_handler_history`: a project handler that starts from the beginning of history would build its read model from
  * part of that history, so delivery does not start. Raised in the registration transaction, before anything is written;
  * `connect()`, `startDelivery()` or `deliver()` rejects with it. Never retryable: the same start fails the same way until
  * the handler or the database changes.
  */
 export class HandlerHistoryError extends MeshError {
-  readonly code = "MESH_HANDLER_HISTORY";
+  readonly code = "mesh_handler_history";
   declare readonly retryable: false;
   /** The handler that failed to start. */
   readonly handler: string;
@@ -188,11 +188,11 @@ function what(value: unknown): string {
 export function upcaster(event: ListedEvent, ...steps: UpcastStep[]): Upcaster {
   const declaration = typeof event === "function" ? (event as unknown as { [DECLARATION]?: { kind?: unknown; fqn?: unknown } })[DECLARATION] : undefined;
   if (declaration?.kind !== "event" || typeof declaration.fqn !== "string")
-    throw new FrameworkError(`upcaster takes an event's class, as mesh build generates it (upcaster(InvoicePaid, ...steps)), and was given ${what(event)}`);
+    throw new FrameworkError("mesh_usage_invalid_argument", `upcaster takes an event's class, as mesh build generates it (upcaster(InvoicePaid, ...steps)), and was given ${what(event)}`);
   const fqn = declaration.fqn;
   steps.forEach((step, index) => {
     if (typeof step !== "function")
-      throw new FrameworkError(`upcaster(${fqn}): step ${index + 1} is ${what(step)}: each step is a function (payload, stored) => payload`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `upcaster(${fqn}): step ${index + 1} is ${what(step)}: each step is a function (payload, stored) => payload`);
   });
   const result: Upcaster = Object.freeze({ event: fqn, steps: Object.freeze([...steps]) });
   made.add(result);
@@ -208,9 +208,9 @@ export function upcasters(...list: Upcaster[]): (stored: OutboxRow) => unknown {
   const byEvent = new Map<string, readonly UpcastStep[]>();
   list.forEach((item, index) => {
     if (!made.has(item))
-      throw new FrameworkError(`upcasters takes what upcaster(event, ...steps) returns, and was given ${what(item)} as its upcaster ${index + 1}`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `upcasters takes what upcaster(event, ...steps) returns, and was given ${what(item)} as its upcaster ${index + 1}`);
     if (byEvent.has(item.event))
-      throw new FrameworkError(`upcasters lists ${item.event} twice: give each event one upcaster, its steps in order`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `upcasters lists ${item.event} twice: give each event one upcaster, its steps in order`);
     byEvent.set(item.event, item.steps);
   });
   return Object.freeze((stored: OutboxRow): unknown => {
@@ -222,7 +222,7 @@ export function upcasters(...list: Upcaster[]): (stored: OutboxRow) => unknown {
       if (typeof next !== "object" || next === null || Array.isArray(next) || typeof (next as { then?: unknown }).then === "function") {
         // A promise is refused, never awaited: mark it handled so an async step that rejects leaves no unhandled rejection.
         if (typeof next === "object" && next !== null && typeof (next as { then?: unknown }).then === "function") Promise.resolve(next).then(undefined, () => {});
-        throw new FrameworkError(`upcaster(${stored.name}): step ${index + 1} returned ${what(next)} for the row at position ${stored.position}: each step returns the payload, an object`);
+        throw new FrameworkError("mesh_authored_invalid_result", `upcaster(${stored.name}): step ${index + 1} returned ${what(next)} for the row at position ${stored.position}: each step returns the payload, an object`);
       }
       payload = next as Record<string, unknown>;
     });

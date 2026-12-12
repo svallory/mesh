@@ -328,7 +328,7 @@ describe("a contributed kind delivered from several processes", () => {
     } finally { setDeliveryTiming(null); await layer.close(); }
   });
 
-  test("a refusal of that move by the kind stops delivery with MESH_DELIVERER_LOST naming the move, and leaves the former row", async () => {
+  test("a refusal of that move by the kind stops delivery with mesh_delivery_lost naming the move, and leaves the former row", async () => {
     const layer = await database({ multiProcess: true });
     try {
       kind.control.adopt = async () => { throw new Error("the kind refuses the move"); };
@@ -475,7 +475,7 @@ describe("a contributed kind's call chain is quiet until the handler call settle
       try {
         const end = Date.now() + 3000;
         while (stops.length === 0 && Date.now() < end) await new Promise((done) => setTimeout(done, 5));
-        expect((stops[0]!.stopped[0]!.cause as { code?: string }).code).toBe("MESH_FORBIDDEN");
+        expect((stops[0]!.stopped[0]!.cause as { code?: string }).code).toBe("mesh_access_forbidden");
         context = SYSTEM;
         const { resumeHandler } = await import("@meshfw/runtime");
         await resumeHandler(binding as never, "totals");

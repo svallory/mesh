@@ -38,7 +38,7 @@ const PAGE = 100;
  * instead, which only a bus that declares `dead-letters` is handed), then each subscription from its own cursor, then
  * runs the deletion pass. After
  * `start()` a round runs at once, after each commit that published in this process, and every `pollMs`. A handler this
- * process no longer holds (`MESH_HANDLER_LOST`, delivery from several processes) ends for the round and is not reported;
+ * process no longer holds (`mesh_handler_lost`, delivery from several processes) ends for the round and is not reported;
  * the other handlers go on. It declares `multi-process` when `capabilities` lists it.
  */
 export function testBus(options: TestBusOptions = {}): EventBus {
@@ -302,7 +302,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
     const positions = (world: World, name: string) => (world.seen.get(name) ?? []).map((event) => event.position);
     const deliverRejects = async (binding: Binding) => {
       const error = await rejection(() => binding.deliver());
-      assert(error instanceof HandlerStoppedError, `deliver() was to reject with MESH_HANDLER_STOPPED, and ${error === undefined ? "resolved" : `rejected with ${String(error)}`}`);
+      assert(error instanceof HandlerStoppedError, `deliver() was to reject with mesh_handler_stopped, and ${error === undefined ? "resolved" : `rejected with ${String(error)}`}`);
       return error;
     };
 
@@ -422,7 +422,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       const [, renamed] = await world.publish(before, [Alpha, 1], [Beta, 2], [Alpha, 3]);
       const after = world.bind({ handlers: { process: { a: world.recorder("a", [Alpha]), b: world.recorder("b", [Alpha]) } } }, { domain: WITHOUT_BETA });
       const error = await deliverRejects(after);
-      assert(error.stopped.length === 2 && error.stopped.every((s) => s.position === renamed && s.cause instanceof EventUndeclaredError), "every handler stops at the undeclared row with MESH_EVENT_UNDECLARED");
+      assert(error.stopped.length === 2 && error.stopped.every((s) => s.position === renamed && s.cause instanceof EventUndeclaredError), "every handler stops at the undeclared row with mesh_outbox_undeclared_event");
       assert((await world.outbox()).some((row) => row.position === renamed), "the undeclared row was deleted");
       assert(!positions(world, "a").includes(3), "a handler went past the undeclared row");
     });
@@ -586,7 +586,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       assert(JSON.stringify(positions(world, "h")) === "[1,2,3]", `got ${JSON.stringify(positions(world, "h"))}`);
     });
 
-    add("rows(after): a cursor below a delete is MESH_EVENTS_DELETED, one above the highest position MESH_CURSOR_AHEAD", async (world) => {
+    add("rows(after): a cursor below a delete is mesh_outbox_deleted, one above the highest position mesh_outbox_cursor_ahead", async (world) => {
       const errors: unknown[] = [];
       const bus = fakeBus(async (core) => {
         errors.push(await rejection(() => core.rows(0, 10)), await rejection(() => core.rows(99, 10)));
@@ -643,7 +643,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       assert(await rejection(() => binding.deliver()) instanceof FrameworkError, "deliver() on a started binding");
     });
 
-    add("a second delivering binding is MESH_DELIVERER_TAKEN, as is an overlapping deliver(); two awaited one after the other both deliver", async (world) => {
+    add("a second delivering binding is mesh_delivery_taken, as is an overlapping deliver(); two awaited one after the other both deliver", async (world) => {
       const first = world.bind({ handlers: { process: { h: world.recorder("h", [Alpha]) } } });
       const second = world.bind({ handlers: { process: { h: world.recorder("h", [Alpha]) } } });
       await first.deliver();
@@ -692,7 +692,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       await second.deliver();
     });
 
-    add("a replaced deliverer is MESH_DELIVERER_LOST, and neither handles nor deletes afterwards", async (world) => {
+    add("a replaced deliverer is mesh_delivery_lost, and neither handles nor deletes afterwards", async (world) => {
       const binding = world.bind({ handlers: { process: { h: world.recorder("h", [Alpha]) } } });
       const publisher = world.bind({});
       markNoDeliver(publisher);
@@ -774,7 +774,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
 
       // A renewal that never settles (a connection that stopped answering) is counted from when it was issued: once the
       // claim has lapsed it is lost, instead of waiting on the renewal for good while another process may claim.
-      add("a claim renewal outside the queue still unsettled when the claim lapses loses the claim with MESH_DELIVERER_LOST", async (world) => {
+      add("a claim renewal outside the queue still unsettled when the claim lapses loses the claim with mesh_delivery_lost", async (world) => {
         setDeliveryTiming({ renewMs: 30, lapseMs: 300 });
         let hanging = false;
         let calls = 0;
@@ -955,7 +955,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       assert(handlers.length === 1 && handlers[0]!.position === 3 && handlers[0]!.kind === "conformance", `row ${JSON.stringify(handlers)}`);
     });
 
-    add("renamedFrom with no former row starts from now; naming a registered handler, or one former name twice, is MESH_HANDLER_OPTION before any claim", async (world) => {
+    add("renamedFrom with no former row starts from now; naming a registered handler, or one former name twice, is mesh_handler_option before any claim", async (world) => {
       const publisher = world.bind({});
       await world.publish(publisher, [Alpha, 1]);
       const fresh = world.bind({ handlers: { process: { h: world.recorder("h", [Alpha], { renamedFrom: "nobody" }) } } });
@@ -966,15 +966,15 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       const twice = world.bind({ handlers: { process: { a: world.recorder("a", [Alpha], { renamedFrom: "x" }), b: world.recorder("b", [Alpha], { renamedFrom: "x" }) } } });
       for (const binding of [still, twice]) {
         const error = await rejection(() => binding.deliver());
-        assert(error instanceof HandlerOptionError && error.code === "MESH_HANDLER_OPTION", `got ${String(error)}`);
+        assert(error instanceof HandlerOptionError && error.code === "mesh_handler_option", `got ${String(error)}`);
       }
       assert((await world.state()).state.generation === state.generation, "a refused start claimed");
     });
 
-    add("a handler with onFailure: \"skip\" is MESH_HANDLER_OPTION on a bus without dead-letters, before any claim, and is registered on one that declares it", async (world) => {
+    add("a handler with onFailure: \"skip\" is mesh_handler_option on a bus without dead-letters, before any claim, and is registered on one that declares it", async (world) => {
       const skip = () => world.bind({ handlers: { process: { h: world.recorder("h", [Alpha], { onFailure: "skip" as never }) } } }, { bus: testBus({ capabilities: ["ordered-delivery"] }) });
       const error = await rejection(() => skip().deliver());
-      assert(error instanceof HandlerOptionError && error.code === "MESH_HANDLER_OPTION" && error.message.includes("needs the bus's dead-letters"), `without dead-letters: got ${String(error)}`);
+      assert(error instanceof HandlerOptionError && error.code === "mesh_handler_option" && error.message.includes("needs the bus's dead-letters"), `without dead-letters: got ${String(error)}`);
       assert((await world.state()).handlers.length === 0, "a refused handler was registered");
       // The legal neighbours: onFailure "stop", or left out, on the same bus.
       for (const onFailure of ["stop", undefined] as const)
@@ -1145,7 +1145,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
         assert(empty.handled === 0 && empty.failed === null, "a call with nothing set aside resolves with nothing handled");
       });
 
-      add("dead letters: two bindings of one process that start delivery together with a skip handler: one claims, the other is MESH_DELIVERER_TAKEN", async (world) => {
+      add("dead letters: two bindings of one process that start delivery together with a skip handler: one claims, the other is mesh_delivery_taken", async (world) => {
         const module = () => ({ handlers: { process: { h: world.recorder("h", [Alpha], { onFailure: "skip" as never }) } } });
         const first = world.bind(module());
         const second = world.bind(module());
@@ -1157,7 +1157,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
           && taken[0]!.reason instanceof DelivererTakenError && taken[0]!.reason.holder.thisProcess, `got ${JSON.stringify(settled.map((each) => each.status === "fulfilled" ? "started" : String(each.reason)))}`);
       });
 
-      if (!declares.has("multi-process")) for (const kind of ["process", "listen"] as const) add(`dead letters: a ${kind} handler replayed by retryFailed whose claim moves to another process while its body runs: the call rejects with MESH_DELIVERER_LOST and keeps the event it had not removed`, async (world) => {
+      if (!declares.has("multi-process")) for (const kind of ["process", "listen"] as const) add(`dead letters: a ${kind} handler replayed by retryFailed whose claim moves to another process while its body runs: the call rejects with mesh_delivery_lost and keeps the event it had not removed`, async (world) => {
         const fails = new Set<number>();
         let moved = false;
         const binding = world.bind({ handlers: { [kind]: { h: world.recorder("h", [Alpha], { onFailure: "skip" as never, run: async (event) => {
@@ -1176,7 +1176,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
         assert((await failures(world, "h")).length === 2, "both events were to be set aside");
         fails.clear();
         const lost = await rejection(() => retryFailed(binding, "h"));
-        assert(lost instanceof DelivererLostError, `retryFailed was to reject with MESH_DELIVERER_LOST, got ${String(lost)}`);
+        assert(lost instanceof DelivererLostError, `retryFailed was to reject with mesh_delivery_lost, got ${String(lost)}`);
         // A process body commits with the removal it shares a transaction with, and the next event's fence fails; a
         // listen body runs outside, and the transaction that would remove its row is the one fenced.
         const kept = (await failures(world, "h")).map((row) => row.position);
@@ -1237,7 +1237,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
       });
 
       for (const started of [false, true]) {
-        add(`dead letters: a second retryFailed for the same handler while one runs in this process is refused${started ? ", with delivery started; one for another handler is not" : "; one for another handler is MESH_DELIVERER_TAKEN, since the first holds the claim it took for the call"}`, async (world) => {
+        add(`dead letters: a second retryFailed for the same handler while one runs in this process is refused${started ? ", with delivery started; one for another handler is not" : "; one for another handler is mesh_delivery_taken, since the first holds the claim it took for the call"}`, async (world) => {
           let release!: () => void;
           const gate = new Promise<void>((resolve) => { release = resolve; });
           let blocking = false;
@@ -1314,9 +1314,9 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
         const stop = core!.handlers.find((handler) => handler.name === "stop")!;
         const refusals = [
           [() => core!.setAside(stop, row, new Error("x")), 'whose onFailure is "stop"'],
-          [() => core!.setAside(skip, row, new DatabaseBusyError("db", 0)), "MESH_DATABASE_BUSY as the failure"],
-          [() => core!.setAside(skip, row, new DelivererLostError("db", "test")), "MESH_DELIVERER_LOST as the failure"],
-          [() => core!.setAside(skip, row, new HandlerLostError("skip", "taken", 0, "test")), "MESH_HANDLER_LOST as the failure"],
+          [() => core!.setAside(skip, row, new DatabaseBusyError("db", 0)), "mesh_database_busy as the failure"],
+          [() => core!.setAside(skip, row, new DelivererLostError("db", "test")), "mesh_delivery_lost as the failure"],
+          [() => core!.setAside(skip, row, new HandlerLostError("skip", "taken", 0, "test")), "mesh_handler_lost as the failure"],
           [() => core!.setAside(skip, betaRow, new Error("x")), "which does not list it"],
         ] as const;
         for (const [run, text] of refusals) {
@@ -1324,7 +1324,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
           assert(error instanceof FrameworkError && error.message.includes(text), `expected a FrameworkError with ${JSON.stringify(text)}, got ${String(error)}`);
         }
         const undeclared = await rejection(() => core!.setAside(skip, { ...row, name: "conformance.Gone" }, new Error("x")));
-        assert(undeclared instanceof EventUndeclaredError, `an undeclared row was to be MESH_EVENT_UNDECLARED, got ${String(undeclared)}`);
+        assert(undeclared instanceof EventUndeclaredError, `an undeclared row was to be mesh_outbox_undeclared_event, got ${String(undeclared)}`);
         assert((await failures(world, "skip")).length === 0 && (await failures(world, "stop")).length === 0, "a refused set-aside wrote a failure row");
       });
     }
@@ -1629,7 +1629,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
         await lagging.close();
       });
 
-      add("subscribe: MESH_SUBSCRIPTION_OVERFLOW is retryable and keeps the row", async (world) => {
+      add("subscribe: mesh_subscription_overflow is retryable and keeps the row", async (world) => {
         setDeliveryTiming({ maxQueue: 3 });
         const binding = world.bind({});
         let release!: () => void;
@@ -1644,7 +1644,7 @@ export function busConformance(fixture: BusConformanceFixture): Record<string, (
         assert(row && !row.open && row.position === 0, `row ${JSON.stringify(row)}`);
       });
 
-      add("subscribe: a subscription of a deliverer that loses its claim ends with MESH_DELIVERER_LOST", async (world) => {
+      add("subscribe: a subscription of a deliverer that loses its claim ends with mesh_delivery_lost", async (world) => {
         setDeliveryTiming({ renewMs: 30 });
         const binding = world.bind({});
         await start(world, binding);

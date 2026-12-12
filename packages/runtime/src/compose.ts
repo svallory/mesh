@@ -145,7 +145,7 @@ export async function checkUnchanged(operations: DataOperations, since: number, 
   if (writeCount(operations) === since) return;
   const now = await operations.selectByKey(table, key);
   if (now !== undefined && sameValue(now, before)) return;
-  throw new FrameworkError(`${where}: a call made before this action's write ${now === undefined ? "deleted" : "changed"} the row this action is updating (${JSON.stringify(key)}), so this action's checks and steps decided on a stale row. Make the call from a step that runs after the write: run [after=:write]`);
+  throw new FrameworkError("mesh_record_changed", `${where}: a call made before this action's write ${now === undefined ? "deleted" : "changed"} the row this action is updating (${JSON.stringify(key)}), so this action's checks and steps decided on a stale row. Make the call from a step that runs after the write: run [after=:write]`);
 }
 
 /**

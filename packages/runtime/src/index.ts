@@ -20,8 +20,8 @@ export interface EventMetadata {}
  */
 export type ContextArgument = {} extends ActionContext ? [context?: ActionContext] : [context: ActionContext];
 
-export { MeshError, InvalidInputError, NotFoundError, ForbiddenError, FrameworkError, DatabaseBusyError, EventsDeletedError, CursorAheadError, EventUndeclaredError, EventsConfigError, HandlerOptionError, DelivererTakenError, DelivererLostError, HandlerLostError, SubscriptionOverflowError, HandlerStoppedError, PolicyGuardDenial, guardDenialOf } from "./errors.ts";
-export type { ClaimHolder, DatabaseBusyOptions, DatabaseBusyReason, StoppedHandler, DenialReason, Issue, IssueSource, MeshErrorOptions, PolicyCheck, PolicyDenial } from "./errors.ts";
+export { MESH_ERROR_CODES, MeshError, InvalidInputError, NotFoundError, ForbiddenError, FrameworkError, DatabaseBusyError, EventsDeletedError, CursorAheadError, EventUndeclaredError, EventsConfigError, HandlerOptionError, DelivererTakenError, DelivererLostError, HandlerLostError, SubscriptionOverflowError, HandlerStoppedError, PolicyGuardDenial, guardDenialOf } from "./errors.ts";
+export type { ClaimHolder, FrameworkErrorCode, MeshErrorCategory, MeshErrorCode, DatabaseBusyOptions, DatabaseBusyReason, StoppedHandler, DenialReason, Issue, IssueSource, MeshErrorOptions, PolicyCheck, PolicyDenial } from "./errors.ts";
 export { parseInput } from "./input.ts";
 export { DECLARATION, checkFields, fqnOf, type Declaration, type Declared } from "./declarations.ts";
 export { dispatchCommand, type ActionResult, type CommandAction } from "./dispatch.ts";

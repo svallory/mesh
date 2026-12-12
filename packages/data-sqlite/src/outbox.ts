@@ -16,14 +16,14 @@ interface StoredRow {
 
 function json(value: unknown, what: string): string {
   const text = JSON.stringify(value);
-  if (typeof text !== "string") throw new FrameworkError(`An outbox row's ${what} must be JSON; got ${typeof value}`);
+  if (typeof text !== "string") throw new FrameworkError("mesh_outbox_invalid_row", `An outbox row's ${what} must be JSON; got ${typeof value}`);
   return text;
 }
 
 function missingTable(cause: unknown): unknown {
   const message = cause instanceof Error ? cause.message : "";
   return /no such table: (main\.)?(mesh_outbox|sqlite_sequence)/.test(message)
-    ? new FrameworkError("The outbox table mesh_outbox does not exist in this database: prepare the schema with `mesh db push` (or createSchema in a test) after building a project that declares an event", { cause })
+    ? new FrameworkError("mesh_schema_missing", "The outbox table mesh_outbox does not exist in this database: prepare the schema with `mesh db push` (or createSchema in a test) after building a project that declares an event", { cause })
     : cause;
 }
 
@@ -34,13 +34,13 @@ function withTables<T>(statement: () => T): T {
 
 function checkPosition(value: number, what: string, smallest: number): void {
   if (!Number.isSafeInteger(value) || value < smallest) {
-    throw new FrameworkError(`${what} must be an integer of at least ${smallest}; got ${typeof value === "number" ? value : typeof value}`);
+    throw new FrameworkError("mesh_outbox_invalid_row", `${what} must be an integer of at least ${smallest}; got ${typeof value === "number" ? value : typeof value}`);
   }
 }
 
 /** Inserts one row in the running transaction; `AUTOINCREMENT` gives its position, which is never reused. */
 export function appendEvent(client: Database, row: OutboxAppend): number {
-  if (!(row.occurredAt instanceof Date) || Number.isNaN(row.occurredAt.getTime())) throw new FrameworkError("An outbox row's occurredAt must be a valid Date");
+  if (!(row.occurredAt instanceof Date) || Number.isNaN(row.occurredAt.getTime())) throw new FrameworkError("mesh_outbox_invalid_row", "An outbox row's occurredAt must be a valid Date");
   const stored = withTables(() => client.query(
     `INSERT INTO ${OUTBOX_TABLE} (id, name, entity, action, key, caused_by, metadata, occurred_at, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING position`,
   ).get(row.id, row.name, row.entity, row.action, json(row.key, "key"), row.causedBy, json(row.metadata, "metadata"), row.occurredAt.getTime(), json(row.payload, "payload")) as { position: number });
@@ -125,7 +125,7 @@ export function deleteOutboxThrough(client: Database, position: number): number 
               COALESCE((SELECT seq FROM sqlite_sequence WHERE name = '${OUTBOX_TABLE}'), 0) AS highest`,
     ).get() as { deleted_through: number; highest: number };
     if (position > highest) {
-      throw new FrameworkError(`deleteOutboxThrough(${position}) is above the highest outbox position ever assigned, ${highest}: only delivered rows, which have positions, can be deleted`);
+      throw new FrameworkError("mesh_usage_invalid_argument", `deleteOutboxThrough(${position}) is above the highest outbox position ever assigned, ${highest}: only delivered rows, which have positions, can be deleted`);
     }
     if (position <= current) return 0;
     const { changes } = client.query(`DELETE FROM ${OUTBOX_TABLE} WHERE position <= ?`).run(position);

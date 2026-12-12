@@ -9,7 +9,7 @@ export function int8(value: unknown, column: string): number {
   const number = typeof value === "number" ? value : typeof value === "bigint" ? Number(value)
     : typeof value === "string" && /^-?[0-9]+$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isSafeInteger(number)) {
-    throw new FrameworkError(`The column ${column} holds ${String(value)}, which is not an integer JavaScript can hold exactly (at most 2^53 - 1)`);
+    throw new FrameworkError("mesh_database_unsafe_integer", `The column ${column} holds ${String(value)}, which is not an integer JavaScript can hold exactly (at most 2^53 - 1)`);
   }
   return number;
 }

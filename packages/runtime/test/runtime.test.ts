@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import * as runtime from "@meshfw/runtime";
-import { castInput, DatabaseBusyError, ForbiddenError, FrameworkError, InvalidInputError, MeshError, NotFoundError, parseInput } from "@meshfw/runtime";
+import { castInput, DatabaseBusyError, MESH_ERROR_CODES, ForbiddenError, FrameworkError, InvalidInputError, MeshError, NotFoundError, parseInput } from "@meshfw/runtime";
 import type { DataLayer, Issue, PolicyCheck, StandardSchemaV1 } from "@meshfw/runtime";
 import { issueOf } from "../src/input.ts";
 
 const cause = new Error("original");
 const issue = (path: (string | number)[], message: string): Issue => ({ path, message, label: null, code: null, source: null, details: null });
 test.each([
-  [new FrameworkError("misconfigured", { cause }), "FrameworkError", "MESH_FRAMEWORK", "misconfigured"],
-  [new InvalidInputError([issue(["items", 0, "name"], "required"), issue([], "bad input")], { cause }), "InvalidInputError", "MESH_INVALID_INPUT", "items.0.name: required\n(input): bad input"],
-  [new NotFoundError("work.Task", { tenant: "one", id: 2 }, { cause }), "NotFoundError", "MESH_NOT_FOUND", 'Entity work.Task not found for {"tenant":"one","id":2}'],
-  [new ForbiddenError({ entity: "blog.Post", action: "publish", policies: ["owner"], breakdown: [] }, { cause }), "ForbiddenError", "MESH_FORBIDDEN", "blog.Post#publish is forbidden by policy :owner"],
-  [new DatabaseBusyError("/data/app.db", 5000, { cause }), "DatabaseBusyError", "MESH_DATABASE_BUSY", 'The database file "/data/app.db" stayed locked by another connection for 5000 ms, so the call gave up'],
+  [new FrameworkError("mesh_config_invalid_option", "misconfigured", { cause }), "FrameworkError", "mesh_config_invalid_option", "misconfigured"],
+  [new InvalidInputError([issue(["items", 0, "name"], "required"), issue([], "bad input")], { cause }), "InvalidInputError", "mesh_input_invalid", "items.0.name: required\n(input): bad input"],
+  [new NotFoundError("work.Task", { tenant: "one", id: 2 }, { cause }), "NotFoundError", "mesh_record_not_found", 'Entity work.Task not found for {"tenant":"one","id":2}'],
+  [new ForbiddenError({ entity: "blog.Post", action: "publish", policies: ["owner"], breakdown: [] }, { cause }), "ForbiddenError", "mesh_access_forbidden", "blog.Post#publish is forbidden by policy :owner"],
+  [new DatabaseBusyError("/data/app.db", 5000, { cause }), "DatabaseBusyError", "mesh_database_busy", 'The database file "/data/app.db" stayed locked by another connection for 5000 ms, so the call gave up'],
 ] as const)("errors preserve name, code, message, cause and inheritance: %s", (error, name, code, message) => {
   expect(error.name).toBe(name);
   expect(error.code).toBe(code);
@@ -33,7 +33,7 @@ test("DatabaseBusyError defaults to reason locked with no SQLSTATE, so data-sqli
   for (const error of [new DatabaseBusyError("a.db", 5001), new DatabaseBusyError("a.db", 0), new DatabaseBusyError("a.db", 10, { reason: "locked", cause })]) {
     expect(error.reason).toBe("locked");
     expect(error.sqlstate).toBeNull();
-    expect(error.code).toBe("MESH_DATABASE_BUSY");
+    expect(error.code).toBe("mesh_database_busy");
     expect(error.retryable).toBe(true);
   }
   expect(new DatabaseBusyError("a.db", 10, { reason: "locked" }).message).toBe('The database file "a.db" stayed locked by another connection for 10 ms, so the call gave up');
@@ -53,7 +53,7 @@ test.each([
   expect(error.reason).toBe(options.reason);
   expect(error.sqlstate).toBe("sqlstate" in options ? options.sqlstate : null);
   expect(error.retryable).toBe(retryable);
-  expect(error.code).toBe("MESH_DATABASE_BUSY");
+  expect(error.code).toBe("mesh_database_busy");
   expect(error.file).toBe(pg);
   expect(error.waitedMs).toBe(waitedMs);
 });
@@ -66,7 +66,7 @@ test("DatabaseBusyError: an explicit retryable wins over the reason's default, b
 });
 
 test.each([
-  ["FrameworkError", (options?: runtime.MeshErrorOptions) => new FrameworkError("misconfigured", options), false],
+  ["FrameworkError", (options?: runtime.MeshErrorOptions) => new FrameworkError("mesh_config_invalid_option", "misconfigured", options), false],
   ["InvalidInputError", (options?: runtime.MeshErrorOptions) => new InvalidInputError([issue([], "bad")], options), false],
   ["NotFoundError", (options?: runtime.MeshErrorOptions) => new NotFoundError("work.Task", 1, options), false],
   ["ForbiddenError", (options?: runtime.MeshErrorOptions) => new ForbiddenError({ entity: "a.B", action: "c", policies: [], breakdown: [] }, options), false],
@@ -82,10 +82,27 @@ test("a subclass outside Mesh inherits the default of its parent, and may set it
   class Mine extends FrameworkError {}
   class Flaky extends FrameworkError { static override readonly retryableByDefault = true; }
   class Busy extends DatabaseBusyError {}
-  expect(new Mine("x").retryable).toBe(false);
-  expect(new Flaky("x").retryable).toBe(true);
-  expect(new Flaky("x", { retryable: false }).retryable).toBe(false);
+  expect(new Mine("mesh_internal_invariant", "x").retryable).toBe(false);
+  expect(new Flaky("mesh_internal_invariant", "x").retryable).toBe(true);
+  expect(new Flaky("mesh_internal_invariant", "x", { retryable: false }).retryable).toBe(false);
   expect(new Busy("a.db", 1).retryable).toBe(true);
+});
+
+test("an error's category is its code's category in MESH_ERROR_CODES", () => {
+  expect(new DatabaseBusyError("a.db", 0).category).toBe("database");
+  expect(new FrameworkError("mesh_query_invalid", "bad filter").category).toBe("query");
+  expect(new FrameworkError("mesh_transaction_ended", "ended").category).toBe("transaction");
+  expect(new NotFoundError("work.Task", 1).category).toBe(MESH_ERROR_CODES[new NotFoundError("work.Task", 1).code]);
+});
+
+test("every code in MESH_ERROR_CODES is mesh_<category>_<what>, and its second word is its category", () => {
+  const entries = Object.entries(MESH_ERROR_CODES);
+  expect(entries.length).toBeGreaterThan(0);
+  expect(Object.isFrozen(MESH_ERROR_CODES)).toBe(true);
+  for (const [code, category] of entries) {
+    expect(code).toMatch(/^mesh_[a-z]+(_[a-z]+)+$/);
+    expect(code.split("_")[1]).toBe(category);
+  }
 });
 
 test("InvalidInputError copies and freezes its issues array and preserves declared source", () => {
@@ -235,7 +252,7 @@ describe("issueOf", () => {
         { message: "must be at least 1 character", path: ["title"], label: null, code: "too_short", source, details: null },
         issue(["slug"], "Invalid input: expected string"),
       ]);
-      expect((error as InvalidInputError).code).toBe("MESH_INVALID_INPUT");
+      expect((error as InvalidInputError).code).toBe("mesh_input_invalid");
     }
   });
 });

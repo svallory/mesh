@@ -88,7 +88,7 @@ describe("section handlers", () => {
     expect(declaredHandlers({} as EventsModule, BUS, EVENTS, section({}))).toEqual([]);
   });
 
-  test("a module handler and a section handler with one key are MESH_HANDLER_OPTION, naming both sources", () => {
+  test("a module handler and a section handler with one key are mesh_handler_option, naming both sources", () => {
     const module = { handlers: { process: { "billing.Invoice.receipt": plain() } } } as unknown as EventsModule;
     const run = () => declaredHandlers(module, BUS, EVENTS, section({ listen: { "billing.Invoice.receipt": plain() } }));
     expect(run).toThrow(HandlerOptionError);
@@ -100,7 +100,7 @@ describe("section handlers", () => {
     expect(run).toThrow('The listen handler "a.B.c" has the name of a process handler: a handler\'s name is unique across every kind, since it keys the handler\'s progress row (one in a/b.mesh.mx:4:5, one in a/b.mesh.mx:4:5)');
   });
 
-  test("a renamed-from across the two sources that names a registered handler, or that both name, is MESH_HANDLER_OPTION naming the sources", () => {
+  test("a renamed-from across the two sources that names a registered handler, or that both name, is mesh_handler_option naming the sources", () => {
     // A section handler naming a module handler, and a module handler naming a section handler.
     const module = { handlers: { listen: { log: plain() } } } as unknown as EventsModule;
     const naming = () => declaredHandlers(module, BUS, EVENTS, section({ listen: { "billing.Invoice.receipt": { ...plain(), renamedFrom: "log" } } }));

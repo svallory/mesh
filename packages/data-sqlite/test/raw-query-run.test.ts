@@ -233,7 +233,7 @@ describe("the generated #mesh exports query", () => {
   });
 
   test("outside any transaction, after connect(), it runs in a transaction of its own; before connect() it rejects", async () => {
-    await expect(mesh.query`select 1`).rejects.toThrow(new FrameworkError("query was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
+    await expect(mesh.query`select 1`).rejects.toThrow(new FrameworkError("mesh_usage_not_connected", "query was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own"));
     await mesh.connect({ deliver: false });
     try {
       expect(await mesh.query`select ${2} + 3 as n, ${true} as b, ${new Date(5)} as d`).toEqual([{ n: 5, b: 1, d: 5 }]);
@@ -244,14 +244,14 @@ describe("the generated #mesh exports query", () => {
     await withBinding(async (binding) => {
       await binding.run(() => Task.add({ title: "probe", parentId: null }, alice));
       const error = await binding.run(() => Task.read({ load: ["depth"] }, alice)).catch((caught: unknown) => caught);
-      expect(error).toEqual(new FrameworkError(marked("computed :depth of Task")));
+      expect(error).toEqual(new FrameworkError("mesh_usage_wrong_state", marked("computed :depth of Task")));
     });
   });
 
   test("a read policy whose helper makes a raw query throws, naming the policy", async () => {
     await withBinding(async (binding) => {
       const error = await binding.run(() => Task.read({}, { actor: { id: "probe" } })).catch((caught: unknown) => caught);
-      expect(error).toEqual(new FrameworkError(marked("policy :readers of Task")));
+      expect(error).toEqual(new FrameworkError("mesh_usage_wrong_state", marked("policy :readers of Task")));
     });
   });
 

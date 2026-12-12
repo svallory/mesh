@@ -23,10 +23,10 @@ export interface CommandAction {
 export function dispatchCommand(table: Readonly<Record<string, CommandAction>>, command: unknown, context: ActionContext): Promise<unknown> {
   const declaration = (command as { constructor?: { [DECLARATION]?: Declaration } } | null | undefined)?.constructor?.[DECLARATION];
   if (declaration === undefined || declaration.kind !== "command" || !declaration.is(command))
-    return Promise.reject(new FrameworkError("dispatch takes an instance of a command class that `mesh build` generated (`dispatch(new PayInvoice({ ... }), context)`), and this is not one"));
+    return Promise.reject(new FrameworkError("mesh_usage_invalid_argument", "dispatch takes an instance of a command class that `mesh build` generated (`dispatch(new PayInvoice({ ... }), context)`), and this is not one"));
   const answer = Object.hasOwn(table, declaration.fqn) ? table[declaration.fqn] : undefined;
   if (answer === undefined)
-    return Promise.reject(new FrameworkError(`dispatch: no action answers the command ${declaration.fqn}. The \`.mesh/\` folder is out of date, or no action's \`on=\` names the command: run \`mesh build\``));
+    return Promise.reject(new FrameworkError("mesh_generated_mismatch", `dispatch: no action answers the command ${declaration.fqn}. The \`.mesh/\` folder is out of date, or no action's \`on=\` names the command: run \`mesh build\``));
   // The generated `run` calls the entity value synchronously, and the entity value calls `dispatch` in `entity.ts`
   // synchronously, so the marker is up exactly while that call starts: there a quiet call chain (a handler of a kind an
   // extension contributes, ADR-0094) refuses it before the action runs anything.

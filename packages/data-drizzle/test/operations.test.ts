@@ -81,7 +81,7 @@ test("revoked operations reject every method before touching a driver", async ()
   const { commands } = fixture();
   let accesses = 0;
   commands.table = () => { accesses++; return table; };
-  const cause = new FrameworkError("expired");
+  const cause = new FrameworkError("mesh_transaction_ended", "expired");
   const tx = drizzleOperations(commands, () => { throw cause; });
   for (const call of [() => tx.insert(table, row), () => tx.select(table), () => tx.selectByKey(table, { id: 1 }),
     () => tx.updateByKey(table, { id: 1 }, {}), () => tx.deleteByKey(table, { id: 1 })]) {

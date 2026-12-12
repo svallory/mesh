@@ -21,7 +21,7 @@ export function surfaceMethods<C extends ActionContext = ActionContext>(
   options: SurfaceMethodsOptions = {},
 ): MethodTable<C> {
   if (typeof surface !== "object" || surface === null || typeof surface.expose !== "object" || surface.expose === null) {
-    throw new FrameworkError("surfaceMethods needs a surface's manifest, the `surface` a `#mesh/surfaces/<name>` module exports");
+    throw new FrameworkError("mesh_config_invalid_option", "surfaceMethods needs a surface's manifest, the `surface` a `#mesh/surfaces/<name>` module exports");
   }
   const name = options.name ?? byDot;
   const methods = new Map<string, { line: string; method: Method<C> }>();
@@ -31,16 +31,16 @@ export function surfaceMethods<C extends ActionContext = ActionContext>(
       const method: unknown = name(exposed, action);
       if (typeof method !== "string" || method === "") {
         const shown = typeof method === "string" ? JSON.stringify(method) : String(method);
-        throw new FrameworkError(`surfaceMethods: \`name\` must return a non-empty string; it returned ${shown} for ${line}`);
+        throw new FrameworkError("mesh_authored_invalid_result", `surfaceMethods: \`name\` must return a non-empty string; it returned ${shown} for ${line}`);
       }
       if (method.startsWith("rpc.")) {
-        throw new FrameworkError(
+        throw new FrameworkError("mesh_config_invalid_option",
           `surfaceMethods: method name ${method} starts with \`rpc.\`, which JSON-RPC 2.0 reserves for the protocol; rename the expose line or pass \`name\``,
         );
       }
       const taken = methods.get(method);
       if (taken) {
-        throw new FrameworkError(
+        throw new FrameworkError("mesh_config_invalid_option",
           `surfaceMethods: \`name\` gives ${taken.line} and ${line} the one method name \`${method}\`; method names must differ`,
         );
       }

@@ -777,7 +777,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
       runtime.add("InvalidInputError");
       emit(`// lock &${member} (${line}): the caller must have read the stored ${member}; the row is locked, so it cannot change before the write`);
       emit(`if (${lock.step.optional ? `${sent} != null && ` : ""}${sent} !== ${stored})`);
-      emit(`  throw new $InvalidInputError([{ label: "lock", code: "expected-version", path: [${JSON.stringify(lock.field)}], message: ${message}, source: ${source}, details: { ${propertyName(lock.field)}: ${sent}, ${propertyName(`actual${lock.field.slice("expected".length)}`)}: ${stored} } }]);`);
+      emit(`  throw new $InvalidInputError([{ label: "lock", code: "expected_version", path: [${JSON.stringify(lock.field)}], message: ${message}, source: ${source}, details: { ${propertyName(lock.field)}: ${sent}, ${propertyName(`actual${lock.field.slice("expected".length)}`)}: ${stored} } }]);`);
     }
 
     // validate
@@ -860,7 +860,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
                 // A required column cannot take "no value": say which step produced it, with its line, instead of a constraint error from the database.
                 runtime.add("FrameworkError");
                 const where = `${value.position.file}:${value.position.line}:${value.position.column + 1}`;
-                emit(`{ const $value = await ${call(value)}; if ($value === undefined || $value === null) throw new $FrameworkError(${JSON.stringify(`set &${member.name} (${where}) produced no value, and ${column.relation ? `the relationship ${member.name}` : member.name} is required`)}); ${target(column.name)} = $value; }`);
+                emit(`{ const $value = await ${call(value)}; if ($value === undefined || $value === null) throw new $FrameworkError("mesh_authored_invalid_result", ${JSON.stringify(`set &${member.name} (${where}) produced no value, and ${column.relation ? `the relationship ${member.name}` : member.name} is required`)}); ${target(column.name)} = $value; }`);
               }
             } else emit(`${target(column.name)} = ${printValue(value, column, document)};`);
           }
@@ -1007,7 +1007,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
         runtime.add("FrameworkError");
         emit("// the result: the row as the steps after the write left it, read again by key");
         emit(`const $result = await tx.selectByKey(${table}, { ${propertyName(key.name)}: ${read("$stored", key.name)} });`);
-        emit(`if ($result === undefined) throw new $FrameworkError(${JSON.stringify(`${entity.fqn}#${action.name}: a step after the write deleted the row this action returns`)});`);
+        emit(`if ($result === undefined) throw new $FrameworkError("mesh_record_deleted_by_step", ${JSON.stringify(`${entity.fqn}#${action.name}: a step after the write deleted the row this action returns`)});`);
         result = "$result";
       }
     }

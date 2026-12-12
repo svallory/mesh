@@ -70,15 +70,22 @@ function $isDataLayer(value: unknown): value is $DataLayer {
 export async function connect(): $Promise<void> {
   if ($disconnecting) await $disconnecting;
   if ($defaultLayer)
-    throw new $FrameworkError("connect() was called while connected; call disconnect() first");
+    throw new $FrameworkError(
+      "mesh_usage_wrong_state",
+      "connect() was called while connected; call disconnect() first",
+    );
   const { default: config } = await import("../mesh.config");
   const data: unknown = config.data;
   if (!$isDataLayer(data))
     throw new $FrameworkError(
+      "mesh_adapter_contract",
       `The data adapter "${config.data.name}" configured in mesh.config.ts has no run-time half: connect() needs a data layer with transaction(), refuseIfFailed() and close()`,
     );
   if ($defaultLayer)
-    throw new $FrameworkError("connect() was called while connected; call disconnect() first");
+    throw new $FrameworkError(
+      "mesh_usage_wrong_state",
+      "connect() was called while connected; call disconnect() first",
+    );
   // `config` is read as the project wrote it, so a configuration that is not typed with `defineConfig` still binds.
   const binding = bind(data, { seams: (config as { readonly seams?: $Seams }).seams });
   $connectBinding(binding);
@@ -127,6 +134,7 @@ export async function transaction<T>(fn: () => $Promise<T>): $Promise<T> {
   const binding = ($bindingInScope($frame) as Binding | undefined) ?? $defaultBinding;
   if (!binding)
     throw new $FrameworkError(
+      "mesh_usage_not_connected",
       "transaction was called while not connected: call connect() first, or call it inside run() of bind(db) with a data layer of your own",
     );
   return binding.transaction(fn);

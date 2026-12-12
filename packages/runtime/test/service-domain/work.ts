@@ -26,7 +26,7 @@ export function memoryLayer() {
   interface Token { active: boolean; data: Record<string, Row[]>; outbox: OutboxAppend[]; ops: DataOperations; failed?: { cause: unknown } }
   const context = new AsyncLocalStorage<Token>();
   const refusal = (failed: { cause: unknown }) =>
-    new FrameworkError("A call joined a transaction that an earlier joined call failed, so it was refused before it ran: the transaction rolls back", { cause: failed.cause });
+    new FrameworkError("mesh_transaction_aborted", "A call joined a transaction that an earlier joined call failed, so it was refused before it ran: the transaction rolls back", { cause: failed.cause });
   const keyOf = (key: object) => (key as { id: unknown }).id;
   const opsOver = (token: Token): DataOperations => {
     const rows = (table: object) => token.data[(table as Table).name]!;
@@ -73,7 +73,7 @@ export function memoryLayer() {
       token.ops = opsOver(token);
       try {
         const result = await context.run(token, () => run(token.ops));
-        if (token.failed) throw new FrameworkError("The transaction was rolled back: a call joined to it failed, even though the failure was caught", { cause: token.failed.cause });
+        if (token.failed) throw new FrameworkError("mesh_transaction_aborted", "The transaction was rolled back: a call joined to it failed, even though the failure was caught", { cause: token.failed.cause });
         state.committed = token.data;
         state.outbox.push(...token.outbox);
         return result;

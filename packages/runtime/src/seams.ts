@@ -107,7 +107,7 @@ function readOnly(value: unknown): unknown {
   if (value instanceof Date) {
     // A real Date (so it compares and prints as one) whose setters throw: freezing alone does not stop `setTime`.
     const copy = new Date(value.getTime());
-    const refuse = (): never => { throw new FrameworkError("A seam cannot change a date it was handed"); };
+    const refuse = (): never => { throw new FrameworkError("mesh_authored_read_only", "A seam cannot change a date it was handed"); };
     for (const name of Object.getOwnPropertyNames(Date.prototype))
       if (name.startsWith("set")) Object.defineProperty(copy, name, { value: refuse, enumerable: false });
     return Object.freeze(copy);

@@ -18,11 +18,11 @@ import {
  * Delivery from several processes (multi mode; design `notes/architecture/m9-multi-process-design.md`, rules M, P, L, R,
  * S and K): entered when the configured bus declares `multi-process`. There is no single deliverer: each delivering
  * process writes its row in `mesh_delivery_process`, renewed every 5 s; the claim columns of `mesh_outbox_state` hold the
- * nil claim while any such row lives, so a single-mode process meets `MESH_DELIVERER_TAKEN`; and each handler is held by
+ * nil claim while any such row lives, so a single-mode process meets `mesh_delivery_taken`; and each handler is held by
  * one process at a time through its lease, the progress row's `run_id` and `generation`, which every handler transaction
  * checks under the row's lock. A handler's `events` column holds its registered union U(H): every event any build listed
  * for it since the last adoption; a holder never passes a row of an event in U(H) its own list lacks, and yields the
- * handler instead (`MESH_HANDLER_LOST`, reason `"pending"`), so a build that lists it takes the handler over.
+ * handler instead (`mesh_handler_lost`, reason `"pending"`), so a build that lists it takes the handler over.
  */
 
 /** The events this build and the live process rows `others` declare, sorted: what a contributed kind's `firstRow` counts as declared. */
@@ -47,7 +47,7 @@ export function multiOperations(tx: DataOperations | DeliveryOperations): MultiO
   const delivery = operations(tx as DataOperations);
   for (const name of MULTI_OPERATIONS)
     if (typeof (delivery as Partial<MultiOps>)[name] !== "function")
-      throw new FrameworkError(`The data layer's transactions have no ${name}: delivering events from several processes needs a data adapter with the multi-process delivery operations (MultiProcessOperations in @meshfw/runtime)`);
+      throw new FrameworkError("mesh_adapter_contract", `The data layer's transactions have no ${name}: delivering events from several processes needs a data adapter with the multi-process delivery operations (MultiProcessOperations in @meshfw/runtime)`);
   return delivery as MultiOps;
 }
 
@@ -62,7 +62,7 @@ const who = (row: { readonly pid: number | null; readonly host: string | null })
 const keyOf = (events: readonly string[]) => JSON.stringify([...events].sort());
 const union = (a: readonly string[], b: readonly string[]) => Object.freeze([...new Set([...a, ...b])].sort());
 
-/** `MESH_HANDLER_LOST`, reason `"taken"` (rules L3, L7). */
+/** `mesh_handler_lost`, reason `"taken"` (rules L3, L7). */
 function takenError(handler: string, position: number, generation?: number, held?: number): HandlerLostError {
   const at = position > 0 ? ` at position ${position}` : "";
   return new HandlerLostError(handler, "taken", position, generation !== undefined && held !== undefined
@@ -70,7 +70,7 @@ function takenError(handler: string, position: number, generation?: number, held
     : `The handler ${JSON.stringify(handler)} is not held by this process${at}: another process delivers it, or none does until a process takes it over; this process does not deliver it now`);
 }
 
-/** `MESH_HANDLER_LOST`, reason `"pending"` (rule R2(b)). */
+/** `mesh_handler_lost`, reason `"pending"` (rule R2(b)). */
 function pendingError(handler: string, position: number, event: string): HandlerLostError {
   return new HandlerLostError(handler, "pending", position,
     `The handler ${JSON.stringify(handler)} is not delivered by this process from position ${position}: ${event} there is listed by another build of the handler `
@@ -163,7 +163,7 @@ export class MultiClaim implements ClaimStrategy {
   }
 
   /**
-   * Register in one transaction (rules M3, P1, P3, P5, K3, R1, R7): a live single-mode claim is `MESH_DELIVERER_TAKEN`;
+   * Register in one transaction (rules M3, P1, P3, P5, K3, R1, R7): a live single-mode claim is `mesh_delivery_taken`;
    * the nil claim is written at the claim's generation; lapsed process rows are deleted and this process's row written;
    * each handler's union grows by its list (a new handler starts at the highest position, with no holder). Then takes
    * every free lease, one transaction each.
@@ -349,7 +349,7 @@ export class MultiClaim implements ClaimStrategy {
     // The next renewal is due `renewMs` after this one, whatever the lease work below waits for. Scheduled after the
     // lease work, a renewal came `renewMs` plus every lock wait of that work late: a process stalled inside a
     // transaction (paused, swapped out) made the live ones wait on its locks until their own rows lapsed, and they
-    // stopped with MESH_DELIVERER_LOST instead of taking its handlers over.
+    // stopped with mesh_delivery_lost instead of taking its handlers over.
     this.#schedule();
     if (this.#leaseWork) return;
     const work = this.#leases(deliverer.renewedAt + timing.renewMs);
@@ -489,7 +489,7 @@ export class MultiClaim implements ClaimStrategy {
     return !this.deliverer.events.has(row.name) && !this.#known.has(row.name);
   }
 
-  /** A handler core registered and this process does not hold now is `MESH_HANDLER_LOST` (rule L7). */
+  /** A handler core registered and this process does not hold now is `mesh_handler_lost` (rule L7). */
   enter(handler: RegisteredHandler, row: OutboxRow | undefined): void {
     if (!this.#held.has(handler.name)) throw takenError(handler.name, row?.position ?? 0);
   }
@@ -505,7 +505,7 @@ export class MultiClaim implements ClaimStrategy {
         : "the database's claim is no longer the one of several processes, so this process stops delivering");
     }
     const lease = await ops.lockHandlerProgress(handler.name);
-    if (!lease) throw new FrameworkError(`The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
+    if (!lease) throw new FrameworkError("mesh_handler_forgotten", `The handler ${JSON.stringify(handler.name)} has no progress row: it was forgotten while registered`);
     const held = this.#held.get(handler.name);
     if (lease.runId !== RUN_ID || lease.generation !== held) {
       this.#drop(handler.name);
@@ -555,7 +555,7 @@ export class MultiClaim implements ClaimStrategy {
     const either = stored([...new Set([...known, ...unionNow])]);
     if ((await ops.firstOutboxRow(blocked - 1, blocked + 1, [], either)) !== null) throw new UndeclaredBelow(blocked);
     if ((await ops.firstOutboxRow(blocked - 1, blocked + 1, stored(handler.events), either)) !== null)
-      throw new FrameworkError(`runHandler was asked to handle position ${row.position} for the handler ${JSON.stringify(handler.name)}, whose low-water position is ${lease.position}, while the row at ${blocked}, which it lists, is not handled: a bus hands each handler its rows in order and never skips one`);
+      throw new FrameworkError("mesh_adapter_contract", `runHandler was asked to handle position ${row.position} for the handler ${JSON.stringify(handler.name)}, whose low-water position is ${lease.position}, while the row at ${blocked}, which it lists, is not handled: a bus hands each handler its rows in order and never skips one`);
     // A pending row the bus passed on a stale snapshot: yield there.
     let event = "an event";
     for (const name of unionNow) {
@@ -792,13 +792,13 @@ async function openOwnedIn(
   if (row?.open && row.runId !== null && row.runId !== RUN_ID) {
     const owner = (await ops.readProcesses()).find((each) => each.runId === row.runId && !expired(each, state.now));
     if (owner)
-      throw new FrameworkError(`A subscription named ${JSON.stringify(name)} is open in another process (${who(owner)}): two readers acknowledging under one row would pass each other's rows. Close it there, or open another name`);
+      throw new FrameworkError("mesh_delivery_name_in_use", `A subscription named ${JSON.stringify(name)} is open in another process (${who(owner)}): two readers acknowledging under one row would pass each other's rows. Close it there, or open another name`);
   }
   let start: number;
   if (row) {
     // A row written before a rename names the event by its former FQN: the same filter, rewritten below with the new name.
     if (canonicalJson(renamedFilter(row.filter, renamed)) !== canonicalJson(filter))
-      throw new FrameworkError(`The subscription ${JSON.stringify(name)} was opened with the filter ${canonicalJson(filter)}, and its row was reached with ${canonicalJson(row.filter)}: an acknowledged position means something only under its filter. Forget it (forgetSubscription(${JSON.stringify(name)})), then open it with the new filter`);
+      throw new FrameworkError("mesh_subscription_filter_changed", `The subscription ${JSON.stringify(name)} was opened with the filter ${canonicalJson(filter)}, and its row was reached with ${canonicalJson(row.filter)}: an acknowledged position means something only under its filter. Forget it (forgetSubscription(${JSON.stringify(name)})), then open it with the new filter`);
     start = row.position;
   } else {
     start = after ?? state.highest;
@@ -815,7 +815,7 @@ async function openOwnedIn(
 /** `ack`'s transaction in multi mode (rule S3): it goes on only while the row's owner is this process. */
 export async function ackOwned(ops: MultiOps, database: string, name: string, position: number): Promise<number> {
   const row = (await ops.readSubscriptionOwners()).find((each) => each.name === name);
-  if (!row) throw new FrameworkError(`The subscription ${JSON.stringify(name)} has no row: it was forgotten while open`);
+  if (!row) throw new FrameworkError("mesh_subscription_forgotten", `The subscription ${JSON.stringify(name)} has no row: it was forgotten while open`);
   if (row.runId !== RUN_ID) throw new DelivererLostError(database, `another process opened the subscription ${JSON.stringify(name)} since it opened here`);
   if (position <= row.position) return row.position;
   await ops.writeSubscriptionOwner({ name: row.name, position, filter: row.filter, open: row.open, generation: row.generation, runId: row.runId });
@@ -845,24 +845,24 @@ export async function forgetOwned(layer: DataLayer, name: string, kind: "handler
     const handler = kind === "subscription" ? undefined : (await ops.readHandlerLeases()).find((each) => each.name === name);
     const subscription = kind === "handler" ? undefined : (await ops.readSubscriptionOwners()).find((each) => each.name === name);
     if (handler && subscription)
-      throw new FrameworkError(`The name ${JSON.stringify(name)} is held by a handler's progress row and by a subscription's row: forget each from the application, with forgetHandler(${JSON.stringify(name)}) or forgetSubscription(${JSON.stringify(name)})`);
+      throw new FrameworkError("mesh_delivery_name_in_use", `The name ${JSON.stringify(name)} is held by a handler's progress row and by a subscription's row: forget each from the application, with forgetHandler(${JSON.stringify(name)}) or forgetSubscription(${JSON.stringify(name)})`);
     if (handler) {
       const registrant = processes.find((each) => Object.hasOwn(each.handlers, name));
       if (registrant)
-        throw new FrameworkError(cap(`the handler ${JSON.stringify(name)} is registered by a live process (${who(registrant)}), so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart every process first`));
+        throw new FrameworkError("mesh_usage_wrong_state", cap(`the handler ${JSON.stringify(name)} is registered by a live process (${who(registrant)}), so its progress is not dropped. Remove it from the events module or from the handlers section of its entity file (then rebuild) and restart every process first`));
       await ops.deleteHandlerProgress(name);
       return { kind: "handler" as const, name, position: handler.position };
     }
     if (subscription) {
       const owner = subscription.open ? processes.find((each) => each.runId === subscription.runId) : undefined;
       if (owner && owner.runId !== RUN_ID)
-        throw new FrameworkError(cap(`the subscription ${JSON.stringify(name)} is open in a live process (${who(owner)}); close it there first`));
+        throw new FrameworkError("mesh_usage_wrong_state", cap(`the subscription ${JSON.stringify(name)} is open in a live process (${who(owner)}); close it there first`));
       await ops.deleteSubscriptionProgress(name);
       return { kind: "subscription" as const, name, position: subscription.position };
     }
-    if (kind === "handler") throw new FrameworkError(`${what}: no handler named ${JSON.stringify(name)} has a progress row`);
-    if (kind === "subscription") throw new FrameworkError(`${what}: no subscription named ${JSON.stringify(name)} has a row`);
-    throw new FrameworkError(`No handler and no subscription named ${JSON.stringify(name)} has a row in this database`);
+    if (kind === "handler") throw new FrameworkError("mesh_delivery_unknown_name", `${what}: no handler named ${JSON.stringify(name)} has a progress row`);
+    if (kind === "subscription") throw new FrameworkError("mesh_delivery_unknown_name", `${what}: no subscription named ${JSON.stringify(name)} has a row`);
+    throw new FrameworkError("mesh_delivery_unknown_name", `No handler and no subscription named ${JSON.stringify(name)} has a row in this database`);
   });
 }
 
@@ -895,15 +895,15 @@ export async function adoptOwned(layer: DataLayer, name: string, drop: readonly 
     const state = await ops.lockDeliveryState();
     const registrants = live(await ops.readProcesses(), state.now).filter((row) => Object.hasOwn(row.handlers, name));
     if (registrants.length === 0)
-      throw new FrameworkError(cap(`no live process registers the handler ${JSON.stringify(name)}, so there is no list to adopt: if it was removed, drop its progress with \`mesh events forget ${name}\``));
+      throw new FrameworkError("mesh_delivery_unknown_name", cap(`no live process registers the handler ${JSON.stringify(name)}, so there is no list to adopt: if it was removed, drop its progress with \`mesh events forget ${name}\``));
     const row = await ops.lockHandlerProgress(name);
-    if (!row) throw new FrameworkError(cap(`the handler ${JSON.stringify(name)} has no progress row: it was forgotten while registered; restart a process that registers it`));
+    if (!row) throw new FrameworkError("mesh_handler_forgotten", cap(`the handler ${JSON.stringify(name)} has no progress row: it was forgotten while registered; restart a process that registers it`));
     const listedBy = (event: string) => registrants.find((each) => each.handlers[name]!.includes(event));
     for (const event of drop) {
       if (!row.events.includes(event))
-        throw new FrameworkError(prefix + (`${event} is not in the registered union of ${JSON.stringify(name)} (${row.events.join(", ") || "none"}), so there is nothing to drop`));
+        throw new FrameworkError("mesh_usage_invalid_argument", prefix + (`${event} is not in the registered union of ${JSON.stringify(name)} (${row.events.join(", ") || "none"}), so there is nothing to drop`));
       const lister = listedBy(event);
-      if (lister) throw new FrameworkError(prefix + (`${event} is listed for ${JSON.stringify(name)} by a live process (${who(lister)}), so it is not dropped: stop that process first`));
+      if (lister) throw new FrameworkError("mesh_usage_wrong_state", prefix + (`${event} is listed for ${JSON.stringify(name)} by a live process (${who(lister)}), so it is not dropped: stop that process first`));
     }
     const dropped = [...new Set(drop)].sort();
     const union = Object.freeze(row.events.filter((event) => !dropped.includes(event)).sort());
@@ -931,7 +931,7 @@ export async function keepOwned(layer: DataLayer, keep: "until-delivered" | "all
     if (keep === "until-delivered") {
       const keeper = live(await ops.readProcesses(), state.now).find((row) => row.keep === "all");
       if (keeper)
-        throw new FrameworkError(`The process ${who(keeper)} delivers with keep: "all", so the recorded keep stays "all": stop it, or change its configuration, first`);
+        throw new FrameworkError("mesh_usage_wrong_state", `The process ${who(keeper)} delivers with keep: "all", so the recorded keep stays "all": stop it, or change its configuration, first`);
     }
     if (state.keep !== keep) await ops.writeKeep(keep);
     return Object.freeze({ before: state.keep, after: keep });

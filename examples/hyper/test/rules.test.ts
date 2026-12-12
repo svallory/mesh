@@ -1022,7 +1022,7 @@ describe("rules together, and the version rule on the other entities", () => {
     expect(codes(issues)).toEqual(["task.open", "task.unchanged", "expected-version"]);
   }));
 
-  test("expected-version guards Workspace, Collaborator, Membership, Machine and SessionReference, and a write bumps by one", () => within(async (w) => {
+  test("the lock step (expected_version) guards Workspace, Collaborator, Membership, Machine and SessionReference, and a write bumps by one", () => within(async (w) => {
     const workspace = await Workspace.create({ name: "Home" }, as(w.alice));
     const machine = await Machine.register({ name: "laptop" }, as(w.alice));
     const reference = await session(w, "s-1", "desktop");
@@ -1035,7 +1035,7 @@ describe("rules together, and the version rule on the other entities", () => {
     ];
     for (const call of calls) {
       expect((await call(1)).version).toBe(2);
-      expect(codes(await issuesOf(call(1)))).toContain("expected-version");
+      expect(codes(await issuesOf(call(1)))).toContain("expected_version");
     }
   }));
 
@@ -1072,15 +1072,15 @@ describe("rules together, and the version rule on the other entities", () => {
         return Attempt.finish({ id: attempt.id, result: "succeeded", expectedVersion: 1 }, as(w.bot));
       },
     ];
-    for (const call of stale) expect(codes(await issuesOf(call()))).toEqual(["expected-version"]);
+    for (const call of stale) expect(codes(await issuesOf(call()))).toEqual(["expected_version"]);
   }));
 
-  test("expected-version guards Run and Attempt too, and a write bumps by one", () => within(async (w) => {
+  test("the lock step (expected_version) guards Run and Attempt too, and a write bumps by one", () => within(async (w) => {
     const run = await Run.start({ task: w.task.id }, as(w.bot));
-    await refused(Run.cancel({ id: run.id, reason: "stop", expectedVersion: 2 }, as(w.alice)), "expected-version");
+    await refused(Run.cancel({ id: run.id, reason: "stop", expectedVersion: 2 }, as(w.alice)), "expected_version");
     expect((await Run.cancel({ id: run.id, reason: "stop", expectedVersion: 1 }, as(w.alice))).version).toBe(2);
     const attempt = await started(w, await running(w));
-    await refused(Attempt.reportStopped({ id: attempt.id, reason: "x", expectedVersion: attempt.version + 1 }, as(w.bot)), "expected-version");
+    await refused(Attempt.reportStopped({ id: attempt.id, reason: "x", expectedVersion: attempt.version + 1 }, as(w.bot)), "expected_version");
     expect((await Attempt.reportStopped({ id: attempt.id, reason: "x", expectedVersion: attempt.version }, as(w.bot))).version).toBe(attempt.version + 1);
   }));
 });

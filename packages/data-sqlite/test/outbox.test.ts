@@ -248,7 +248,7 @@ describe("data-sqlite's outbox", () => {
     try {
       await createSchema(layer, tables);
       await expect(layer.transaction((tx) => tx.appendEvent!({ ...outboxRow(1), occurredAt: occurredAt as Date })))
-        .rejects.toThrow(new FrameworkError("An outbox row's occurredAt must be a valid Date"));
+        .rejects.toThrow(new FrameworkError("mesh_outbox_invalid_row", "An outbox row's occurredAt must be a valid Date"));
       expect((await layer.readOutbox(0, 10)).rows).toEqual([]);
     } finally { await layer.close(); }
   });

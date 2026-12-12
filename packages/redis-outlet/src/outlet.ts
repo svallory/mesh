@@ -67,31 +67,31 @@ interface Checked {
 /** The options, checked as `localBus` checks its own: each bad one is a `FrameworkError` saying what it is for. */
 function checked(options: RedisOutletOptions | undefined): Checked {
   if (typeof options !== "object" || options === null || Array.isArray(options))
-    throw new FrameworkError(`redisOutlet takes { url, stream, events, maxLength, after, onError }, and was given ${describe(options)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet takes { url, stream, events, maxLength, after, onError }, and was given ${describe(options)}`);
   for (const key of Object.keys(options))
-    if (!OPTION_NAMES.has(key)) throw new FrameworkError(`redisOutlet has no option ${JSON.stringify(key)}; its options are url, stream, events, maxLength, after and onError`);
+    if (!OPTION_NAMES.has(key)) throw new FrameworkError("mesh_config_invalid_option", `redisOutlet has no option ${JSON.stringify(key)}; its options are url, stream, events, maxLength, after and onError`);
   const { url, stream, events, maxLength, after, onError } = options;
-  if (url === undefined) throw new FrameworkError(`redisOutlet: url is the Redis server to send to, such as "redis://localhost:6379", and is missing`);
+  if (url === undefined) throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: url is the Redis server to send to, such as "redis://localhost:6379", and is missing`);
   // The value is never printed: a Redis URL may hold a password.
   if (typeof url !== "string" || !URL.canParse(url))
-    throw new FrameworkError(`redisOutlet: url is the Redis server to send to, such as "redis://localhost:6379", and is ${typeof url === "string" ? "not a URL" : describe(url)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: url is the Redis server to send to, such as "redis://localhost:6379", and is ${typeof url === "string" ? "not a URL" : describe(url)}`);
   if (!REDIS_SCHEMES.has(new URL(url).protocol))
-    throw new FrameworkError(`redisOutlet: url is the Redis server to send to, such as "redis://localhost:6379", and is not a Redis URL: its scheme must be one of ${[...REDIS_SCHEMES].map((scheme) => scheme.slice(0, -1)).join(", ")}`);
-  if (stream === undefined) throw new FrameworkError(`redisOutlet: stream is the key of the Redis stream to send to, such as "billing:events", and is missing`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: url is the Redis server to send to, such as "redis://localhost:6379", and is not a Redis URL: its scheme must be one of ${[...REDIS_SCHEMES].map((scheme) => scheme.slice(0, -1)).join(", ")}`);
+  if (stream === undefined) throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: stream is the key of the Redis stream to send to, such as "billing:events", and is missing`);
   if (typeof stream !== "string" || stream.trim() === "")
-    throw new FrameworkError(`redisOutlet: stream is the key of the Redis stream to send to, such as "billing:events", and is ${describe(stream)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: stream is the key of the Redis stream to send to, such as "billing:events", and is ${describe(stream)}`);
   if (events === undefined)
-    throw new FrameworkError("redisOutlet: events is the list of event FQNs to send, such as surface.publishes of a surface's manifest, and is missing: nothing leaves the application unless it is listed");
+    throw new FrameworkError("mesh_config_invalid_option", "redisOutlet: events is the list of event FQNs to send, such as surface.publishes of a surface's manifest, and is missing: nothing leaves the application unless it is listed");
   if (!Array.isArray(events) || events.length === 0 || events.some((name) => typeof name !== "string" || name === ""))
-    throw new FrameworkError(`redisOutlet: events is the list of event FQNs to send, such as surface.publishes of a surface's manifest, a non-empty array of FQNs, and is ${Array.isArray(events) ? (events.length === 0 ? "empty" : "an array holding something that is not an FQN") : describe(events)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: events is the list of event FQNs to send, such as surface.publishes of a surface's manifest, a non-empty array of FQNs, and is ${Array.isArray(events) ? (events.length === 0 ? "empty" : "an array holding something that is not an FQN") : describe(events)}`);
   if (maxLength === undefined)
-    throw new FrameworkError("redisOutlet: maxLength is the approximate number of entries the stream keeps (XADD MAXLEN ~), a whole number of 1 or more, and is missing: Mesh does not choose how long another system keeps its events");
+    throw new FrameworkError("mesh_config_invalid_option", "redisOutlet: maxLength is the approximate number of entries the stream keeps (XADD MAXLEN ~), a whole number of 1 or more, and is missing: Mesh does not choose how long another system keeps its events");
   if (typeof maxLength !== "number" || !Number.isSafeInteger(maxLength) || maxLength < 1)
-    throw new FrameworkError(`redisOutlet: maxLength is the approximate number of entries the stream keeps (XADD MAXLEN ~), a whole number of 1 or more, and is ${describe(maxLength)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: maxLength is the approximate number of entries the stream keeps (XADD MAXLEN ~), a whole number of 1 or more, and is ${describe(maxLength)}`);
   if (after !== undefined && (typeof after !== "number" || !Number.isSafeInteger(after) || after < 0))
-    throw new FrameworkError(`redisOutlet: after is the position a first open starts from, a whole number, and is ${describe(after)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: after is the position a first open starts from, a whole number, and is ${describe(after)}`);
   if (onError !== undefined && typeof onError !== "function")
-    throw new FrameworkError(`redisOutlet: onError is the function called with each Redis error and with the reason the outlet stopped, and is ${describe(onError)}`);
+    throw new FrameworkError("mesh_config_invalid_option", `redisOutlet: onError is the function called with each Redis error and with the reason the outlet stopped, and is ${describe(onError)}`);
   return { url, stream, events: new Set(events), maxLength, after, onError };
 }
 
@@ -114,7 +114,7 @@ function checkDeclared(binding: Binding, events: ReadonlySet<string>): void {
     if (declared.includes(name)) continue;
     const nearest = [...declared].sort((a, b) => distance(name, a) - distance(name, b))[0];
     const near = nearest !== undefined && distance(name, nearest) <= Math.max(2, Math.floor(name.length / 3)) ? `: did you mean ${nearest}?` : ".";
-    throw new FrameworkError(`redisOutlet: events lists ${JSON.stringify(name)}, which is not a declared event${near} The project declares ${declared.join(", ") || "none"}`);
+    throw new FrameworkError("mesh_outlet_unknown_event", `redisOutlet: events lists ${JSON.stringify(name)}, which is not a declared event${near} The project declares ${declared.join(", ") || "none"}`);
   }
 }
 
@@ -259,7 +259,7 @@ class Outlet {
     try {
       fields = fieldsOf(event);
     } catch (error) {
-      throw new FrameworkError(`redisOutlet: the event ${event.name} at position ${event.position} cannot be written as JSON: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      throw new FrameworkError("mesh_outlet_non_json", `redisOutlet: the event ${event.name} at position ${event.position} cannot be written as JSON: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
     let delay = FIRST_DELAY;
     for (;;) {
@@ -276,7 +276,7 @@ class Outlet {
         const entry = Array.isArray(entries) ? entries[0] : undefined;
         if (entry !== undefined && fieldOf(entry, "id") === event.id) return true;
         const found = entry === undefined ? "missing" : `the event ${fieldOf(entry, "id") ?? "(no id field)"}${fieldOf(entry, "name") ? ` (${fieldOf(entry, "name")})` : ""}`;
-        throw new FrameworkError(`redisOutlet: the stream ${stream} holds entries this outbox did not write (its top id is at or above position ${event.position}, and entry ${id} is ${found}); a restored or reset database, or two applications on one stream key: use a new stream key`);
+        throw new FrameworkError("mesh_outlet_foreign_stream", `redisOutlet: the stream ${stream} holds entries this outbox did not write (its top id is at or above position ${event.position}, and entry ${id} is ${found}); a restored or reset database, or two applications on one stream key: use a new stream key`);
       } catch (error) {
         if (error instanceof FrameworkError) throw error;
         this.#report(error);
@@ -391,7 +391,7 @@ async function connectedClient(url: string, name: string): Promise<RedisClient> 
     return client;
   } catch (cause) {
     client?.close();
-    throw new FrameworkError(`redisOutlet: the Redis server at ${serverOf(url)} did not answer: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    throw new FrameworkError("mesh_outlet_unreachable", `redisOutlet: the Redis server at ${serverOf(url)} did not answer: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
 }
 

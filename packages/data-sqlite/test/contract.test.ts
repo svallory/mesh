@@ -94,7 +94,7 @@ describe("the suite catches adapters that break the contract", () => {
     await broken((layer) => ({
       close: layer.close,
       transaction: (run) => {
-        if (inside.getStore()) throw new FrameworkError("nested transactions are not supported");
+        if (inside.getStore()) throw new FrameworkError("mesh_transaction_nested", "nested transactions are not supported");
         return layer.transaction((tx) => inside.run(true, () => run(tx)));
       },
     }), "nested transaction joins the running one", "nested transactions are not supported");
@@ -160,7 +160,7 @@ describe("the suite catches adapters that break the contract", () => {
       close: layer.close,
       refuseIfFailed: () => {
         const state = joined.getStore();
-        if (refuses && state?.failed) throw new FrameworkError("refused", { cause: state.failed.cause });
+        if (refuses && state?.failed) throw new FrameworkError("mesh_transaction_aborted", "refused", { cause: state.failed.cause });
         return state !== undefined;
       },
       transaction: (run) => {
@@ -170,7 +170,7 @@ describe("the suite catches adapters that break the contract", () => {
           const own: { tx: DataOperations; failed?: { cause: unknown } } = { tx };
           return joined.run(own, async () => {
             const result = await run(tx);
-            if (own.failed) throw new FrameworkError("a joined call failed", { cause: own.failed.cause });
+            if (own.failed) throw new FrameworkError("mesh_transaction_aborted", "a joined call failed", { cause: own.failed.cause });
             return result;
           });
         });
@@ -197,7 +197,7 @@ describe("the suite catches adapters that break the contract", () => {
     return (layer: DataLayer): DataLayer => {
       let failed: { cause: unknown } | undefined;
       const inside = new AsyncLocalStorage<true>();
-      const refusal = () => new FrameworkError("refused", { cause: failed!.cause });
+      const refusal = () => new FrameworkError("mesh_transaction_aborted", "refused", { cause: failed!.cause });
       return {
         close: layer.close,
         refuseIfFailed: () => {

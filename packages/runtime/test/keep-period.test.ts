@@ -89,20 +89,20 @@ const bind = (layer: DataLayer, keep: Keep | undefined, bus: EventBus = testBus(
   bindDomain({ Paid }, layer, { events: { bus, ...(keep === undefined ? {} : { keep }), load: async () => module } }, new AsyncLocalStorage() as never);
 
 describe("bind's check of events.keep", () => {
-  test("a bad period is MESH_EVENTS_CONFIG at bind, with the build's sentence", () => {
+  test("a bad period is mesh_config_events at bind, with the build's sentence", () => {
     const { layer } = fakeLayer(true);
     const error = (() => { try { bind(layer, { days: 0.5 }); } catch (thrown) { return thrown; } })();
     expect(error).toBeInstanceOf(EventsConfigError);
-    expect((error as EventsConfigError).code).toBe("MESH_EVENTS_CONFIG");
+    expect((error as EventsConfigError).code).toBe("mesh_config_events");
     expect((error as Error).message).toBe("`events.keep.days` must be a whole number of days, from 1 to 100000, and is 0.5");
   });
 
-  test("a string that is no keep value is MESH_EVENTS_CONFIG at bind", () => {
+  test("a string that is no keep value is mesh_config_events at bind", () => {
     const { layer } = fakeLayer(true);
     expect(() => bind(layer, "forever" as never)).toThrow(EventsConfigError);
   });
 
-  test("a period on a multi-process bus is MESH_EVENTS_CONFIG at bind", () => {
+  test("a period on a multi-process bus is mesh_config_events at bind", () => {
     const { layer } = fakeLayer(true);
     expect(() => bind(layer, { days: 7 }, MULTI as never)).toThrow("delivers from several processes (multi-process)");
   });

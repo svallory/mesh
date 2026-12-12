@@ -31,7 +31,7 @@ async function withTables<T>(statement: () => Promise<T>, missing = DELIVERY_MIS
   try { return await statement(); }
   catch (cause) {
     const state = sqlstateOf(cause);
-    if (state === "42P01" || state === "42703") throw new FrameworkError(missing, { cause });
+    if (state === "42P01" || state === "42703") throw new FrameworkError("mesh_schema_missing", missing, { cause });
     throw cause;
   }
 }
@@ -158,7 +158,7 @@ export function deliveryOperations(query: Query, sequence: () => Promise<string>
       return row === undefined ? null : int8(row.position, "mesh_outbox.position");
     }),
     deleteOutboxRows: (after, through, names, since, limit) => exec(async () => {
-      if (!Number.isSafeInteger(limit) || limit < 1) throw new FrameworkError(`deleteOutboxRows takes a limit that is a whole number, 1 or more, and was given ${limit}`);
+      if (!Number.isSafeInteger(limit) || limit < 1) throw new FrameworkError("mesh_usage_invalid_argument", `deleteOutboxRows takes a limit that is a whole number, 1 or more, and was given ${limit}`);
       const deleted = await query(
         `DELETE FROM ${OUTBOX_TABLE} WHERE position IN (
            SELECT position FROM ${OUTBOX_TABLE}

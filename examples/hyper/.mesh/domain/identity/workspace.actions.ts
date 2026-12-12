@@ -240,6 +240,7 @@ export function bindWorkspace(
             const $result = await tx.selectByKey(tables.workspaces, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Workspace#create: a step after the write deleted the row this action returns",
               );
             return $result as Workspace;
@@ -332,7 +333,7 @@ export function bindWorkspace(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/identity/workspace.mesh.mx", line: 42, column: 9 },
@@ -411,6 +412,7 @@ export function bindWorkspace(
             const $result = await tx.selectByKey(tables.workspaces, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "identity.Workspace#rename: a step after the write deleted the row this action returns",
               );
             return $result as Workspace;

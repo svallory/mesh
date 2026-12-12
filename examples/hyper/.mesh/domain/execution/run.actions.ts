@@ -256,6 +256,7 @@ export function bindRun(
               const $value = await $expressions["start.step.0.set.startedBy"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &startedBy (src/domain/execution/run.mesh.mx:44:22) produced no value, and the relationship startedBy is required",
                 );
               $changes.startedById = $record.startedById = $value;
@@ -272,6 +273,7 @@ export function bindRun(
               const $value = await $expressions["start.step.0.set.responsible"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &responsible (src/domain/execution/run.mesh.mx:45:24) produced no value, and the relationship responsible is required",
                 );
               $changes.responsibleId = $record.responsibleId = $value;
@@ -398,7 +400,7 @@ export function bindRun(
               throw new $InvalidInputError([
                 {
                   label: "lock",
-                  code: "expected-version",
+                  code: "expected_version",
                   path: ["expectedVersion"],
                   message: `the record changed since it was read: version is ${$before.version}, and the call expected ${parsed.expectedVersion}`,
                   source: { file: "src/domain/execution/run.mesh.mx", line: 56, column: 9 },
@@ -528,6 +530,7 @@ export function bindRun(
               const $value = await $expressions["settle.step.0.set.state"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &state (src/domain/execution/run.mesh.mx:67:18) produced no value, and state is required",
                 );
               $changes.state = $record.state = $value;
@@ -540,6 +543,7 @@ export function bindRun(
               const $value = await $expressions["settle.step.0.set.version"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &version (src/domain/execution/run.mesh.mx:69:20) produced no value, and version is required",
                 );
               $changes.version = $record.version = $value;

@@ -73,7 +73,7 @@ describe("renewProcess on a file database, beside another connection's write loc
     return async () => { release(); await done; };
   };
 
-  test("it waits for the lock until its deadline, then fails with MESH_DATABASE_BUSY", async () => {
+  test("it waits for the lock until its deadline, then fails with mesh_database_busy", async () => {
     const { layer, other } = await opened();
     const release = await hold(other);
     const started = Date.now();

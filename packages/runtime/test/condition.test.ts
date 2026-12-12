@@ -72,7 +72,7 @@ describe("bindCondition", () => {
   });
 
   test("a parameter's helper that throws throws out of the binding", () => {
-    const lit: ConditionLiteral<unknown> = { ...literal(col("done", "boolean")), params: () => { throw new FrameworkError("helper failed"); } };
+    const lit: ConditionLiteral<unknown> = { ...literal(col("done", "boolean")), params: () => { throw new FrameworkError("mesh_authored_invalid_result", "helper failed"); } };
     expect(() => bindCondition(tableOf, lit, {})).toThrow("helper failed");
   });
 

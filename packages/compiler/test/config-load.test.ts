@@ -153,14 +153,14 @@ describe("the events key", () => {
 
   test("not an object", async () => {
     for (const value of ["null", "\"all\"", "[]", "() => ({})"]) {
-      expect(await codes(value), value).toEqual([{ code: "MESH_EVENTS_CONFIG", message: "Configuration field `events` must be an object", fix: "Set events: { bus, load, keep, requires, renamed }; bus is needed once an event is declared" }]);
+      expect(await codes(value), value).toEqual([{ code: "mesh_config_events", message: "Configuration field `events` must be an object", fix: "Set events: { bus, load, keep, requires, renamed }; bus is needed once an event is declared" }]);
     }
   });
 
   test("a keep that is not one of its values", async () => {
     const fix = "Set keep: \"until-delivered\" (the default: a row is deleted once delivered), keep: \"all\" (every row is kept), keep: { days: 30 } (a delivered row is kept 30 days) or keep: { default: \"until-delivered\", events: { \"audit.Viewed\": \"all\" } } (a rule per event)";
     const message = (shown: string) => `\`events.keep\` must be "until-delivered", "all", { days } or { default, events }, and is ${shown}`;
-    expect(await codes("{ keep: \"forever\" }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: message("\"forever\""), fix }]);
+    expect(await codes("{ keep: \"forever\" }")).toEqual([{ code: "mesh_config_events", message: message("\"forever\""), fix }]);
   });
 
   // keepProblem's rules (the days range, the four forms, the per-event form) are pinned in runtime's keep-period and
@@ -182,7 +182,7 @@ describe("the events key", () => {
     const source = await readFile(resolve(root, "mesh.config.ts"), "utf8");
     const line = source.split("\n").findIndex((text) => text.trimStart().startsWith("keep:")) + 1;
     expect(brief(await loadConfig(root))).toEqual([{
-      code: "MESH_EVENTS_CONFIG", line, column: 4,
+      code: "mesh_config_events", line, column: 4,
       message: "`events.keep` is { days: 7 }, and the bus fake delivers from several processes (multi-process), whose recorded keep is \"until-delivered\" or \"all\": a process without the period would delete the rows this one keeps",
       fix: "Set keep: \"until-delivered\" or keep: \"all\", or deliver from one process",
     }]);
@@ -190,7 +190,7 @@ describe("the events key", () => {
 
   test("a load that is not a function", async () => {
     for (const value of ["\"./src/events.ts\"", "{}", "null"]) {
-      expect(await codes(`{ load: ${value} }`), value).toEqual([{ code: "MESH_EVENTS_CONFIG", message: "`events.load` must be a function that imports the events module", fix: "Set load: () => import(\"./src/events.ts\")" }]);
+      expect(await codes(`{ load: ${value} }`), value).toEqual([{ code: "mesh_config_events", message: "`events.load` must be a function that imports the events module", fix: "Set load: () => import(\"./src/events.ts\")" }]);
     }
   });
 
@@ -214,7 +214,7 @@ describe("the events key", () => {
       [`{ manifest: { adapter: "", capabilities: [] }, create() {} }`, "its manifest's adapter must be a non-empty string"],
     ];
     for (const [value, problem] of cases)
-      expect(await codes(`{ bus: ${value} }`), value).toEqual([{ code: "MESH_EVENTS_CONFIG", message: `\`events.bus\` is not a valid event bus: ${problem}`, fix }]);
+      expect(await codes(`{ bus: ${value} }`), value).toEqual([{ code: "mesh_config_events", message: `\`events.bus\` is not a valid event bus: ${problem}`, fix }]);
   });
 
   test("renamed: an object of former FQNs to event names is kept, with the position of its key; {} is legal", async () => {
@@ -241,7 +241,7 @@ describe("the events key", () => {
     expect(built.document).toBeNull();
     // Columns count from 0 (positionAt): the key sits after four spaces.
     expect(built.diagnostics.map(({ code, message, position }) => ({ code, message, file: position?.file, line: position?.line, column: position?.column }))).toEqual([{
-      code: "MESH_EVENTS_CONFIG", file: "mesh.config.ts", line, column: 4,
+      code: "mesh_config_events", file: "mesh.config.ts", line, column: 4,
       message: "`events.renamed` maps \"a.B\" to \"Nope\", which is no declared event; the project declares billing.InvoicePaid",
     }]);
     expect(source.slice(built.diagnostics[0]!.position!.offset)).toStartWith("renamed: {");
@@ -261,29 +261,29 @@ describe("the events key", () => {
     const line = source.split("\n").findIndex((text) => text.trimStart().startsWith("keep:")) + 1;
     expect(built.document).toBeNull();
     expect(built.diagnostics.map(({ code, message, position }) => ({ code, message, file: position?.file, line: position?.line, column: position?.column }))).toEqual([{
-      code: "MESH_EVENTS_CONFIG", file: "mesh.config.ts", line, column: 4,
+      code: "mesh_config_events", file: "mesh.config.ts", line, column: 4,
       message: "`events.keep.events` names \"billing.InvoicePayed\", which is no declared event; the project declares billing.InvoicePaid",
     }]);
   });
 
   test("renamed of the wrong shape: not an object, a value that is no name, an empty key; every problem is reported", async () => {
-    const shape = { code: "MESH_EVENTS_CONFIG", message: "`events.renamed` must be an object from a former event FQN to the event it now is, such as { \"billing.InvoicePaid\": \"finance.InvoicePaid\" }", fix: "Set renamed: { \"<former FQN>\": \"<declared event>\" }" };
+    const shape = { code: "mesh_config_events", message: "`events.renamed` must be an object from a former event FQN to the event it now is, such as { \"billing.InvoicePaid\": \"finance.InvoicePaid\" }", fix: "Set renamed: { \"<former FQN>\": \"<declared event>\" }" };
     for (const value of ["\"billing.InvoicePaid\"", "[]", "null", "new Map()"]) expect(await codes(`{ renamed: ${value} }`), value).toEqual([shape]);
     expect(await codes("{ renamed: { \"billing.InvoicePaid\": 3, \"billing.InvoiceVoided\": \"\", \"\": \"finance.InvoicePaid\", \"ok.Fine\": \"Fine\" } }")).toEqual([
-      { code: "MESH_EVENTS_CONFIG", message: "`events.renamed` maps \"billing.InvoicePaid\" to a number: each value names a declared event", fix: "Write the event's FQN as a string" },
-      { code: "MESH_EVENTS_CONFIG", message: "`events.renamed` maps \"billing.InvoiceVoided\" to an empty string: each value names a declared event", fix: "Write the event's FQN as a string" },
-      { code: "MESH_EVENTS_CONFIG", message: "`events.renamed` has an empty key: each key is a former event FQN, written in full", fix: "Write the former FQN as the key" },
+      { code: "mesh_config_events", message: "`events.renamed` maps \"billing.InvoicePaid\" to a number: each value names a declared event", fix: "Write the event's FQN as a string" },
+      { code: "mesh_config_events", message: "`events.renamed` maps \"billing.InvoiceVoided\" to an empty string: each value names a declared event", fix: "Write the event's FQN as a string" },
+      { code: "mesh_config_events", message: "`events.renamed` has an empty key: each key is a former event FQN, written in full", fix: "Write the former FQN as the key" },
     ]);
   });
 
   test("requires that is not a list of capability names, and any other field is unknown; every problem is reported", async () => {
-    expect(await codes("{ requires: \"replay\" }")).toEqual([{ code: "MESH_EVENTS_CONFIG", message: "`events.requires` must be an array of capability names", fix: expect.stringContaining("Set requires:") }]);
+    expect(await codes("{ requires: \"replay\" }")).toEqual([{ code: "mesh_config_events", message: "`events.requires` must be an array of capability names", fix: expect.stringContaining("Set requires:") }]);
     expect(await codes("{ requires: [\"replay\", \"prune\", \"replay\", 3], retain: 3, keep: \"no\" }")).toEqual([
-      { code: "MESH_EVENTS_CONFIG", message: "`events.requires` lists \"prune\", which is no capability: the bus's are ordered-delivery, replay, subscribe, dead-letters, multi-process, and the data adapter's aggregates, integer-key-fill, joins, upserts, atomic-expressions, gapless-positions, conditions, raw-sql, policy-guards", fix: "Remove it, or correct the name" },
-      { code: "MESH_EVENTS_CONFIG", message: "`events.requires` lists \"replay\" twice", fix: "Remove the second one" },
-      { code: "MESH_EVENTS_CONFIG", message: expect.stringContaining("`events.requires` lists 3, which is no capability"), fix: "Remove it, or correct the name" },
-      { code: "MESH_EVENTS_CONFIG", message: "Unknown field \"retain\" in configuration field `events`; its fields are bus, load, keep, requires and renamed", fix: "Remove the unknown field" },
-      { code: "MESH_EVENTS_CONFIG", message: "`events.keep` must be \"until-delivered\", \"all\", { days } or { default, events }, and is \"no\"", fix: expect.any(String) },
+      { code: "mesh_config_events", message: "`events.requires` lists \"prune\", which is no capability: the bus's are ordered-delivery, replay, subscribe, dead-letters, multi-process, and the data adapter's aggregates, integer-key-fill, joins, upserts, atomic-expressions, gapless-positions, conditions, raw-sql, policy-guards", fix: "Remove it, or correct the name" },
+      { code: "mesh_config_events", message: "`events.requires` lists \"replay\" twice", fix: "Remove the second one" },
+      { code: "mesh_config_events", message: expect.stringContaining("`events.requires` lists 3, which is no capability"), fix: "Remove it, or correct the name" },
+      { code: "mesh_config_events", message: "Unknown field \"retain\" in configuration field `events`; its fields are bus, load, keep, requires and renamed", fix: "Remove the unknown field" },
+      { code: "mesh_config_events", message: "`events.keep` must be \"until-delivered\", \"all\", { days } or { default, events }, and is \"no\"", fix: expect.any(String) },
     ]);
   });
 });

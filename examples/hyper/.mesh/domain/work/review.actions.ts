@@ -257,6 +257,7 @@ export function bindReview(
               const $value = await $expressions["accept.step.0.set.reviewer"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &reviewer (src/domain/work/review.mesh.mx:43:21) produced no value, and the relationship reviewer is required",
                 );
               $changes.reviewerId = $record.reviewerId = $value;
@@ -266,6 +267,7 @@ export function bindReview(
               const $value = await $expressions["accept.step.0.set.ruleApplied"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &ruleApplied (src/domain/work/review.mesh.mx:44:24) produced no value, and ruleApplied is required",
                 );
               $changes.ruleApplied = $record.ruleApplied = $value;
@@ -318,6 +320,7 @@ export function bindReview(
             const $result = await tx.selectByKey(tables.reviews, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Review#accept: a step after the write deleted the row this action returns",
               );
             return $result as Review;
@@ -470,6 +473,7 @@ export function bindReview(
               const $value = await $expressions["return.step.0.set.reviewer"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &reviewer (src/domain/work/review.mesh.mx:66:21) produced no value, and the relationship reviewer is required",
                 );
               $changes.reviewerId = $record.reviewerId = $value;
@@ -479,6 +483,7 @@ export function bindReview(
               const $value = await $expressions["return.step.0.set.ruleApplied"]($s);
               if ($value === undefined || $value === null)
                 throw new $FrameworkError(
+                  "mesh_authored_invalid_result",
                   "set &ruleApplied (src/domain/work/review.mesh.mx:67:24) produced no value, and ruleApplied is required",
                 );
               $changes.ruleApplied = $record.ruleApplied = $value;
@@ -530,6 +535,7 @@ export function bindReview(
             const $result = await tx.selectByKey(tables.reviews, { id: $stored.id });
             if ($result === undefined)
               throw new $FrameworkError(
+                "mesh_record_deleted_by_step",
                 "work.Review#return: a step after the write deleted the row this action returns",
               );
             return $result as Review;

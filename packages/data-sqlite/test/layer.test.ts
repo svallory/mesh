@@ -372,7 +372,7 @@ test("lazy-open failure names the operation and file, retains cause, and permits
   } finally { await layer.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a BEGIN that stays blocked fails with MESH_DATABASE_BUSY naming the file and the wait, and the queue recovers", async () => {
+test("a BEGIN that stays blocked fails with mesh_database_busy naming the file and the wait, and the queue recovers", async () => {
   const dir = mkdtempSync(join(tmpdir(), "mesh-busy-"));
   const file = join(dir, "shared.db");
   const first = sqlite({ file });
@@ -393,7 +393,7 @@ test("a BEGIN that stays blocked fails with MESH_DATABASE_BUSY naming the file a
     ]);
     for (const error of failures) {
       // The error's file and wait fields, and the bound on the wait: busy.test.ts ("a lock held past the wait ...").
-      expect(error.code).toBe("MESH_DATABASE_BUSY");
+      expect(error.code).toBe("mesh_database_busy");
       expect(error.message).toContain(JSON.stringify(file));
       expect(error.message).toContain(`${error.waitedMs} ms`);
       expect(error.cause).toMatchObject({ cause: { code: "SQLITE_BUSY" } });
