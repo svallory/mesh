@@ -1,7 +1,7 @@
 import { attributeTypeInfo, type CommandDeclaration, type EventDeclaration, type ModelDocument } from "@meshfw/model";
 import { conceptImports, type ConceptImport } from "./concepts.ts";
 import type { EmitInput } from "../emit.ts";
-import { classNameOf } from "../../model/class-name.ts";
+import { naming } from "../../model/naming.ts";
 import { globalsImport, type GlobalsImport } from "./globals.ts";
 import { entityFileComment } from "./types.ts";
 import { baseType, conceptsUsed, entityLocal, entityPath, propertyName, valueType } from "./inputs.ts";
@@ -25,8 +25,12 @@ export function declarationsOf(document: EmitInput["document"]): Declaration[] {
 export const declarationFile = (declaration: Pick<Declaration, "kind">): string => `.${declaration.kind}`;
 /** A declaration's generated file below the output directory, without its extension: `domain/billing/invoicePaid.event`. */
 export const declarationPath = (declaration: Declaration): string => `${entityPath(declaration)}${declarationFile(declaration)}`;
-/** The name of the class: the declared name with its first letter in upper case (`invoicePaid` and `invoice_paid` are `InvoicePaid`; `model/class-name.ts`). */
-export const className = (declaration: Pick<Declaration, "name">): string => classNameOf(declaration.name);
+/**
+ * The name of the class: the declared name in the project's `classes` casing (`model/naming.ts`), PascalCase by default
+ * (`invoicePaid` and `invoice_paid` are `InvoicePaid`). The model keeps an event's or a command's name as written, so the
+ * views convert it here, by the rule the front end converts an entity's name by.
+ */
+export const className = (declaration: Pick<Declaration, "name">): string => naming().className(declaration.name);
 /** The local another generated file imports the class under: `$billing$InvoicePaid$class`, by the rule every entity local follows. */
 export const classLocal = (declaration: Pick<Declaration, "module" | "name" | "position">): string => entityLocal({ ...declaration, name: className(declaration) }, "class");
 

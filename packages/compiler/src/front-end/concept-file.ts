@@ -12,6 +12,7 @@
  */
 import type { CustomTag, SpannedIr, TagFileContext, TagFileDiagnostic, TagFileInput, TagFileResult } from "@mxlang/core";
 import { MESH_EXTENSIONS } from "./extensions.ts";
+import { pascalCase } from "../model/casing.ts";
 
 type IrNode = SpannedIr["body"][number];
 type Tag = Extract<IrNode, { kind: "DelegatedTag" }>["tag"];
@@ -56,7 +57,6 @@ export const conceptFileLabel = (path: string): string => {
   const parts = path.replace(/\\/g, "/").split("/");
   return parts.slice(-2).join("/");
 };
-const pascal = (name: string) => name.replace(/^_+/, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join("");
 
 /**
  * The fix for a declared name that is not the file's (R5), offering only names that are themselves legal (R6): write the
@@ -67,7 +67,7 @@ function nameFix(declared: string, tagName: string): string {
   if (PASCAL_CASE.test(tagName))
     return PASCAL_CASE.test(declared) ? `write \`concept :${tagName}\` or rename the file ${file(declared)}` : `write \`concept :${tagName}\``;
   if (PASCAL_CASE.test(declared)) return `rename the file ${file(declared)}`;
-  const fixed = pascal(declared) || pascal(tagName) || "Name";
+  const fixed = pascalCase(declared) || pascalCase(tagName) || "Name";
   return `name the file ${file(fixed)} and write \`concept :${fixed}\``;
 }
 
@@ -94,7 +94,7 @@ export function conceptFileProblems(body: readonly IrNode[], tagName: string, pa
   }
   if (root.name !== "concept") {
     const declared = nameOf(root)?.name;
-    const suggestion = pascal(declared ?? tagName) || "Name";
+    const suggestion = pascalCase(declared ?? tagName) || "Name";
     return [{
       code: "mesh_concept_place",
       message: `${label} is in a \`concepts\` folder, so it declares one concept: move this ${root.name} out of the folder, or write \`concept :${suggestion}\``,
@@ -112,7 +112,7 @@ export function conceptFileProblems(body: readonly IrNode[], tagName: string, pa
       offset: named.offset,
     });
   else if (named && !PASCAL_CASE.test(named.name)) {
-    const fixed = pascal(named.name) || "Name";
+    const fixed = pascalCase(named.name) || "Name";
     problems.push({
       code: "mesh_concept_name",
       message: `concept :${named.name} is not PascalCase: a concept is used as a PascalCase line head (\`${fixed} :price\`), so name the file ${fixed}${MESH_EXTENSIONS[0]} and write \`concept :${fixed}\``,

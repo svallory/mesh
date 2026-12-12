@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ATTRIBUTE_TYPES, type ModelDocument } from "@meshfw/model";
-import { EmitError, buildModel, generateFiles, type EmitInput, type ResolvedConfig } from "@meshfw/compiler";
+import { EmitError, buildModel, generateFiles, withNaming, type EmitInput, type ResolvedConfig } from "@meshfw/compiler";
 import { CORE_TABLES, CORE_TABLE_NAMES, DELIVERY_PROCESS_TABLE, MULTI_PROCESS_CORE, coreTablesFor, type BusCapability } from "@meshfw/runtime";
 import { testBus } from "@meshfw/runtime/testing";
 import build, { SQLITE_COLUMNS, schemaGenerator, schemaView } from "../src/build.ts";
@@ -333,5 +333,25 @@ describe("the multi-process core tables", () => {
     // the letter case is SQLite's, as for the outbox's tables
     const upper = input({ "proc.mesh.mx": clash.replace("mesh_delivery_process", "MESH_DELIVERY_PROCESS"), "paid.mesh.mx": event });
     expect(emitError(() => schemaView(withBus(upper, MULTI))).diagnostic.code).toBe("mesh_schema_duplicate_table");
+  });
+});
+
+// The `columns` casing target (rulings D79, D80): the SQL name of each column takes the project's style, the Drizzle key
+// stays the member's name, so the actions and the run time, which reach a column by its key, are unchanged.
+describe("the columns casing", () => {
+  const source = `entity :Post table="posts"\n  attributes\n    uuid :id primary-key\n    string :publishedTitle\n    string :owner_id\n  actions auto=[:read]\n`;
+  test("snake_case and kebab-case SQL names under the members' keys; the default is the member's name", () => {
+    const columns = (casing?: Record<string, string>) =>
+      withNaming(casing, () => schemaView(input({ "post.mesh.mx": source }))).tables[0]!.columns.map((column) => [column.key, column.nameLiteral]);
+    expect(columns()).toEqual([["id", '"id"'], ["publishedTitle", '"publishedTitle"'], ["owner_id", '"owner_id"']]);
+    expect(columns({ columns: "snake_case" })).toEqual([["id", '"id"'], ["publishedTitle", '"published_title"'], ["owner_id", '"owner_id"']]);
+    expect(columns({ columns: "kebab-case" })).toEqual([["id", '"id"'], ["publishedTitle", '"published-title"'], ["owner_id", '"owner-id"']]);
+    expect(columns({ columns: "camelCase" })).toEqual([["id", '"id"'], ["publishedTitle", '"publishedTitle"'], ["owner_id", '"ownerId"']]);
+  });
+  test("two members the style makes one column are mesh_schema_duplicate_column, by their SQL names", () => {
+    const merged = `entity :Post table="posts"\n  attributes\n    uuid :id primary-key\n    string :ownerId\n    string :owner_id\n  actions auto=[:read]\n`;
+    expect(() => schemaView(input({ "post.mesh.mx": merged }))).not.toThrow();
+    const error = emitError(() => withNaming({ columns: "snake_case" }, () => schemaView(input({ "post.mesh.mx": merged }))));
+    expect(error.diagnostic).toMatchObject({ code: "mesh_schema_duplicate_column", message: expect.stringContaining('"owner_id" and "owner_id"') });
   });
 });

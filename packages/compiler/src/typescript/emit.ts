@@ -2,6 +2,7 @@ import { lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { withNaming } from "../model/naming.ts";
 import { isProjectRelativePath, type Diagnostic, type ModelDocument } from "@meshfw/model";
 import type { ResolvedConfig } from "../config.ts";
 import { errorCode, inside } from "../paths.ts";
@@ -103,7 +104,10 @@ export async function renderGenerator<View extends object>(
   if (!template) throw new Error(`No template "${generator.template}" for generator "${generator.name}"`);
   // One file at a time, in view order, so the first error reported is always the same one.
   const files: GeneratedFile[] = [];
-  for (const { path, view } of generator.views(input)) {
+  // The views are made before the first await, inside the project's naming scope (`model/naming.ts`), so every name they
+  // derive follows its `casing` and no other build's.
+  const views = withNaming(input.config.casing, () => [...generator.views(input)]);
+  for (const { path, view } of views) {
     const rendered = await renderTemplate(template, view, generator.name);
     try {
       files.push({ path, contents: await formatTypescript(rendered) });

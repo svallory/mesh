@@ -78,7 +78,8 @@ import { checkCommands } from "../model/commands.ts";
 import { checkLockRelate } from "../model/lock-relate.ts";
 import { checkPublishSteps } from "../model/publish-steps.ts";
 import { aggregatesOf, resolveAggregates } from "../model/aggregates.ts";
-import { camelNameOf, classNameOf, isClassName } from "../model/class-name.ts";
+import { isClassName } from "../model/casing.ts";
+import { naming, withNaming } from "../model/naming.ts";
 import { computeNeeds } from "../model/needs.ts";
 import { resolveSurfaces, type PendingExposure, type PendingSurface } from "../model/surfaces.ts";
 import { checkServices } from "../model/services.ts";
@@ -300,11 +301,6 @@ function readImports(imports: readonly IrImport[]): {
   const refused = imports.filter((entry) => !kept.has(entry.span.sourceStart)).flatMap((entry) => (entry.names ?? []).map((name) => name.local));
   return { imports: result, problems, refused };
 }
-const snakeCase = (name: string) =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .replace(/([A-Z])([A-Z][a-z])/g, "$1_$2")
-    .toLowerCase();
 
 /**
  * A file's module is its folder path, relative to the domain root, with every
@@ -761,7 +757,7 @@ function ownerSections(
   for (const line of inlineLines) {
     const noun = line.name as "event" | "command";
     const declaration = buildDeclarationBody(line, source, file, diagnostics, module);
-    const className = classNameOf(declaration.name);
+    const className = naming().className(declaration.name);
     const taken = classNames.get(className);
     if (taken !== undefined) {
       fail("mesh_name_duplicate_entity", `Duplicate name ${className} in ${file}: the ${taken} ${className} and the ${noun} ${className} would be one class name ${declaration.fqn}`, line, "rename one");
@@ -780,7 +776,7 @@ function ownerSections(
       if (line.name === noun) {
         const declaration = built.get(line);
         if (!declaration) continue;
-        const className = classNameOf(declaration.name);
+        const className = naming().className(declaration.name);
         const key = `${resolve("/", file)}#${className}`;
         if (seen.has(key)) {
           fail("mesh_name_duplicate_member", `${className} is listed twice in the ${name} section of ${owner}`, line, "remove one");
@@ -1031,11 +1027,11 @@ function buildEntity(
   // is `Todo` and `entity :invoice_line` is `InvoiceLine`. The converted name is the entity's name from here on: its FQN, its
   // default table, what another file imports and what this file names its own entity by. The written name is kept nowhere.
   const written = declaredName(root);
-  const converted = classNameOf(written);
+  const converted = naming().className(written);
   const entity: Entity = {
     name: converted,
     fqn: converted,
-    table: String(opt(root, "table") ?? snakeCase(converted)),
+    table: String(opt(root, "table") ?? naming().table(converted)),
     file,
     module: "",
     imports: [],
@@ -1547,7 +1543,7 @@ function buildEntity(
           name,
           entity: { identifier: written ? referenceText(written) : "", from: target?.ok ? target.from : "" },
           nullable: opt(tag, "nullable") === true,
-          ...(kind === "belongs-to" ? { keyColumn: `${name}Id` } : {}),
+          ...(kind === "belongs-to" ? { keyColumn: naming().foreignKey(name) } : {}),
           ...(inverse !== undefined ? { inverse } : {}),
           ...(writtenLink ? { through: { entity: { identifier: referenceText(writtenLink), from: link?.ok ? link.from : "" } } } : {}),
           position: pos(tag),
@@ -1679,7 +1675,7 @@ function buildEntity(
         }
         const kind = tag.name as ActionType;
         // `on=` answers a command and, with no name written, names the action: the command's class name with its leading run
-        // of capitals lowered (`camelNameOf`, ruling D75: `PayInvoice` names `payInvoice`, `URLImport` names `urlImport`),
+        // of capitals lowered (`naming().action`, the `actions` casing target; by default `PayInvoice` names `payInvoice`, `URLImport` `urlImport`),
         // whatever name this file binds (`notes/spec/events-and-commands.md`, "Answering a command").
         const onAttr = attr(tag, "on");
         const written = onAttr ? writtenReference(nodeOf(onAttr)) : undefined;
@@ -1689,7 +1685,7 @@ function buildEntity(
         const commandClass = answered?.ok && declaredFile(answered.from) ? answered.declared : undefined;
         const writtenName = attr(tag, "name") ? declaredName(tag) : undefined;
         // A name and no `on=` is the one case a contract leaves nothing to say about; with neither, `mesh_name_invalid` has been reported.
-        const actionName = writtenName ?? (commandClass ? camelNameOf(commandClass) : written ? camelNameOf(written.name) : undefined);
+        const actionName = writtenName ?? (commandClass ? naming().action(commandClass) : written ? naming().action(written.name) : undefined);
         if (actionName === undefined) continue;
         const command: Action["command"] = written && onAttr
           ? { identifier: referenceText(written), from: answered?.ok ? answered.from : "", fqn: "", position: at(attrOffset(onAttr)) }
@@ -2235,7 +2231,7 @@ function buildDeclarationBody(
   const name = declaredName(root);
   // The name is PascalCase or is made so (`event :invoicePaid` is the class `InvoicePaid`): no warning about the spelling.
   // `invoice_paid` is the class `InvoicePaid` (`notes/spec/names.md`); a name that makes no identifier (`_1`) is an error.
-  if (!isClassName(classNameOf(name)))
+  if (!isClassName(naming().className(name)))
     fail("mesh_name_invalid", `${root.name === "event" ? "Event" : "Command"} :${name} makes no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter, such as :${root.name === "event" ? "InvoicePaid" : "PayInvoice"}`, root);
   const fields: Field[] = [];
   const names = new Set<string>();
@@ -2271,7 +2267,7 @@ function buildDeclarationBody(
   return {
     name,
     // The FQN carries the generated class's name (`billing.InvoicePaid`), so it is the path and the export one imports.
-    fqn: [...module.split("/").filter(Boolean), classNameOf(name)].join("."),
+    fqn: [...module.split("/").filter(Boolean), naming().className(name)].join("."),
     file,
     module,
     fields,
@@ -2708,6 +2704,12 @@ export function relationshipValueFix(d: Pick<MxDiagnostic, "code" | "message">):
 
 /** Parse with closed MX contracts, then project the static tree without executing it. */
 export function buildModel(project: ProjectDescription): BuildResult {
+  // Every name the build derives (class names, default tables, inverses, actions named after a command, key members, lock
+  // inputs) follows the project's `casing` (`model/naming.ts`).
+  return withNaming(project.casing, () => buildModelIn(project));
+}
+
+function buildModelIn(project: ProjectDescription): BuildResult {
   const diagnostics: Diagnostic[] = [];
   const document: ModelDocument = { entities: [] };
   const rollups: PendingRollup[] = [];
@@ -2836,11 +2838,11 @@ export function buildModel(project: ProjectDescription): BuildResult {
     declaredByPath.set(resolve(rootPath, path.file), {
       kind,
       declares: [
-        ...ofKind.flatMap(named).map((name) => ({ kind, name: kind === "aggregate" || kind === "concept" || kind === "mixin" ? name : classNameOf(name) })),
+        ...ofKind.flatMap(named).map((name) => ({ kind, name: kind === "aggregate" || kind === "concept" || kind === "mixin" ? name : naming().className(name) })),
         ...(kind === "entity" || kind === "aggregate" ? ofKind : []).flatMap((root) =>
           tags(root.children).filter((section) => section.name === "events" || section.name === "commands").flatMap((section) =>
             tags(section.children).filter((line) => line.name === (section.name === "events" ? "event" : "command"))
-              .flatMap((line) => [named(line)].flat().map((name) => ({ kind: line.name as DeclarationKind, name: classNameOf(name) }))))),
+              .flatMap((line) => [named(line)].flat().map((name) => ({ kind: line.name as DeclarationKind, name: naming().className(name) }))))),
       ],
     });
   }
@@ -3106,7 +3108,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     const declared = declaredNames.get(ref);
     if (!ref.from || declared === undefined) return undefined;
     const target = resolve(rootPath, dirname(owner.file), ref.from);
-    return list.find((candidate) => resolve(rootPath, candidate.file) === target && classNameOf(candidate.name) === declared);
+    return list.find((candidate) => resolve(rootPath, candidate.file) === target && naming().className(candidate.name) === declared);
   };
   // The FQN of the command each `on=` resolved to, of each event and command an owner section lists, and of each event a
   // handler's `on=` names.
@@ -3237,7 +3239,7 @@ export function buildModel(project: ProjectDescription): BuildResult {
     targetsOf: publishTargetsOf,
     fqnOf: (entity, target) => {
       const file = resolve(rootPath, dirname(entity.file), target.from);
-      return events.find((event) => resolve(rootPath, event.file) === file && classNameOf(event.name) === target.declared)?.fqn;
+      return events.find((event) => resolve(rootPath, event.file) === file && naming().className(event.name) === target.declared)?.fqn;
     },
     membership: aggregatesOf(document),
     complete: parsedFiles.length === project.files.length,

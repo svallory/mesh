@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { InferSelectModel } from "drizzle-orm";
 import { bigint, boolean, doublePrecision, jsonb, text, timestamp, pgTable } from "drizzle-orm/pg-core";
 import { ATTRIBUTE_TYPES, type ModelDocument } from "@meshfw/model";
-import { EmitError, buildModel, generateFiles, type EmitInput, type ResolvedConfig } from "@meshfw/compiler";
+import { EmitError, buildModel, generateFiles, withNaming, type EmitInput, type ResolvedConfig } from "@meshfw/compiler";
 import build, { POSTGRES_COLUMNS, schemaGenerator, schemaView } from "../src/build.ts";
 import { truncatedName } from "../src/identifiers.ts";
 import type { BusCapability } from "@meshfw/runtime";
@@ -384,5 +384,22 @@ describe("the multi-process core tables", () => {
     // Postgres compares names exactly: another letter case is another table, even in a multi-process project
     const upper = input({ "proc.mesh.mx": clash.replace("mesh_delivery_process", "MESH_DELIVERY_PROCESS"), "paid.mesh.mx": event });
     expect(schemaView(withBus(upper, MULTI)).tables.map((table) => table.entity)).toContain("Proc");
+  });
+});
+
+// The `columns` casing target (rulings D79, D80): the SQL name takes the project's style and the key stays the member's;
+// the unique constraint Drizzle names is built from the SQL name, so its length check measures that.
+describe("the columns casing", () => {
+  test("snake_case SQL names under the members' keys, and a merged pair is mesh_schema_duplicate_column", () => {
+    const view = withNaming({ columns: "snake_case" }, () => schemaView(input({ "post.mesh.mx": entity("Post", "posts", "    string :publishedTitle unique\n") })));
+    expect(view.tables[0]!.columns.map((column) => [column.key, column.nameLiteral])).toEqual([["id", '"id"'], ["publishedTitle", '"published_title"']]);
+    // 28 + 1 + 27 + 7 = 63 bytes as written; the snake_case column is 4 bytes longer, so only that is refused.
+    const table = "t".repeat(28);
+    const longEntity = entity("Post", table, "    string :longAttributeNameForTesting unique\n");
+    expect(() => schemaView(input({ "post.mesh.mx": longEntity }))).not.toThrow();
+    const long = withNaming({ columns: "snake_case" }, () => emitError(() => schemaView(input({ "post.mesh.mx": longEntity }))));
+    expect(long.diagnostic.message).toContain(`"${table}_long_attribute_name_for_testing_unique", 67 bytes`);
+    const error = withNaming({ columns: "snake_case" }, () => emitError(() => schemaView(input({ "post.mesh.mx": entity("Post", "posts", "    string :ownerId\n    string :owner_id\n") }))));
+    expect(error.diagnostic).toMatchObject({ code: "mesh_schema_duplicate_column", message: '"owner_id" and "owner_id" in entity Post are the same Postgres column' });
   });
 });

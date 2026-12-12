@@ -1,4 +1,4 @@
-import { camelNameOf } from "../model/class-name.ts";
+import { naming } from "../model/naming.ts";
 import { includerTagger } from "../model/includers.ts";
 import { dirname, resolve } from "node:path";
 import type { Diagnostic, Entity, ModelDocument, Relationship, SourcePosition, Through } from "@meshfw/model";
@@ -74,7 +74,7 @@ export function resolveRelationships(
     if (candidates.length === 0) {
       // A belongs-to of the holder whose entity is unknown may have been meant to point here; its own error is reported.
       if (holder.relationships.some((other) => other.kind === "belongs-to" && !targetOf(holder, other))) return undefined;
-      const back = camelNameOf(entity.name);
+      const back = naming().inverse(entity.name);
       fail(
         "mesh_relationship_no_inverse",
         through
@@ -87,7 +87,7 @@ export function resolveRelationships(
     }
     // The ladder: one candidate is the one; of several, the one named after this entity (Collaborator's
     // `memberships` follows Membership's `collaborator`); otherwise the author must say.
-    const namedAfterEntity = names.find((name) => name === camelNameOf(entity.name));
+    const namedAfterEntity = names.find((name) => name === naming().inverse(entity.name));
     if (candidates.length === 1) relation.inverse = names[0]!;
     else if (namedAfterEntity !== undefined) relation.inverse = namedAfterEntity;
     else if (relation.kind === "has-many")
@@ -131,7 +131,7 @@ export function resolveRelationships(
     const position = throughPositions.get(relation) ?? relation.position;
     if (candidates.length === 0) {
       const taken = new Set([...link.attributes, ...link.relationships, ...link.computed].map((member) => member.name));
-      let name = camelNameOf(far.name);
+      let name = naming().inverse(far.name);
       if (taken.has(name)) {
         let n = 2;
         while (taken.has(`${name}${n}`)) n++;

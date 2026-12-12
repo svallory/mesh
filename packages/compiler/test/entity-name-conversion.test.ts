@@ -1,5 +1,5 @@
 // An entity's name may be written in any casing (`notes/spec/names.md`, ADR-0086's CMP-28 amendment): Mesh converts it as it
-// converts an event's or a command's (`classNameOf`: the first letter is upper case, each `_` is dropped and the letter after
+// converts an event's or a command's (`pascalCase` in `model/casing.ts`, the `classes` default: the first letter is upper case, each `_` is dropped and the letter after
 // it is upper case), and the converted name is the entity's name everywhere: `Entity.name`, the FQN, the default table, the
 // name another file imports and the name the entity's own file relates to itself by. Casing is never an error;
 // `mesh_name_entity` reports only a name that converts to no identifier. What `mesh build` generates from such a name, type

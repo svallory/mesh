@@ -1,3 +1,4 @@
+import { naming } from "../../model/naming.ts";
 import { posix, relative } from "node:path";
 import type { ConceptDeclaration, Entity, Service, SourcePosition } from "@meshfw/model";
 import { emitError } from "../emit-error.ts";
@@ -9,7 +10,7 @@ import { className, declarationFile, declarationsOf, type Declaration } from "./
 import { conceptFile, conceptSchemaName, conceptTypeName, conceptsOf } from "./concepts.ts";
 import { orderedServices } from "../emitters/services.ts";
 import { serviceInputTypes } from "./services.ts";
-import { DOMAIN_FOLDER, entityInputs, entitySegment, filterTypeName, hasRead, modulePath, moduleSpecifier, namespaceName, sortTypeName, typeName } from "./inputs.ts";
+import { DOMAIN_FOLDER, entityInputs, entitySegment, filterTypeName, hasRead, modulePath, moduleSpecifier, namespaceName, sortTypeName, typeName, classTypeName, entityType } from "./inputs.ts";
 
 /**
  * What `module.ts.jig` renders: a barrel, `.mesh/domain/<path>/index.ts`, one per folder of the domain that holds an
@@ -174,12 +175,12 @@ export function moduleView(input: EmitInput, module: string, entities: readonly 
   };
   const exported: ModuleEntity[] = [];
   for (const entity of entities) {
-    const record = typeName(entity.name, entity.position);
+    const record = classTypeName(entity);
     const types = [
       ...entityInputs(entity, document).map((i) => i.name),
       ...(hasRead(entity) ? [filterTypeName(entity), sortTypeName(entity)] : []),
-      ...(hasLoader(entity) ? [`${record}Loadable`, `${record}With`, `${record}LoadNames`, `${record}LoadArg`] : []),
-      ...(hasTxLoadable(entity) ? [`${record}TxLoadable`, `${record}TxWith`] : []),
+      ...(hasLoader(entity) ? ["Loadable", "With", "LoadNames", "LoadArg"].map((suffix) => entityType(entity, suffix)) : []),
+      ...(hasTxLoadable(entity) ? ["TxLoadable", "TxWith"].map((suffix) => entityType(entity, suffix)) : []),
     ];
     claim(record, `entity ${entity.fqn}`, entity.position);
     for (const type of types) claim(type, `the type ${type} of entity ${entity.fqn}`, entity.position);
@@ -210,7 +211,7 @@ export function moduleView(input: EmitInput, module: string, entities: readonly 
     return { name, schema, fromLiteral: JSON.stringify(conceptFile(concept)) };
   });
   const exportedServices = services.map((service): ModuleService => {
-    const name = typeName(service.name, service.position);
+    const name = classTypeName(service);
     claim(name, `service ${service.fqn}`, service.position);
     const types = serviceInputTypes(service);
     for (const type of types) claim(type, `the type ${type} of service ${service.fqn}`, service.position);
@@ -226,7 +227,7 @@ export function moduleView(input: EmitInput, module: string, entities: readonly 
     const segment = child.module.slice(child.module.lastIndexOf("/") + 1);
     const name = namespaceName(segment);
     claim(name, `the folder ${folderName(child.module)}`, child.position);
-    return { name, fromLiteral: JSON.stringify(`./${segment}/index`) };
+    return { name, fromLiteral: JSON.stringify(`./${naming().folder(segment)}/index`) };
   });
   return {
     module,

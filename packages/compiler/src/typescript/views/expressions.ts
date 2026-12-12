@@ -15,7 +15,7 @@ import { projectLib } from "../../project-lib.ts";
 import { hasLoader } from "./load.ts";
 import { entityFileComment } from "./types.ts";
 import { classLocal, className, declarationFile, declarationsOf, type Declaration } from "./declarations.ts";
-import { callerComputed, effectiveActions, entityInputs, entityLocal, entityPath, entitySegment, hasRead, typeName } from "./inputs.ts";
+import { callerComputed, effectiveActions, entityInputs, entityLocal, entityPath, entitySegment, hasRead, typeName, classTypeName, entityType } from "./inputs.ts";
 
 /**
  * What `expressions.ts.jig` renders for one entity: every expression in its entity file as
@@ -281,7 +281,7 @@ export function hasExpressions(entity: Entity): boolean {
 }
 
 export function expressionsView({ document, config }: EmitInput, entity: Entity, generatedPath: string): ExpressionsView {
-  const recordName = typeName(entity.name, entity.position);
+  const recordName = classTypeName(entity);
   // Every module-level name the file takes from generated code is a `$` local: Mesh's own imports have
   // one `$`, and the entity's own types and scopes, like the entity values it imports, are `entityLocal`s. The only
   // names without one are the entity file's helper imports, which cannot start with `$`.
@@ -408,7 +408,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     const classes = eventNamespaces.get(name) ?? [];
     const members = namespaceTargets.get(name) ?? [];
     if (classes.length || members.length) {
-      const named = (local: (target: Entity) => string) => members.map((target) => `${typeName(target.name, target.position)}: ${local(target)}`);
+      const named = (local: (target: Entity) => string) => members.map((target) => `${classTypeName(target)}: ${local(target)}`);
       return {
         value: `{ ${[...named((target) => entityLocal(target, "value")), ...classes.map((target) => `${className(target)}: ${classLocal(target)}`)].join(", ")} }`,
         type: `{ ${[...named((target) => entityLocal(target, "ReadOnly")), ...classes.map((target) => `${className(target)}: typeof ${classLocal(target)}`)].map((member) => `readonly ${member}`).join("; ")} }`,
@@ -569,7 +569,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
       if (!valued.has(name) && target === entity) continue;
       let from = relative(dirname(entityPath(entity)), `${entityPath(target)}.actions`).replace(/\\/g, "/");
       if (!from.startsWith(".")) from = `./${from}`;
-      const exported = typeName(target.name, target.position);
+      const exported = classTypeName(target);
       const [value, type, record] = [entityLocal(target, "value"), entityLocal(target, "ReadOnly"), entityLocal(target, "Record")];
       const entry = entityFrom.get(from) ?? { names: new Set<string>(), value: false };
       if (valued.has(name)) { entry.names.add(`${exported} as ${value}`).add(`type $ReadOnly as ${type}`); entry.value = true; }
@@ -637,7 +637,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     typesFromLiteral: JSON.stringify(`./${entitySegment(entity)}.types`),
     typeImports: [
       `${recordName} as ${recordLocal}`,
-      ...(loaded ? [`${recordName}Loaded as ${selfType}`] : []),
+      ...(loaded ? [`${entityType(entity, "Loaded")} as ${selfType}`] : []),
       ...[...usedInputs].sort().map((name) => `${name} as ${entityLocal(entity, name)}`),
     ],
     meshImports: [...new Set([...meshValues, ...meshTypes])].sort()
@@ -657,7 +657,7 @@ export function expressionsView({ document, config }: EmitInput, entity: Entity,
     entityNamespaces: [...namespaceTypes].sort().map((name) => ({
       name,
       members: [
-        ...(namespaceTargets.get(name) ?? []).map((target) => `export type ${typeName(target.name, target.position)} = ${entityLocal(target, "Record")};`),
+        ...(namespaceTargets.get(name) ?? []).map((target) => `export type ${classTypeName(target)} = ${entityLocal(target, "Record")};`),
         ...(eventNamespaces.get(name) ?? []).map((target) => `export type ${className(target)} = ${classLocal(target)};`),
       ].join(" "),
     })),

@@ -1,5 +1,5 @@
 import { relative } from "node:path";
-import { EmitError, conceptTypeImport, type EmitInput } from "@meshfw/compiler";
+import { EmitError, conceptTypeImport, naming, type EmitInput } from "@meshfw/compiler";
 import type { Attribute, AttributeType, Entity, ModelDocument, SourcePosition } from "@meshfw/model";
 import { sqliteNameKey, sqliteNameProblem } from "./identifiers.ts";
 import { DELIVERY_PROCESS_TABLE, coreTablesFor, type CoreColumnType, type CoreTable } from "@meshfw/runtime";
@@ -44,7 +44,7 @@ export interface ColumnView {
   readonly key: string;
   /** The `drizzle-orm/sqlite-core` builder: `text`, `integer` or `real`. */
   readonly builder: string;
-  /** The SQL column name (the attribute name) as a string literal. */
+  /** The SQL column name as a string literal: the attribute name in the project's `columns` casing (`naming().column`), the name as written by default. */
   readonly nameLiteral: string;
   /** The builder's options object as printed, e.g. `{ mode: "boolean" }`, or `null` when it takes none. */
   readonly options: string | null;
@@ -99,12 +99,12 @@ function fail(code: string, message: string, position: SourcePosition, fix: stri
 /** A concept member is one JSON value (ADR-0092), stored as a `json` attribute is and typed with the concept's type. */
 const CONCEPT_COLUMN = { builder: "text", options: '{ mode: "json" }' } as const;
 
-function column(name: string, type: AttributeType, nullable: boolean, primaryKey: boolean, values: readonly string[], unique = false): ColumnView {
+function column(name: string, type: AttributeType, nullable: boolean, primaryKey: boolean, values: readonly string[], unique = false, sqlName = name): ColumnView {
   const { builder, options } = SQLITE_COLUMNS[type];
   return {
     key: propertyKey(name),
     builder,
-    nameLiteral: JSON.stringify(name),
+    nameLiteral: JSON.stringify(sqlName),
     options: options === "enum" ? `{ enum: ${JSON.stringify(values)} }` : options,
     notNull: !nullable,
     primaryKey,
@@ -116,7 +116,7 @@ function column(name: string, type: AttributeType, nullable: boolean, primaryKey
 
 /** The column of a concept member: `text(name, { mode: "json" }).$type<local>()`. */
 function conceptColumn(attribute: Attribute, local: string): ColumnView {
-  return { ...column(attribute.name, "json", attribute.nullable, false, []), ...CONCEPT_COLUMN, typeArgument: local };
+  return { ...column(attribute.name, "json", attribute.nullable, false, [], false, naming().column(attribute.name)), ...CONCEPT_COLUMN, typeArgument: local };
 }
 
 // Core's column types must stay attribute types, so each maps through `SQLITE_COLUMNS` as an attribute would.
@@ -156,14 +156,14 @@ function tableView(entity: Entity, conceptLocalOf: (fqn: string) => string): Tab
   };
   for (const attribute of entity.attributes) {
     if (attribute.type === "concept") {
-      add(attribute.name, attribute.position, conceptColumn(attribute, conceptLocalOf(attribute.concept!)));
+      add(naming().column(attribute.name), attribute.position, conceptColumn(attribute, conceptLocalOf(attribute.concept!)));
       continue;
     }
-    add(attribute.name, attribute.position, column(attribute.name, attribute.type, attribute.nullable, attribute.primaryKey,
-      (attribute.values ?? []).map((atom) => atom.value), attribute.unique));
+    add(naming().column(attribute.name), attribute.position, column(attribute.name, attribute.type, attribute.nullable, attribute.primaryKey,
+      (attribute.values ?? []).map((atom) => atom.value), attribute.unique, naming().column(attribute.name)));
   }
   for (const relation of entity.relationships) {
-    if (relation.keyColumn) add(relation.keyColumn, relation.position, column(relation.keyColumn, relation.keyType ?? "string", relation.nullable, false, []));
+    if (relation.keyColumn) add(naming().column(relation.keyColumn), relation.position, column(relation.keyColumn, relation.keyType ?? "string", relation.nullable, false, [], false, naming().column(relation.keyColumn)));
   }
   return { entity: entity.name, key: propertyKey(entity.table), nameLiteral: JSON.stringify(entity.table), columns };
 }

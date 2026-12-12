@@ -37,7 +37,7 @@ export { uuidv7 } from "./uuid.ts";
 export { CORE_TABLES, CORE_TABLE_NAMES, DELIVERY_PROCESS_TABLE, FAILURES_TABLE, HANDLER_PROGRESS_TABLE, MULTI_PROCESS_CORE, OUTBOX_STATE_TABLE, OUTBOX_TABLE, SUBSCRIPTION_PROGRESS_TABLE, coreTablesFor } from "./core-tables.ts";
 export type { CoreColumn, CoreColumnType, CoreTable } from "./core-tables.ts";
 export type { DataAdapter } from "./data-adapter.ts";
-export { defineConfig, type MeshConfig, type ExtensionDescriptor, type EsTarget, type TypeScriptConfig } from "./config.ts";
+export { defineConfig, type MeshConfig, type ExtensionDescriptor, type EsTarget, type TypeScriptConfig, type CaseStyle, type IdentifierCaseStyle, type CasingConfig } from "./config.ts";
 export { expr, pinClock, rescope, scope, systemClock } from "./expr.ts";
 export { checkScope, runCheck } from "./lifecycle.ts";
 export { authorizer, type Authorizer, type PolicyCheckSpec, type PolicySpec } from "./policy.ts";

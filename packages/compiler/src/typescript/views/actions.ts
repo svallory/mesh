@@ -12,7 +12,7 @@ import type { EmitInput } from "../emit.ts";
 import { expressionIds, policySpecs } from "./expressions.ts";
 import { globalAlias, globalsImport, withoutStrings, type GlobalsImport } from "./globals.ts";
 import { hasLoader, loaderName } from "./load.ts";
-import { callerComputed, effectiveActions, queryColumns, entityInputs, entityLocal, entityPath, entitySegment, loadGenerics, propertyName, takesLoad, typeName, type PlannedInput } from "./inputs.ts";
+import { callerComputed, effectiveActions, queryColumns, entityInputs, entityLocal, entityPath, entitySegment, loadGenerics, propertyName, takesLoad, typeName, type PlannedInput, classTypeName, entityType, entityFunction } from "./inputs.ts";
 import { entityFileComment, txLoadTypes } from "./types.ts";
 import { dataCapabilities, destroyStrategy } from "../strategy.ts";
 
@@ -364,7 +364,7 @@ function createHead(lines: readonly { column: string; value: string }[], pending
 
 /** The actions view of one entity. Pure and synchronous; a model it cannot render is an `EmitError`. */
 export function actionsView({ document, config }: EmitInput, entity: Entity): ActionsView {
-  const recordName = typeName(entity.name, entity.position);
+  const recordName = classTypeName(entity);
   const key = entity.attributes.find((a) => a.primaryKey)!;
   const inputs = entityInputs(entity, document);
   const actions = effectiveActions(entity);
@@ -452,13 +452,13 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
       const { inputType, generics, returnType } = methodSignature(entity, action, input);
       // A caller's load runs the read policies of what it reaches, so a `belongs-to` it may not read is null; `privileged` runs none.
       const tx = txLoadTypes(entity);
-      const txReturnType = loads ? `(L extends unknown ? ${tx.with}<${recordName}LoadNames<L>>[] : never)` : `${recordName}[]`;
+      const txReturnType = loads ? `(L extends unknown ? ${tx.with}<${entityType(entity, "LoadNames")}<L>>[] : never)` : `${recordName}[]`;
       if (loads) {
-        extraTypes.add(`${recordName}With`);
+        extraTypes.add(entityType(entity, "With"));
         extraTypes.add(tx.with);
-        extraTypes.add(`${recordName}LoadNames`);
-        extraTypes.add(`${recordName}LoadArg`);
-        extraTypes.add(`${recordName}Loadable`);
+        extraTypes.add(entityType(entity, "LoadNames"));
+        extraTypes.add(entityType(entity, "LoadArg"));
+        extraTypes.add(entityType(entity, "Loadable"));
       }
       // `policies` is true only from the read action below: a `privileged` read loads everything.
       // The read action casts the input for its policies and hands the result over as `cast` (R2-N4), so it is cast once.
@@ -493,7 +493,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
           ]
           : [`if (!(await ${authorizerCall(action, covering)}.filter(layer, ${preScope("$parsed as never", where)}))) return [] as unknown as ${returnType};`]),
       ];
-      const differs = loads && tx.with !== `${recordName}With`;
+      const differs = loads && tx.with !== entityType(entity, "With");
       const readsCall = `$reads.${name}(input, context, $clock, true, $parsed${folded ? ", $rows" : ""})`;
       // ---- end policies ----------------------------------------------------------------------------------------
       const method = { ...base, inputType, generics, returnType, txReturnType, contextName: "context", notRun: notRun([]), unsupported: null, usesParsed: false,
@@ -918,7 +918,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
           let value = "$entityValue";
           if (!related.self) {
             const local = entityLocal(related.target, "value");
-            entityValues.set(local, { local, names: `${typeName(related.target.name, related.target.position)} as ${local}`, fromLiteral: fromLiteral(entity, `${entityPath(related.target)}.actions`) });
+            entityValues.set(local, { local, names: `${classTypeName(related.target)} as ${local}`, fromLiteral: fromLiteral(entity, `${entityPath(related.target)}.actions`) });
             value = local;
           }
           used.load = true;
@@ -1019,8 +1019,8 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
         used.plan = true;
         emit("// still inside the transaction: the result, with what a load step named");
         if (loadNames.length || maybeLoadNames.length) {
-          extraTypes.add(`${recordName}With`);
-          if (maybeLoadNames.length) extraTypes.add(`${recordName}Loadable`);
+          extraTypes.add(entityType(entity, "With"));
+          if (maybeLoadNames.length) extraTypes.add(entityType(entity, "Loadable"));
         }
         // The caller gets the result, so what it loads runs the read policies of the entity it reaches.
         emit(`return (await $loadRows($loadPlan, ${JSON.stringify(entity.fqn)}, tx, [${result}], [...$loads], { ...$load, policies: true }))[0] as unknown as ${returnType};`);
@@ -1112,18 +1112,18 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
   // read-only loaded members, since a deep-readonly conditional type over the generic `L` cannot be related to its twin.
   const txTypes = txLoadTypes(entity);
   const readOnly = (method: ActionMethod, loadable: string, returnType: string) => method.isRead && method.generics
-    ? `(L extends unknown ? readonly ($DeepReadonly<${recordName}> & $Pick<$DeepReadonly<${loadable}>, ${recordName}LoadNames<L>>)[] : never)`
+    ? `(L extends unknown ? readonly ($DeepReadonly<${recordName}> & $Pick<$DeepReadonly<${loadable}>, ${entityType(entity, "LoadNames")}<L>>)[] : never)`
     : returnType === "void" ? "void" : `$DeepReadonly<${returnType}>`;
   const reads = methods.filter((method) => method.isRead);
   if (reads.some((method) => method.generics)) extraTypes.add(txTypes.loadable);
   const privilegedMembers = reads.map((method) => `${method.name}${method.generics}(input: ${method.inputType}, context?: $ActionContext): $Promise<${method.txReturnType}>;`);
   const privilegedReadOnlyMembers = reads.map((method) => `${method.name}${method.generics}(input: ${method.inputType}, context?: $ActionContext): $Promise<${readOnly(method, txTypes.loadable, method.txReturnType)}>;`);
-  const readOnlyMembers = methods.map((method) => `${method.name}${method.generics}(input: ${method.inputType}, ...context: $ContextArgument): $Promise<${readOnly(method, `${recordName}Loadable`, method.returnType)}>;`);
+  const readOnlyMembers = methods.map((method) => `${method.name}${method.generics}(input: ${method.inputType}, ...context: $ContextArgument): $Promise<${readOnly(method, entityType(entity, "Loadable"), method.returnType)}>;`);
   if (readBodies.length) frameUsed = true;
   // The load function lives here, beside the entity value, so the barrel re-exports both from this file; it reads the plan
   // from the load file, which imports no actions file.
   const loadFunction: LoadFunction | null = loader
-    ? { name: loaderName(entity), loadable: `${recordName}Loadable`, with: txTypes.with, entityLiteral: JSON.stringify(entity.fqn) }
+    ? { name: loaderName(entity), loadable: entityType(entity, "Loadable"), with: txTypes.with, entityLiteral: JSON.stringify(entity.fqn) }
     : null;
   if (loadFunction) {
     runtime.add("loadRows");
@@ -1173,10 +1173,10 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
   const view = {
     entityFile: entityFileComment(entity),
     hasActions: methods.length > 0,
-    bindName: `bind${recordName}`,
+    bindName: entityFunction(entity, "bind"),
     entityName: recordName,
     fqnLiteral: JSON.stringify(entity.fqn),
-    readsBindValue: readBodies.length ? `bind${recordName}Reads as $EntityReadsBind<$Privileged>` : "null",
+    readsBindValue: readBodies.length ? `${entityFunction(entity, "bind", "Reads")} as $EntityReadsBind<$Privileged>` : "null",
     runtimeValues: [...runtime, "entity", ...(methods.length ? ["NO_FRAME"] : [])].sort(compareCode).map(runtimeImport),
     runtimeTypes: [...runtimeTypes].sort(compareCode).map((name) => `${name} as $${name}`),
     typeImports: [...extraTypes, ...(methods.length ? inputs.map((input) => input.name) : [])],
@@ -1198,7 +1198,7 @@ export function actionsView({ document, config }: EmitInput, entity: Entity): Ac
     privilegedReadOnlyMembers,
     readOnlyMembers,
     methods,
-    readsBindName: readBodies.length ? `bind${recordName}Reads` : null,
+    readsBindName: readBodies.length ? entityFunction(entity, "bind", "Reads") : null,
     readsOptionsName: readsLoad || readsClock ? "options" : "_options",
     reads: readBodies,
   };
@@ -1239,15 +1239,15 @@ export interface MethodSignature {
  * `effectiveActions`).
  */
 export function methodSignature(entity: Entity, action: Action, input: PlannedInput): MethodSignature {
-  const recordName = typeName(entity.name, entity.position);
+  const recordName = classTypeName(entity);
   if (action.kind === "read") {
     if (!takesLoad(input)) return { inputType: input.name, generics: "", returnType: `${recordName}[]`, typeNames: [input.name], globals: [] };
     // The `load` member comes from the tuple `L` itself, so that TypeScript infers the names written.
     return {
-      inputType: `$Omit<${input.name}, "load"> & ${recordName}LoadArg<L>`,
+      inputType: `$Omit<${input.name}, "load"> & ${entityType(entity, "LoadArg")}<L>`,
       generics: loadGenerics(entity, true),
-      returnType: `(L extends unknown ? ${recordName}With<${recordName}LoadNames<L>>[] : never)`,
-      typeNames: [input.name, `${recordName}LoadArg`, `${recordName}Loadable`, `${recordName}With`, `${recordName}LoadNames`],
+      returnType: `(L extends unknown ? ${entityType(entity, "With")}<${entityType(entity, "LoadNames")}<L>>[] : never)`,
+      typeNames: [input.name, entityType(entity, "LoadArg"), entityType(entity, "Loadable"), entityType(entity, "With"), entityType(entity, "LoadNames")],
       globals: ["$Omit"],
     };
   }
@@ -1257,10 +1257,10 @@ export function methodSignature(entity: Entity, action: Action, input: PlannedIn
   const { loadNames, maybeLoadNames, anyLoad } = writeLoads(steps);
   if (!anyLoad || !(loadNames.length || maybeLoadNames.length)) return { ...base, returnType: recordName, globals: [] };
   const quoted = (names: readonly string[]) => names.map((name) => JSON.stringify(name)).join(" | ");
-  const present = loadNames.length ? `${recordName}With<${quoted(loadNames)}>` : recordName;
+  const present = loadNames.length ? `${entityType(entity, "With")}<${quoted(loadNames)}>` : recordName;
   return maybeLoadNames.length
-    ? { ...base, returnType: `${present} & $Partial<$Pick<${recordName}Loadable, ${quoted(maybeLoadNames)}>>`, typeNames: [input.name, ...(loadNames.length ? [`${recordName}With`] : []), `${recordName}Loadable`], globals: ["$Partial", "$Pick"] }
-    : { ...base, returnType: present, typeNames: [input.name, `${recordName}With`], globals: [] };
+    ? { ...base, returnType: `${present} & $Partial<$Pick<${entityType(entity, "Loadable")}, ${quoted(maybeLoadNames)}>>`, typeNames: [input.name, ...(loadNames.length ? [entityType(entity, "With")] : []), entityType(entity, "Loadable")], globals: ["$Partial", "$Pick"] }
+    : { ...base, returnType: present, typeNames: [input.name, entityType(entity, "With")], globals: [] };
 }
 
 /** True when a `run [after=:write]`, a `publish` or a `relate` is among the steps, at any depth: each runs after the write. */

@@ -1,7 +1,7 @@
 import type { AttributeType, Entity } from "@meshfw/model";
 import { conceptImports, type ConceptImport } from "./concepts.ts";
 import type { EmitInput } from "../emit.ts";
-import { conceptLocal, conceptsUsed, entityInputs, entityPath, entitySegment, filterTypeName, hasRead, propertyName, typeName, queryColumns, schemaName, sortTypeName, takesLoad, type FieldShape, type PlannedField, type QueryColumn, type QueryField, type RelatedItems } from "./inputs.ts";
+import { conceptLocal, conceptsUsed, entityInputs, entityPath, entitySegment, filterTypeName, hasRead, propertyName, typeName, queryColumns, schemaName, sortTypeName, takesLoad, type FieldShape, type PlannedField, type QueryColumn, type QueryField, type RelatedItems, entityType, filterSchemaName, sortSchemaName } from "./inputs.ts";
 import { globalsImport, type GlobalsImport } from "./globals.ts";
 import { entityFileComment, relatedAttributes } from "./types.ts";
 
@@ -108,9 +108,9 @@ export function validatorsView({ document }: EmitInput, entity: Entity): Validat
     typesFromLiteral: JSON.stringify(`./${entitySegment(entity)}.types`),
     schemas: inputs.map((input) => ({
       typeName: input.name,
-      typeArguments: takesLoad(input) ? `<keyof ${typeName(entity.name, entity.position)}Loadable>` : "",
+      typeArguments: takesLoad(input) ? `<keyof ${entityType(entity, "Loadable")}>` : "",
       constName: input.validator,
-      shapeTypeName: `${input.name}Shape`,
+      shapeTypeName: input.shape,
       fields: input.fields.map(({ attribute, optional, query, related }) => ({
         name: attribute.name,
         key: propertyName(attribute.name),
@@ -147,8 +147,8 @@ function relatedSchema(related: RelatedItems): string {
   return `z.array($relateItem(${JSON.stringify(related.key.name)}, ${keyed}, ${fresh})).readonly().optional()`;
 }
 
-const filterConst = (entity: Entity) => schemaName(filterTypeName(entity));
-const sortConst = (entity: Entity) => schemaName(sortTypeName(entity));
+const filterConst = (entity: Entity) => filterSchemaName(entity);
+const sortConst = (entity: Entity) => sortSchemaName(entity);
 
 /** The schema of a read's `filter`, `sort`, `limit` or `offset`. All four are optional. */
 function querySchema(entity: Entity, field: QueryField): string {
@@ -168,7 +168,7 @@ function comparedSchema(column: QueryColumn): string {
 function queryView(entity: Entity): QuerySchema {
   const columns = queryColumns(entity);
   return {
-    typeImports: [filterTypeName(entity), ...(entity.relationships.length + entity.computed.length > 0 ? [`${typeName(entity.name, entity.position)}Loadable`] : [])],
+    typeImports: [filterTypeName(entity), ...(entity.relationships.length + entity.computed.length > 0 ? [entityType(entity, "Loadable")] : [])],
     filterTypeName: filterTypeName(entity),
     filterConst: filterConst(entity),
     filterFields: columns

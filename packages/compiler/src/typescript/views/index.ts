@@ -2,7 +2,7 @@ import type { EmitInput } from "../emit.ts";
 import { orderedEntities } from "../emitters/order.ts";
 import { classLocal, className, declarationPath, declarationsOf } from "./declarations.ts";
 import { globalsImport, type GlobalsImport } from "./globals.ts";
-import { entityLocal, entityPath, moduleSpecifier, propertyName, typeName } from "./inputs.ts";
+import { entityLocal, entityPath, moduleSpecifier, propertyName, typeName, classTypeName } from "./inputs.ts";
 import { modulesOf } from "./module.ts";
 import { orderedServices } from "../emitters/services.ts";
 import { conceptsOf } from "./concepts.ts";
@@ -78,7 +78,7 @@ function commandsView(input: EmitInput, declarations: ReturnType<typeof declarat
   if (answers.length === 0) return null;
   const entities = new Map(answers.map(({ entity }) => [entity.fqn, entity] as const));
   const view = {
-    entities: [...entities.values()].map((entity) => ({ name: typeName(entity.name, entity.position), local: entityLocal(entity, "value"), fromLiteral: JSON.stringify(`./${entityPath(entity)}.actions`) })),
+    entities: [...entities.values()].map((entity) => ({ name: classTypeName(entity), local: entityLocal(entity, "value"), fromLiteral: JSON.stringify(`./${entityPath(entity)}.actions`) })),
     imports: answers.map(({ command }) => ({ name: className(command), local: classLocal(command), fromLiteral: JSON.stringify(`./${declarationPath(command)}`) })),
     union: answers.map(({ command }) => classLocal(command)).join(" | "),
     results: answers.map(({ command, entity, action }) => ({ command: classLocal(command), entity: entityLocal(entity, "value"), action: action.name })),

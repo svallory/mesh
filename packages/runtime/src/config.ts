@@ -18,6 +18,47 @@ export interface TypeScriptConfig {
   target?: EsTarget;
 }
 
+/**
+ * A casing Mesh can give a name it generates (rulings D79, D80): `camelCase` (`invoiceLine`), `PascalCase`
+ * (`InvoiceLine`), `snake_case` (`invoice_line`), `kebab-case` (`invoice-line`) or `SCREAMING_SNAKE_CASE`
+ * (`INVOICE_LINE`). Each style is spelled as it looks.
+ */
+export type CaseStyle = "camelCase" | "PascalCase" | "snake_case" | "kebab-case" | "SCREAMING_SNAKE_CASE";
+
+/** A style a TypeScript identifier or an entity member can take: every style but kebab-case, since `-` ends an identifier. */
+export type IdentifierCaseStyle = Exclude<CaseStyle, "kebab-case">;
+
+/**
+ * The casing of each kind of name Mesh generates (rulings D79, D80). A field left out keeps Mesh's own rule for that
+ * kind, the one the configuration page lists; a field set applies its style to the name's words.
+ */
+export interface CasingConfig {
+  /** Generated file names (`task.actions.ts`). Default: the class name with its leading capitals lowered (`task`, `urlImport`). */
+  files?: CaseStyle;
+  /** Generated module and surface folders under the output folder, and so the `#mesh/domain/...` specifiers. Default: as written. */
+  folders?: CaseStyle;
+  /** The class of an entity, event, command and service, and so its FQN and import name. Default: PascalCase. */
+  classes?: IdentifierCaseStyle;
+  /** Every other generated type: action and service inputs, filters, sorts, load types. Default: PascalCase parts (`ArchiveItemInput`). */
+  types?: IdentifierCaseStyle;
+  /** Generated functions: `bindTask`, `bindTaskReads`, `loadTaskFields`. Default: as shown. */
+  functions?: IdentifierCaseStyle;
+  /** Validators (Zod schemas): `createTaskInputSchema`, `taskFilterSchema`. Default: as shown. */
+  schemas?: IdentifierCaseStyle;
+  /** The SQL table of an entity that writes no `table=`. Default: snake_case of the class name. */
+  tables?: CaseStyle;
+  /** The SQL column of each attribute and key column; the record property keeps the member's name. Default: the member name. */
+  columns?: CaseStyle;
+  /** The action an unnamed `on=` names after its command. Default: the command's class name with its leading capitals lowered (`payInvoice`). */
+  actions?: IdentifierCaseStyle;
+  /** The `belongs-to` Mesh picks or suggests as an inverse, named after the entity. Default: as `actions` (`collaborator`). */
+  inverses?: IdentifierCaseStyle;
+  /** The key member of a `belongs-to`. Default: the relationship's name and `Id` (`authorId`). */
+  foreignKeys?: IdentifierCaseStyle;
+  /** The derived input of `lock &member`. Default: `expected` and the member (`expectedVersion`). */
+  lockInputs?: IdentifierCaseStyle;
+}
+
 /** Only the extension's identity is understood before M6. */
 export interface ExtensionDescriptor { readonly name: string }
 
@@ -44,6 +85,8 @@ export interface MeshConfig {
   events?: EventsConfig;
   /** The project's TypeScript setup: `target`, the ECMAScript edition it compiles against. */
   typescript?: TypeScriptConfig;
+  /** The casing of each kind of generated name; see `CasingConfig`. */
+  casing?: CasingConfig;
   /** Kept opaque beyond identity; extensions are not activated here. */
   extensions?: readonly ExtensionDescriptor[];
 }

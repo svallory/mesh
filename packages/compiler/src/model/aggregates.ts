@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { camelNameOf } from "./class-name.ts";
+import { naming } from "./naming.ts";
 import { didYouMean, type Fixes } from "./diagnostics.ts";
 import type { Aggregate, AggregatePart, Diagnostic, Entity, EntityRef, ModelDocument, Relationship, SourcePosition } from "@meshfw/model";
 import { entitiesByFile } from "./key-holder.ts";
@@ -77,7 +77,7 @@ export function resolveAggregates(
       }
       if (candidates.length === 0) {
         if (belongsTo.some((relation) => !targetOf(relation))) continue;
-        const back = camelNameOf(root.name);
+        const back = naming().inverse(root.name);
         fail("mesh_aggregate_part", `${entity.fqn} has no belongs-to to ${root.fqn}, the root of ${aggregate.fqn}`, part.position,
           `add \`belongs-to :${back} entity=${root.name}\` to ${entity.fqn}`);
         continue;

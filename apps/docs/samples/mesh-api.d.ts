@@ -28,6 +28,27 @@ declare module "@meshfw/runtime" {
     events?: EventsConfig;
     /** The ECMAScript edition the project compiles against; the default is tsc's own, ES2025 for TypeScript 7.0. */
     typescript?: { target?: EsTarget };
+    /** The casing of each kind of generated name; a target left out keeps Mesh's own rule. */
+    casing?: CasingConfig;
+  };
+
+  /** The five casing styles; `IdentifierCaseStyle` leaves out kebab-case, which no identifier can hold. */
+  export type CaseStyle = "camelCase" | "PascalCase" | "snake_case" | "kebab-case" | "SCREAMING_SNAKE_CASE";
+  export type IdentifierCaseStyle = Exclude<CaseStyle, "kebab-case">;
+  /** One optional style per target: the files, folders, tables and columns take any style, every other target an identifier style. */
+  export type CasingConfig = {
+    files?: CaseStyle;
+    folders?: CaseStyle;
+    classes?: IdentifierCaseStyle;
+    types?: IdentifierCaseStyle;
+    functions?: IdentifierCaseStyle;
+    schemas?: IdentifierCaseStyle;
+    tables?: CaseStyle;
+    columns?: CaseStyle;
+    actions?: IdentifierCaseStyle;
+    inverses?: IdentifierCaseStyle;
+    foreignKeys?: IdentifierCaseStyle;
+    lockInputs?: IdentifierCaseStyle;
   };
 
   /** What `typescript.target` names; ES2022 is the oldest, since generated code calls `Object.hasOwn`. */

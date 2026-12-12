@@ -43,6 +43,10 @@ type IssueParity = Assert<Same<Docs.Issue, Actual.Issue>>;
 type PolicyParity = Assert<Same<Docs.PolicyCheck, Actual.PolicyCheck>>;
 // The events configuration and the metadata function: \`Pick\` of a callable interface checks nothing, so both are compared whole.
 type EventsConfigParity = Assert<Same<Docs.EventsConfig, Actual.EventsConfig>>;
+// The \`casing\` key's types (rulings D79, D80), compared whole, so a target or style added to one is added to both.
+type CasingParity = Assert<Equal<Docs.CasingConfig, Actual.CasingConfig>>;
+type CaseStyleParity = Assert<Equal<Docs.CaseStyle, Actual.CaseStyle>>;
+type IdentifierCaseStyleParity = Assert<Equal<Docs.IdentifierCaseStyle, Actual.IdentifierCaseStyle>>;
 type MetadataFunctionParity = Assert<Same<Docs.MetadataFunction, Actual.MetadataFunction>>;
 // The event-bus contract an adapter implements, compared whole, readonly modifiers included, and the closed capability lists.
 type EventBusParity = Assert<Equal<Docs.EventBus, Actual.EventBus>>;

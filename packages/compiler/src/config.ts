@@ -2,7 +2,7 @@ import { dirname, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readFile, stat, realpath, lstat } from "node:fs/promises";
 import type { Diagnostic } from "@meshfw/model";
-import { BUS_CAPABILITIES, busProblem, CAPABILITIES, FrameworkError, keepProblem, renamedShapeProblems, validateCapabilityManifest, type DataAdapter, type EventsConfig, type ExtensionDescriptor } from "@meshfw/runtime";
+import { BUS_CAPABILITIES, busProblem, CAPABILITIES, FrameworkError, keepProblem, renamedShapeProblems, validateCapabilityManifest, type CasingConfig, type DataAdapter, type EventsConfig, type ExtensionDescriptor } from "@meshfw/runtime";
 export { defineConfig, type MeshConfig, type ExtensionDescriptor } from "@meshfw/runtime";
 import { buildModel } from "./front-end/build.ts";
 import { hasMeshExtension, meshExtensionsText, meshGlob } from "./front-end/extensions.ts";
@@ -10,6 +10,7 @@ import { isArchitectureFileName } from "./front-end/architecture-file.ts";
 import { capabilityDiagnostics, eventsDiagnostics } from "./capabilities.ts";
 import { error, positionAt, type BuildResult } from "./model/index.ts";
 import { DEFAULT_TARGET, ES_TARGETS, esTarget, type EsTarget } from "./project-lib.ts";
+import { CASING_TARGETS } from "./model/naming.ts";
 import { absolutePath, canonicalFuturePath, confinedGlob, foreignAbsolute, inside, normalizePath, projectPath, resolveEntityFile, errorCode } from "./paths.ts";
 
 export interface ResolvedConfig {
@@ -38,6 +39,11 @@ export interface ResolvedConfig {
    * `loadConfig` always sets it; a caller that builds a config by hand may leave it out for the default.
    */
   target?: EsTarget;
+  /**
+   * The `casing` key, checked: the style of each target the project sets (rulings D79, D80; `model/naming.ts`). Absent
+   * when the config has none, which is every target at Mesh's own rule.
+   */
+  casing?: CasingConfig;
 }
 export interface ConfigResult { config: ResolvedConfig | null; diagnostics: Diagnostic[] }
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -129,7 +135,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     return { config: null, diagnostics };
   }
   const config = value;
-  const keys = new Set(["domain", "surfaces", "output", "data", "extensions", "ignore", "seams", "events", "typescript"]);
+  const keys = new Set(["domain", "surfaces", "output", "data", "extensions", "ignore", "seams", "events", "typescript", "casing"]);
   for (const key of Object.keys(config)) if (!keys.has(key)) fail(key, `Unknown configuration field "${key}"`, key === "resources" ? "`resources` was renamed `domain`" : "Remove the unknown field");
   const domain = config.domain;
   if (!nonEmpty(domain) && !(Array.isArray(domain) && domain.length > 0 && domain.every(nonEmpty))) fail("domain", "Configuration field `domain` must be a non-empty relative folder, glob or list of relative file paths");
@@ -170,6 +176,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
   }
   if (Object.hasOwn(config, "events")) checkEvents(config.events, at, diagnostics);
   const target = typeScriptTarget(config.typescript, fail);
+  const casing = casingOf(config.casing, fail);
   if (diagnostics.length) return { config: null, diagnostics };
 
   const outputInput = normalizePath(config.output as string);
@@ -302,6 +309,7 @@ export async function loadConfig(projectRoot: string): Promise<ConfigResult> {
     ...(surfacesRoot !== undefined ? { surfacesRoot, surfaceFiles } : {}),
     ...(Object.hasOwn(config, "extensions") ? { extensions: extensions as readonly ExtensionDescriptor[] } : {}),
     ...(Object.hasOwn(config, "events") ? { events: config.events as EventsConfig } : {}),
+    ...(casing !== undefined ? { casing } : {}),
     ...(Object.keys(positions).length > 0 ? { positions } : {}),
   }, diagnostics };
 }
@@ -324,6 +332,37 @@ function typeScriptTarget(value: unknown, fail: (field: string, message: string,
     fail("target", `\`typescript.target\` is ${JSON.stringify(value.target) ?? String(value.target)}, which is no target Mesh compiles against: the targets are ${targets}`,
       `Set target to one of ${targets}; ES2022 is the oldest, since the code Mesh generates calls Object.hasOwn`);
   return target ?? DEFAULT_TARGET;
+}
+
+/**
+ * The `casing` key (rulings D79, D80): absent (or `undefined`) gives none; else an object whose fields are targets
+ * (`CASING_TARGETS`), each `undefined` or one of the target's styles, spelled exactly as it looks (`"snake_case"`; a
+ * case-insensitive match would make `"SNAKE_CASE"` mean snake_case). Anything else is `mesh_config_invalid` naming the target and
+ * its styles; the result keeps only the targets set.
+ */
+function casingOf(value: unknown, fail: (field: string, message: string, fix?: string) => void): CasingConfig | undefined {
+  if (value === undefined) return undefined;
+  const targets = Object.keys(CASING_TARGETS) as (keyof CasingConfig)[];
+  if (!record(value)) {
+    fail("casing", "Configuration field `casing` must be an object of targets and styles", `Set casing: { files: "kebab-case" }, for instance; the targets are ${targets.join(", ")}`);
+    return undefined;
+  }
+  const casing: Record<string, string> = {};
+  for (const [key, style] of Object.entries(value)) {
+    if (!Object.hasOwn(CASING_TARGETS, key)) {
+      fail(key, `Unknown field "${key}" in configuration field \`casing\`; the targets are ${targets.join(", ")}`, "Remove the unknown field or name one of the targets");
+      continue;
+    }
+    if (style === undefined) continue;
+    const target = CASING_TARGETS[key as keyof CasingConfig];
+    const allowed = target.styles as readonly string[];
+    if (typeof style === "string" && allowed.includes(style)) { casing[key] = style; continue; }
+    const listed = allowed.map((name) => JSON.stringify(name)).join(", ");
+    const why = style === "kebab-case" ? ` (kebab-case is not one: ${target.noun} are identifiers, and an identifier cannot hold \`-\`)` : "";
+    fail(key, `\`casing.${key}\` is ${JSON.stringify(style) ?? String(style)}, which is no style for ${target.noun}: the styles are ${listed}${why}`,
+      `Set ${key} to one of ${listed}, or remove it for Mesh's own rule`);
+  }
+  return Object.keys(casing).length > 0 ? casing as CasingConfig : undefined;
 }
 
 /**
@@ -400,6 +439,7 @@ export async function loadProject(config: ResolvedConfig): Promise<BuildResult> 
   const result = buildModel({
     root: config.root, domainRoot: config.domainRoot, files,
     ...(config.target !== undefined ? { target: config.target } : {}),
+    ...(config.casing !== undefined ? { casing: config.casing } : {}),
     ...(config.surfacesRoot !== undefined ? { surfaces: { root: config.surfacesRoot, files: surfaceFiles } } : {}),
     ignored: (config.ignoredFiles ?? []).map(({ file, pattern }) => ({ file: projectPath(config.root, file), pattern })),
   });

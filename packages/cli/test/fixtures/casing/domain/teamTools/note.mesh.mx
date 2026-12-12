@@ -1,0 +1,18 @@
+import { TeamMember } from "./teamMember.mesh.mx"
+
+entity :Note
+  attributes
+    uuid :id primary-key
+    string :bodyText
+  relationships
+    belongs-to :teamMember entity=TeamMember
+    belongs-to :reviewer entity=TeamMember nullable
+  actions auto=[:read]
+    create :write
+      input
+        &bodyText
+        &teamMember
+        &reviewer
+  policies
+    policy :everyone
+      authorize-if=() => true
