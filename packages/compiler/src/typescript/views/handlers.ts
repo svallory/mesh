@@ -3,7 +3,8 @@ import type { Aggregate, Entity, HandlerDeclaration } from "@meshfw/model";
 import type { EmitInput } from "../emit.ts";
 import { emitError } from "../emit-error.ts";
 import { compareText } from "../emitters/order.ts";
-import { emittedNothing, printExpression, type EntityLocals, type NamedInTypes } from "../expression-printer.ts";
+import { emittedNothing, printMapped, type EntityLocals, type NamedInTypes } from "../expression-printer.ts";
+import { markOrigin, type CodeMap } from "../origins.ts";
 import { typeNames } from "../type-names.ts";
 import { classLocal, className, declarationPath, declarationsOf, type Declaration } from "./declarations.ts";
 import type { HelperImport } from "./expressions.ts";
@@ -178,9 +179,13 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
     });
     const scopeType = `$HandlerScope<${classes.join(" | ")}>`;
     let emitted = emittedNothing();
+    // The last print's code map: where each range of the body came from in the entity file (`markOrigin`).
+    let printedMap: CodeMap | undefined;
     const print = (inTypes?: NamedInTypes) => {
       emitted = emittedNothing();
-      return printExpression(handler.run, scopeType, false, true, locals, inTypes, emitted, "", ROOTS);
+      const printed = printMapped(handler.run, scopeType, false, true, locals, inTypes, emitted, "", ROOTS);
+      printedMap = printed.map;
+      return printed.code;
     };
     // A body is always plain, so it is printed with its authored text; what it names only in a type is found in the
     // printed function (`typeNames`) and bound by a second print, as for an entity's run step.
@@ -210,7 +215,7 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
       atLiteral: JSON.stringify(at),
       eventsLiteral: `[${classes.join(", ")}]`,
       scopeType,
-      code,
+      code: markOrigin(code, printedMap!),
       renamedFromLiteral: handler.renamedFrom === undefined ? null : JSON.stringify(handler.renamedFrom),
     };
   };

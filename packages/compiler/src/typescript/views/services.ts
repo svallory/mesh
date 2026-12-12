@@ -5,7 +5,8 @@ import { policyExpressions } from "../../model/policies.ts";
 import type { EmitInput } from "../emit.ts";
 import { emitError } from "../emit-error.ts";
 import { compareText } from "../emitters/order.ts";
-import { emittedNothing, printExpression, type EntityLocals, type NamedInTypes } from "../expression-printer.ts";
+import { emittedNothing, printMapped, type EntityLocals, type NamedInTypes } from "../expression-printer.ts";
+import { markOrigin, type CodeMap } from "../origins.ts";
 import { typeNames } from "../type-names.ts";
 import { conceptImports, type ConceptImport } from "./concepts.ts";
 import { policySpecs, type ExpressionEntry, type HelperImport } from "./expressions.ts";
@@ -258,9 +259,13 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
   const globalReads: { values: readonly string[]; types: readonly string[] }[] = [];
   let emitted = emittedNothing();
   let usesExpr = false;
+  // The last print's code map: where each range of the function came from in the entity file (`markOrigin`).
+  let printedMap: CodeMap | undefined;
   const print = (f: Found, inTypes?: NamedInTypes) => {
     emitted = emittedNothing();
-    return printExpression(f.expression, `${scopeName}<${inputOf(f.operations)}>`, !f.body, f.body, locals, inTypes, emitted);
+    const printed = printMapped(f.expression, `${scopeName}<${inputOf(f.operations)}>`, !f.body, f.body, locals, inTypes, emitted);
+    printedMap = printed.map;
+    return printed.code;
   };
   // Every service function is plain (the build forces it), so each is printed with its authored text; what it names only
   // in a type is found in the printed function (`typeNames`), as for an entity's, and bound by a second print.
@@ -288,7 +293,7 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
     return {
       key: JSON.stringify(f.id),
       comment: `${f.what}, plain (${f.expression.plain?.why ?? "service"}) (${f.expression.position.file}:${f.expression.position.line}:${f.expression.position.column + 1})`.replace(/[\r\n\u2028\u2029]/g, " "),
-      code,
+      code: markOrigin(code, printedMap!),
     };
   });
   const shadowsStructuredClone = found.some(({ expression }) => expression.plain?.structuredClone === true);
