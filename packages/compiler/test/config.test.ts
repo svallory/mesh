@@ -368,3 +368,61 @@ test("surfaces: an ignore pattern that matches only a surface file is used and e
   expect(loaded.config!.surfaceFiles).toEqual([]);
   expect(loaded.config!.ignoredFiles).toEqual([{ file: resolve(root, "src/surfaces/admin/admin.mesh.mx"), pattern: "src/surfaces/admin/**" }]);
 });
+
+// The `casing` key (rulings D79, D80; `model/naming.ts`): one optional field per target, each one of the target's styles,
+// spelled exactly; the checked object reaches the build as `ResolvedConfig.casing` and `ProjectDescription.casing`.
+const IDENTIFIER_STYLES = '"camelCase", "PascalCase", "snake_case", "SCREAMING_SNAKE_CASE"';
+const ALL_STYLES = '"camelCase", "PascalCase", "snake_case", "kebab-case", "SCREAMING_SNAKE_CASE"';
+const TARGETS = "files, folders, classes, types, functions, schemas, tables, columns, actions, inverses, foreignKeys, lockInputs";
+test("casing keeps only the targets set; absent or empty, the config has none", async () => {
+  const casing = async (field: string) => (await loadConfig(await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}${field} }`))).config!.casing;
+  expect(await casing("")).toBeUndefined();
+  expect(await casing(", casing: undefined")).toBeUndefined();
+  expect(await casing(", casing: {}")).toBeUndefined();
+  expect(await casing(", casing: { files: undefined }")).toBeUndefined();
+  expect(await casing(', casing: { files: "kebab-case", columns: "snake_case", functions: "PascalCase", tables: "SCREAMING_SNAKE_CASE" }'))
+    .toEqual({ files: "kebab-case", columns: "snake_case", functions: "PascalCase", tables: "SCREAMING_SNAKE_CASE" });
+  const every = { files: "kebab-case", folders: "snake_case", classes: "PascalCase", types: "camelCase", functions: "snake_case", schemas: "SCREAMING_SNAKE_CASE",
+    tables: "kebab-case", columns: "kebab-case", actions: "snake_case", inverses: "camelCase", foreignKeys: "PascalCase", lockInputs: "snake_case" } as const;
+  expect(await casing(`, casing: ${JSON.stringify(every)}`)).toEqual(every);
+});
+test("the casing reaches the build: a table, a class, a key member and an inverse take the project's styles", async () => {
+  const root = await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}, casing: { tables: "kebab-case", classes: "snake_case", foreignKeys: "snake_case", inverses: "snake_case" } }`);
+  // Under snake_case classes `TeamMember` is the class `team_member`, the name the other file imports and relates to.
+  await writeFile(resolve(root, "src/domain/blog/team_member.mesh.mx"), 'import { note } from "./note.mesh.mx"\n\nentity :TeamMember\n  attributes\n    uuid :id primary-key\n  relationships\n    has-many :notes entity=note\n  actions auto=[:read]\n  policies\n    policy :everyone\n      authorize-if=() => true\n');
+  await writeFile(resolve(root, "src/domain/blog/note.mesh.mx"), 'import { team_member } from "./team_member.mesh.mx"\n\nentity :Note\n  attributes\n    uuid :id primary-key\n  relationships\n    belongs-to :team_member entity=team_member\n    belongs-to :reviewer entity=team_member nullable\n  actions auto=[:read]\n  policies\n    policy :everyone\n      authorize-if=() => true\n');
+  const loaded = await loadConfig(root);
+  expect(loaded.diagnostics).toEqual([]);
+  const built = await loadProject(loaded.config!);
+  expect(built.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  const entities = built.document!.entities;
+  const member = entities.find((entity) => entity.name === "team_member")!;
+  expect(member).toMatchObject({ fqn: "blog.team_member", table: "team-member" });
+  // Two belongs-to point back; the inverses casing names the one "named after the entity": `team_member`.
+  expect(member.relationships.find((relation) => relation.name === "notes")!.inverse).toBe("team_member");
+  expect(entities.find((entity) => entity.name === "note")!.relationships.map((relation) => relation.keyColumn)).toEqual(["team_member_id", "reviewer_id"]);
+});
+test.each([
+  ["a string", 'casing: "snake_case"', "casing", `Configuration field \`casing\` must be an object of targets and styles`],
+  ["null", "casing: null", "casing", `Configuration field \`casing\` must be an object of targets and styles`],
+  ["an array", 'casing: ["snake_case"]', "casing", `Configuration field \`casing\` must be an object of targets and styles`],
+  ["an unknown target", 'casing: { identifiers: "camelCase" }', "identifiers", `Unknown field "identifiers" in configuration field \`casing\`; the targets are ${TARGETS}`],
+  ["an unknown style", 'casing: { files: "Snake" }', "files", `\`casing.files\` is "Snake", which is no style for file names: the styles are ${ALL_STYLES}`],
+  ["a style in another case", 'casing: { tables: "SNAKE_CASE" }', "tables", `\`casing.tables\` is "SNAKE_CASE", which is no style for table names: the styles are ${ALL_STYLES}`],
+  ["a number", "casing: { columns: 1 }", "columns", `\`casing.columns\` is 1, which is no style for column names: the styles are ${ALL_STYLES}`],
+  ["null as a style", "casing: { folders: null }", "folders", `\`casing.folders\` is null, which is no style for folder names: the styles are ${ALL_STYLES}`],
+  ...([["classes", "class names"], ["types", "type names"], ["functions", "function names"], ["schemas", "validator names"], ["actions", "action names"],
+    ["inverses", "inverse relationship names"], ["foreignKeys", "key member names"], ["lockInputs", "lock input names"]] as const).map(([target, noun]) => [
+    `kebab-case for ${target}`, `casing: { ${target}: "kebab-case" }`, target,
+    `\`casing.${target}\` is "kebab-case", which is no style for ${noun}: the styles are ${IDENTIFIER_STYLES} (kebab-case is not one: ${noun} are identifiers, and an identifier cannot hold \`-\`)`,
+  ] as const),
+])("casing is rejected with mesh_config_invalid for %s, at its key, naming the target and its styles", async (_label, field, key, message) => {
+  const source = `export default { domain: "src/domain", output: ".mesh", data: ${adapter}, ${field} }`;
+  const result = await loadConfig(await project(source));
+  expect(result.config).toBeNull();
+  expect(result.diagnostics).toMatchObject([{ code: "mesh_config_invalid", message, position: { line: 1, column: source.lastIndexOf(`${key}:`) } }]);
+});
+test("every wrong casing field is reported, not only the first", async () => {
+  const result = await loadConfig(await project(`export default { domain: "src/domain", output: ".mesh", data: ${adapter}, casing: { types: "kebab-case", tables: "plural", oops: "camelCase" } }`));
+  expect(result.diagnostics.map((d) => d.message.slice(0, 22))).toEqual(["`casing.types` is \"keb", "`casing.tables` is \"pl", "Unknown field \"oops\" i"]);
+});

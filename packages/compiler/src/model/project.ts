@@ -1,4 +1,5 @@
 import type { EsTarget } from "../project-lib.ts";
+import type { CasingConfig } from "@meshfw/runtime";
 import type { Diagnostic, ModelDocument } from "@meshfw/model";
 
 export interface EntityFile {
@@ -16,6 +17,8 @@ export interface ProjectDescription {
   ignored?: readonly { file: string; pattern: string }[];
   /** The ECMAScript edition the project compiles against (`typescript.target`); absent, `DEFAULT_TARGET`. */
   target?: EsTarget;
+  /** The casing of each kind of generated name (`casing` in mesh.config.ts); absent, every target at Mesh's own rule. */
+  casing?: CasingConfig;
 }
 export interface BuildResult {
   document: ModelDocument | null;

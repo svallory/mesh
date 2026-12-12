@@ -58,6 +58,7 @@ export default defineConfig({
 | `seams` | no | Code your application runs before a transaction, after each write and after a commit; see [Seams](#seams) |
 | `events` | no | How the outbox keeps a row (`keep`) and where the events module is (`load`); see [Events](#events) |
 | `typescript` | no | `{ target }`, the ECMAScript edition the project compiles against; see [TypeScript target](#typescript-target) |
+| `casing` | no | The casing of each kind of name Mesh generates: files, folders, types, tables, columns and more; see [Casing](#casing) |
 
 `domain` may also be a glob or a list of relative paths, when a project has entity files outside the main folder. A folder is read recursively and every `.mesh.mx` file beneath it is an entity file.
 
@@ -130,6 +131,82 @@ The target decides two things:
 `target` and `lib` are your `typescript.target`, so `tsc` sees the same globals the build allowed. `"types": ["bun"]` loads Bun's globals (`fetch`, `TextEncoder`, `Bun`) from `@types/bun`, which the project needs as a dev dependency (`bun add -d @types/bun`). The output folder is listed on its own because `**` does not enter a folder whose name starts with a dot. The `#mesh` specifiers need no `paths`: they come from the `imports` field of your `package.json` (see [Project structure](./project-structure.md)).
 
 Mesh does not read your `tsconfig.json`. If you write your own, keep its `lib` at least as new as `typescript.target`, or `tsc` fails on a global the build accepted.
+
+### Casing
+
+Mesh generates names from the names you write: file names from an entity's name, a table from its class name, a key
+member from a relationship. `casing` sets the casing of each kind of name, which this page calls a **target**. Each field
+names one of five styles, spelled as they look:
+
+| Style | `InvoiceLine` becomes |
+|:--|:--|
+| `"camelCase"` | `invoiceLine` |
+| `"PascalCase"` | `InvoiceLine` |
+| `"snake_case"` | `invoice_line` |
+| `"kebab-case"` | `invoice-line` |
+| `"SCREAMING_SNAKE_CASE"` | `INVOICE_LINE` |
+
+```ts "mesh.config.ts (excerpt)"
+export default defineConfig({
+  domain: "src/domain",
+  casing: {
+    files: "kebab-case",
+    columns: "snake_case",
+    functions: "PascalCase",
+  },
+  // ...
+});
+```
+
+A target you leave out keeps Mesh's own rule, in the "Default" column below. The defaults are the names Mesh has always
+generated, so adding `casing` with only the targets you want changes nothing else.
+
+| Target | What it names | Default | Styles |
+|:--|:--|:--|:--|
+| `files` | every generated file of an entity, event, command, concept, service and `handlers` section (`task.actions.ts`, `invoicePaid.event.ts`) | the class name with its leading capitals lowered: `Task` is `task`, `URLImport` is `urlImport` | all five |
+| `folders` | the module folders under `.mesh/domain/` and the surface folders under `.mesh/surfaces/`, so the `#mesh/domain/...` and `#mesh/surfaces/...` specifiers | the source folder's or the surface's name as written | all five |
+| `classes` | an entity's, event's, command's and service's class: its record type and value, its FQN, and the name other files import it by | PascalCase: `entity :invoice_line` is `InvoiceLine` | all but kebab-case |
+| `types` | every other generated type: action inputs (`ArchiveTaskInput`), service inputs, an entity's `Filter`, `Sort`, `Loadable` and `With` types | PascalCase parts: `ArchiveTaskInput`, `TaskFilter` | all but kebab-case |
+| `functions` | the functions the barrels export: `bindTask`, `bindTaskReads`, `loadTaskFields` | as shown | all but kebab-case |
+| `schemas` | the validators (Zod schemas): `createTaskInputSchema`, `taskFilterSchema`, a concept's `moneySchema` | as shown | all but kebab-case |
+| `tables` | an entity's SQL table when it writes no `table=` | snake_case of the class name: `InvoiceLine` is `invoice_line` | all five |
+| `columns` | the SQL column of each attribute and each `belongs-to` key member | the member's name as written | all five |
+| `actions` | the action an unnamed `on=` takes after its command | the command's class name with its leading capitals lowered: `PayInvoice` is `payInvoice` | all but kebab-case |
+| `inverses` | the `belongs-to` Mesh picks as a has-many's inverse because it is named after the entity, and the one it suggests when none exists | the entity's class name with its leading capitals lowered: `TeamMember` is `teamMember` | all but kebab-case |
+| `foreignKeys` | the key member of a `belongs-to`: the record property, the filter key and the column it is stored in | the relationship's name and `Id`: `author` is `authorId` | all but kebab-case |
+| `lockInputs` | the input `lock &member` adds, and the names in its error's `details` | `expected` and the member: `expectedVersion` | all but kebab-case |
+
+A target whose names become TypeScript identifiers or entity members refuses `"kebab-case"`, because an identifier
+cannot hold `-`. File, folder, table and column names take all five: the schema quotes a table or column name that is not
+an identifier. Any other value, a style spelled another way (`"SNAKE_CASE"`), or an unknown target fails the build with
+`mesh_config_invalid`, naming the target and the styles it takes.
+
+How a style is applied:
+
+- **Words.** A name is split into words the same way for every target. `_`, `-` and any other character that is neither a
+  letter nor a digit separate words. A capital after a lowercase letter or a digit starts a word (`invoiceLine`,
+  `V2Task`). In a run of capitals, the last one starts a word when a lowercase letter follows it: `HTTPRequest` is `HTTP`
+  and `Request`. A digit joins the word before it: `HTTP2Server` is `HTTP2` and `Server`.
+- **Acronyms.** camelCase and PascalCase keep the capitals inside a word after the first, so `SendURL` is `sendURL` in
+  camelCase, not `sendUrl`. The other styles change every letter (`send_url`).
+- **Built names.** A type, function or validator Mesh builds from parts takes the style as a whole: under
+  `types: "snake_case"`, `ArchiveTaskInput` is `archive_task_input`; under `schemas: "snake_case"`, its validator is
+  `archive_task_input_schema`. The parts are the PascalCase of the class name whatever `classes` says, so under
+  `classes: "snake_case"` the entity `url` still has the filter type `UrlFilter`.
+- **What stays as written.** Names you write yourself are never changed: attributes, actions, relationships, checks,
+  policies, surface exposures and enum values. Neither are a barrel's namespace names (`domain.sales.billing`), which
+  are identifiers, nor Mesh's own tables (`mesh_outbox`).
+- **Columns keep their keys.** `columns` changes only the name in the database. The record, the inputs and filters, and
+  the generated schema's keys keep the member's name, so `publishedAt` is still `post.publishedAt` in your code. A raw
+  query (`query` from `#mesh`) sees the database's names: `select published_at from posts`.
+
+Two names a style makes one are refused as if you had written them so: two files with one path are `mesh_emit_path`, two
+columns with one name `mesh_schema_duplicate_column`, two classes with one name in a module `mesh_name_duplicate_entity`.
+
+Changing a target on a project that already runs renames what the database or the outbox holds. `tables` and `columns`
+rename SQL tables and columns, which `mesh db push` sees as a drop and an add. `classes` changes FQNs, which the outbox
+stores as event names and the handler progress table as handler keys; map the old names with `events.renamed` and
+`renamed-from` (see [Events](./events.md)).
 
 ## src/context.ts
 

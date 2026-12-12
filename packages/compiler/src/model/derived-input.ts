@@ -1,3 +1,4 @@
+import { naming } from "./naming.ts";
 import type { Action, Entity, Step } from "@meshfw/model";
 import { alwaysCovers } from "./policies.ts";
 
@@ -11,7 +12,7 @@ export type LockStep = Extract<Step, { kind: "lock" }>;
 export type RelateStep = Extract<Step, { kind: "relate" }>;
 
 /** `expected` + the member name with its first letter upper-cased: `version` gives `expectedVersion`. */
-export const lockField = (member: string): string => `expected${member[0]!.toUpperCase()}${member.slice(1)}`;
+export const lockField = (member: string): string => naming().lockInput(member);
 
 /** The `lock` steps written at the top level of a `do` (the builder refuses one under a step `when`). */
 export const locksIn = (steps: readonly Step[]): LockStep[] => steps.filter((step): step is LockStep => step.kind === "lock");

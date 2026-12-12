@@ -3,7 +3,7 @@ import type { Entity, Expression } from "@meshfw/model";
 import { emitError } from "../emit-error.ts";
 import type { EmitInput } from "../emit.ts";
 import { orderedEntities } from "../emitters/order.ts";
-import { entityLocal, entityPath, propertyName, typeName } from "./inputs.ts";
+import { entityLocal, entityPath, propertyName, typeName, entityFunction } from "./inputs.ts";
 import { tableAccess } from "./actions.ts";
 import { loadPolicies } from "../../model/policies.ts";
 import { policyConditions } from "../../model/sql-required.ts";
@@ -62,7 +62,7 @@ const fromLiteral = (from: string, to: string) => {
  * The name of the load function of an entity: `loadTaskFields`. An action function is `<action><Entity>`, and
  * `loadTask` is what an action named `load` would be, so the name ends in `Fields`.
  */
-export const loaderName = (entity: Entity) => `load${typeName(entity.name, entity.position)}Fields`;
+export const loaderName = (entity: Entity) => entityFunction(entity, "load", "Fields");
 export const hasLoader = (entity: Entity) => entity.relationships.length + entity.computed.length > 0;
 
 export function loadView(input: EmitInput, generatedPath: string): LoadView {

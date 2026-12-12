@@ -437,9 +437,14 @@ export function guarded(plan: LoadPlan, entity: string, row: Work, what = "compu
   if (known?.plan === plan && known.what === what) return known.guard;
   const entityPlan = planOf(plan, entity);
   const names = (key: string) => Object.hasOwn(entityPlan.relations, key) || Object.hasOwn(entityPlan.computed, key);
+  // A belongs-to's key member is named by the project's casing (`foreignKeys`), so the message names the plan's own column.
+  const storedKey = (key: string) => {
+    const relation = Object.hasOwn(entityPlan.relations, key) ? entityPlan.relations[key] : undefined;
+    return relation?.kind === "belongs-to" && relation.column ? relation.column : `${key}Id`;
+  };
   const unloaded = (key: string) =>
     what === "before"
-      ? new FrameworkError("mesh_authored_unloaded_read", `\`before\` holds the stored columns of ${entity} only, so ${entity}#${key} is not on it: Mesh never loads a relationship or computed field onto \`before\`. Compare the stored key (\`before.${key}Id\` for a relationship), or read the proposed record's in an expression Mesh can see (\`&${key}\`)`)
+      ? new FrameworkError("mesh_authored_unloaded_read", `\`before\` holds the stored columns of ${entity} only, so ${entity}#${key} is not on it: Mesh never loads a relationship or computed field onto \`before\`. Compare the stored key (\`before.${storedKey(key)}\` for a relationship), or read the proposed record's in an expression Mesh can see (\`&${key}\`)`)
       : new FrameworkError("mesh_authored_unloaded_read", `A plain ${what} read ${entity}#${key}, which was not loaded: Mesh could not tell from the body that it reads it. Read it as \`&${key}\` in the same body (a related record's as the whole chain, \`&relationship.${key}\`) so Mesh loads what it reads: \`self.${key}\` and a read through a variable are not followed`);
   const wrap = (key: string, value: unknown): unknown => {
     const relation = Object.hasOwn(entityPlan.relations, key) ? entityPlan.relations[key] : undefined;

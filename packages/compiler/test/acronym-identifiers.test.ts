@@ -1,13 +1,13 @@
 // Bead mesh-zoxd: ruling D75's rule for file names (lower the leading run of capitals, keeping the run's last capital when a
 // lowercase letter follows it) is also the rule for every identifier Mesh derives from a class name, through one function,
-// `camelNameOf`: the inverse a missing `belongs-to` is suggested under (relationships, has-many through, aggregate parts),
+// `lowerLeadingCapitals`: the inverse a missing `belongs-to` is suggested under (relationships, has-many through, aggregate parts),
 // the `belongs-to` the ladder picks because it is named after the entity, the action an unnamed `on=` names after its
 // command, the namespace a member-access hint suggests, and the validator of a generated type. Before, each lowered only the
 // first letter, so an entity `URL` gave `uRL` and a command `URLImport` gave the action `uRLImport`.
 import { describe, expect, test } from "bun:test";
 import type { Diagnostic, Entity } from "@meshfw/model";
 import { buildModel } from "../src/front-end/build.ts";
-import { camelNameOf } from "../src/model/class-name.ts";
+import { lowerLeadingCapitals } from "../src/model/casing.ts";
 import { schemaName } from "../src/typescript/views/inputs.ts";
 
 const build = (files: Record<string, string>) =>
@@ -17,7 +17,7 @@ const entityOf = (result: ReturnType<typeof buildModel>, name: string): Entity =
 const bare = (name: string, imports = "", relationships = "") =>
   `${imports}entity :${name}\n  attributes\n    uuid :id primary-key\n${relationships ? `  relationships\n${relationships}` : ""}  actions auto=[:read]\n`;
 
-describe("camelNameOf", () => {
+describe("lowerLeadingCapitals", () => {
   test.each([
     ["Task", "task"],
     ["URL", "url"],
@@ -28,7 +28,7 @@ describe("camelNameOf", () => {
     ["task", "task"],
     ["", ""],
   ])("%s is %s", (name, camel) => {
-    expect(camelNameOf(name)).toBe(camel);
+    expect(lowerLeadingCapitals(name)).toBe(camel);
   });
 });
 

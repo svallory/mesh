@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import type { Diagnostic, Entity, EventDeclaration, Exposure, PublishedEvent, SourcePosition, Surface } from "@meshfw/model";
-import { classNameOf } from "./class-name.ts";
+import { naming } from "./naming.ts";
 import { didYouMean, error } from "./index.ts";
 
 /**
@@ -56,7 +56,7 @@ export function resolveSurfaces(
   for (const { surface, exposures, publishes } of pending) {
     const unbuilt = new Set<PublishedEvent>();
     for (const { event, target, declared } of publishes) {
-      const found = events.find((candidate) => resolve(rootPath, candidate.file) === target && classNameOf(candidate.name) === declared);
+      const found = events.find((candidate) => resolve(rootPath, candidate.file) === target && naming().className(candidate.name) === declared);
       if (found) event.fqn = found.fqn;
       else unbuilt.add(event);
     }

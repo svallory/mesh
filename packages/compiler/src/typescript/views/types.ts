@@ -5,26 +5,7 @@ import { emitError } from "../emit-error.ts";
 import type { EmitInput } from "../emit.ts";
 import { globalsImport, type GlobalsImport } from "./globals.ts";
 import { hasLoader } from "./load.ts";
-import {
-  baseType,
-  entityInputs,
-  entityLocal,
-  conceptsUsed,
-  entityPath,
-  filterTypeName,
-  hasRead,
-  loadGenerics,
-  propertyName,
-  takesLoad,
-  tsTypeOf,
-  queryColumns,
-  sortTypeName,
-  typeName,
-  valueType,
-  type FieldShape,
-  type PlannedField,
-  type RelatedItems,
-} from "./inputs.ts";
+import { baseType, entityInputs, entityLocal, conceptsUsed, entityPath, filterTypeName, hasRead, loadGenerics, propertyName, takesLoad, tsTypeOf, queryColumns, sortTypeName, typeName, valueType, type FieldShape, type PlannedField, type RelatedItems, classTypeName, entityType } from "./inputs.ts";
 
 /**
  * What `types.ts.jig` renders for one entity: the record type and one input type per
@@ -144,12 +125,12 @@ export interface TypeMember {
 
 /** The types view of one entity. Pure and synchronous; a model it cannot render is an `EmitError`. */
 export function typesView({ document }: EmitInput, entity: Entity): TypesView {
-  const recordName = typeName(entity.name, entity.position);
+  const recordName = classTypeName(entity);
   const inputs = entityInputs(entity, document);
   // `entityInputs` refuses two actions whose inputs get one name (`checkInputNames`).
   const declared = new Set([recordName, ...inputs.map((input) => input.name)]);
   if (entity.relationships.length + entity.computed.length > 0)
-    for (const name of [`${recordName}Loadable`, `${recordName}With`, `${recordName}LoadNames`, `${recordName}LoadArg`, `${recordName}Loaded`, ...(hasTxLoadable(entity) ? [`${recordName}TxLoadable`, `${recordName}TxWith`] : [])]) {
+    for (const name of [entityType(entity, "Loadable"), entityType(entity, "With"), entityType(entity, "LoadNames"), entityType(entity, "LoadArg"), entityType(entity, "Loaded"), ...(hasTxLoadable(entity) ? [entityType(entity, "TxLoadable"), entityType(entity, "TxWith")] : [])]) {
       if (declared.has(name)) throw emitError("mesh_emit_name", `Entity ${entity.fqn} would generate the type ${name} twice`, entity.position);
       declared.add(name);
     }
@@ -180,13 +161,13 @@ export function typesView({ document }: EmitInput, entity: Entity): TypesView {
   const imports = [...imported.values()].map(({ target, local, loadedLocal, loaded }): TypeImport => {
     let path = relative(dirname(entityPath(entity)), entityPath(target)).replace(/\\/g, "/");
     if (!path.startsWith(".")) path = `./${path}`;
-    const record = typeName(target.name, target.position);
-    const names = [`${record} as ${local}`, ...(loaded ? [`${record}Loaded as ${loadedLocal}`] : [])];
+    const record = classTypeName(target);
+    const names = [`${record} as ${local}`, ...(loaded ? [`${entityType(target, "Loaded")} as ${loadedLocal}`] : [])];
     return { name: local, names: names.join(", "), fromLiteral: JSON.stringify(`${path}.types`) };
   });
   // What this file calls another entity's record type and its fully loaded type; the entity's own are its own names.
   const locals: Locals = (target) => {
-    if (target.file === entity.file) return { record: recordName, loaded: `${recordName}Loaded` };
+    if (target.file === entity.file) return { record: recordName, loaded: entityType(entity, "Loaded") };
     const found = imported.get(target.file)!;
     return { record: found.local, loaded: found.loadedLocal };
   };
@@ -227,8 +208,7 @@ export const hasTxLoadable = (entity: Entity): boolean => entity.relationships.s
 
 /** The `Loadable` and `With` names that type a load through `privileged`, which runs no policy: the `Tx` pair, or the caller's when they are the same. */
 export function txLoadTypes(entity: Entity): { loadable: string; with: string } {
-  const record = typeName(entity.name, entity.position);
-  return hasTxLoadable(entity) ? { loadable: `${record}TxLoadable`, with: `${record}TxWith` } : { loadable: `${record}Loadable`, with: `${record}With` };
+  return hasTxLoadable(entity) ? { loadable: entityType(entity, "TxLoadable"), with: entityType(entity, "TxWith") } : { loadable: entityType(entity, "Loadable"), with: entityType(entity, "With") };
 }
 
 /** What a types file calls an entity's record type and its fully loaded type. */
@@ -263,8 +243,8 @@ function loadableDeclaration(document: EmitInput["document"], entity: Entity, re
     loadedMembers.push(member);
   }
   if (members.length === 0) return null;
-  const tx = hasTxLoadable(entity) ? { name: `${recordName}TxLoadable`, withName: `${recordName}TxWith`, members: txMembers } : null;
-  return { name: `${recordName}Loadable`, withName: `${recordName}With`, tx, namesName: `${recordName}LoadNames`, argName: `${recordName}LoadArg`, members, loadedName: `${recordName}Loaded`, loadedMembers };
+  const tx = hasTxLoadable(entity) ? { name: entityType(entity, "TxLoadable"), withName: entityType(entity, "TxWith"), members: txMembers } : null;
+  return { name: entityType(entity, "Loadable"), withName: entityType(entity, "With"), tx, namesName: entityType(entity, "LoadNames"), argName: entityType(entity, "LoadArg"), members, loadedName: entityType(entity, "Loaded"), loadedMembers };
 }
 
 /** The columns a caller of a read may name. An attribute called `and` or `or` cannot be filtered: the contract reads those keys as combinators. */

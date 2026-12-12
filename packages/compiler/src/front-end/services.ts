@@ -15,7 +15,8 @@ import {
   type DeclaredFile,
   type ParsedImport,
 } from "./build.ts";
-import { classNameOf, isClassName } from "../model/class-name.ts";
+import { isClassName } from "../model/casing.ts";
+import { naming } from "../model/naming.ts";
 import { didYouMean } from "../model/diagnostics.ts";
 import { nearestName } from "./nearest-name.ts";
 import { referenceText, resolutionFixes, resolveReference, writtenReference, type ReferenceKind, type ReferenceScope, type Resolution, type WrittenReference } from "./references.ts";
@@ -55,7 +56,7 @@ export function buildService(
 ): Service {
   const { at, pos, fail, ...readers } = attributeReaders(source, file, diagnostics);
   const written = declaredName(root);
-  const name = classNameOf(written);
+  const name = naming().className(written);
   if (!isClassName(name))
     fail("mesh_name_invalid", `Service :${written} makes no class name: Mesh drops each \`_\` and capitalises the letter after it, so the name needs a letter, such as :Work`, root);
   const { module, bareUnderscore } = moduleOfFolder(folder);

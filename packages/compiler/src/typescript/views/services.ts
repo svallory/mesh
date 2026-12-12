@@ -1,3 +1,4 @@
+import { naming } from "../../model/naming.ts";
 import { dirname, posix, relative } from "node:path";
 import type { Argument, Entity, Expression, Operation, Service } from "@meshfw/model";
 import { policyExpressions } from "../../model/policies.ts";
@@ -10,7 +11,7 @@ import { conceptImports, type ConceptImport } from "./concepts.ts";
 import { policySpecs, type ExpressionEntry, type HelperImport } from "./expressions.ts";
 import { boundGlobals, globalsImport, newerTypeError, newerTypes, typedGlobals as typedGlobalsOf, type GlobalsImport } from "./globals.ts";
 import { projectLib } from "../../project-lib.ts";
-import { conceptsUsed, entityLocal, entityPath, entitySegment, propertyName, schemaName, typeName, valueType } from "./inputs.ts";
+import { conceptsUsed, entityLocal, entityPath, entitySegment, propertyName, schemaName, typeName, valueType, classTypeName } from "./inputs.ts";
 import { entityFileComment } from "./types.ts";
 import { fieldSchema, ruleTable, type SchemaField } from "./validators.ts";
 
@@ -74,15 +75,16 @@ export interface ServiceInputsView {
 }
 
 /** The input type and schema names of each operation, refusing two operations whose names give one (`fooBar`, `foo_bar`). */
-function inputNamesOf(service: Service): { operation: Operation; typeName: string; constName: string }[] {
+function inputNamesOf(service: Service): { operation: Operation; typeName: string; constName: string; shapeTypeName: string }[] {
   const taken = new Map<string, string>();
   return service.operations.map((operation) => {
-    const name = `${typeName(operation.name, operation.position)}${typeName(service.name, service.position)}Input`;
+    const pascal = `${typeName(operation.name, operation.position)}${typeName(service.name, service.position)}Input`;
+    const name = naming().type(pascal);
     const other = taken.get(name);
     if (other !== undefined)
       throw emitError("mesh_emit_name", `Service ${service.fqn} would generate the type ${name} twice: for :${other} and for :${operation.name}`, operation.position, "Rename one of the two operations");
     taken.set(name, operation.name);
-    return { operation, typeName: name, constName: schemaName(name) };
+    return { operation, typeName: name, constName: schemaName(pascal), shapeTypeName: naming().type(`${pascal}Shape`) };
   });
 }
 
@@ -95,11 +97,11 @@ export function serviceInputTypes(service: Service): string[] {
 const optionalField = (field: Argument) => field.nullable || field.default !== undefined;
 
 export function serviceInputsView({ document }: EmitInput, service: Service): ServiceInputsView {
-  const inputs = inputNamesOf(service).map(({ operation, typeName: name, constName }): ServiceInput => ({
+  const inputs = inputNamesOf(service).map(({ operation, typeName: name, constName, shapeTypeName }): ServiceInput => ({
     operation: operation.name,
     typeName: name,
     constName,
-    shapeTypeName: `${name}Shape`,
+    shapeTypeName,
     empty: operation.input.length === 0,
     members: operation.input.map((field) => ({ key: propertyName(field.name), optional: optionalField(field), type: `${valueType(field)}${optionalField(field) ? " | undefined" : ""}` })),
     fields: operation.input.map((field) => ({ name: field.name, key: propertyName(field.name), schema: fieldSchema(field, optionalField(field)) })),
@@ -226,7 +228,7 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
   const locals: EntityLocals = (name) => {
     const members = namespaceTargets.get(name);
     if (members) {
-      const named = (local: (target: Entity) => string) => members.map((target) => `${typeName(target.name, target.position)}: ${local(target)}`);
+      const named = (local: (target: Entity) => string) => members.map((target) => `${classTypeName(target)}: ${local(target)}`);
       return {
         value: `{ ${named((target) => entityLocal(target, "value")).join(", ")} }`,
         type: `{ ${named((target) => `typeof ${entityLocal(target, "value")}`).map((member) => `readonly ${member}`).join("; ")} }`,
@@ -297,7 +299,7 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
     for (const target of entitiesOf(name)) {
       let from = relative(dirname(servicePath(service)), `${entityPath(target)}.actions`).replace(/\\/g, "/");
       if (!from.startsWith(".")) from = `./${from}`;
-      const exported = typeName(target.name, target.position);
+      const exported = classTypeName(target);
       const entry = entityFrom.get(from) ?? { names: new Set<string>(), value: false };
       if (valued.has(name)) { entry.names.add(`${exported} as ${entityLocal(target, "value")}`); entry.value = true; }
       if (recordTypes.has(name) || namespaceTypes.has(name)) entry.names.add(`type ${exported} as ${entityLocal(target, "Record")}`);
@@ -353,7 +355,7 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
   ];
   const view = {
     serviceFile: entityFileComment(service),
-    name: typeName(service.name, service.position),
+    name: classTypeName(service),
     fqnLiteral: JSON.stringify(service.fqn),
     valueLocal: entityLocal(service, "service"),
     runtimeValues,
@@ -369,7 +371,7 @@ export function serviceView({ document, config }: EmitInput, service: Service, g
     })),
     entityNamespaces: [...namespaceTypes].sort().map((name) => ({
       name,
-      members: (namespaceTargets.get(name) ?? []).map((target) => `export type ${typeName(target.name, target.position)} = ${entityLocal(target, "Record")};`).join(" "),
+      members: (namespaceTargets.get(name) ?? []).map((target) => `export type ${classTypeName(target)} = ${entityLocal(target, "Record")};`).join(" "),
     })),
     scopeName,
     scopeType,

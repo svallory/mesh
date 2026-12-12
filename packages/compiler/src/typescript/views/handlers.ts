@@ -9,7 +9,7 @@ import { classLocal, className, declarationPath, declarationsOf, type Declaratio
 import type { HelperImport } from "./expressions.ts";
 import { boundGlobals, globalsImport, newerTypeError, newerTypes, typedGlobals as typedGlobalsOf, type GlobalsImport } from "./globals.ts";
 import { projectLib } from "../../project-lib.ts";
-import { entityLocal, entityPath, typeName } from "./inputs.ts";
+import { entityLocal, entityPath, typeName, classTypeName } from "./inputs.ts";
 import { entityFileComment } from "./types.ts";
 
 /**
@@ -131,7 +131,7 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
     const classes = eventNamespaces.get(name) ?? [];
     const members = namespaceTargets.get(name) ?? [];
     if (classes.length || members.length) {
-      const named = (local: (target: Entity) => string) => members.map((target) => `${typeName(target.name, target.position)}: ${local(target)}`);
+      const named = (local: (target: Entity) => string) => members.map((target) => `${classTypeName(target)}: ${local(target)}`);
       return {
         value: `{ ${[...named((target) => entityLocal(target, "value")), ...classes.map((target) => `${className(target)}: ${classLocal(target)}`)].join(", ")} }`,
         type: `{ ${[...named((target) => entityLocal(target, "ReadOnly")), ...classes.map((target) => `${className(target)}: typeof ${classLocal(target)}`)].map((member) => `readonly ${member}`).join("; ")} }`,
@@ -228,7 +228,7 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
     for (const target of entitiesOf(name)) {
       let from = relative(dirname(entityPath(owner)), `${entityPath(target)}.actions`).replace(/\\/g, "/");
       if (!from.startsWith(".")) from = `./${from}`;
-      const exported = typeName(target.name, target.position);
+      const exported = classTypeName(target);
       const entry = entityFrom.get(from) ?? { names: new Set<string>(), value: false };
       if (valued.has(name)) { entry.names.add(`${exported} as ${entityLocal(target, "value")}`).add(`type $ReadOnly as ${entityLocal(target, "ReadOnly")}`); entry.value = true; }
       if (recordTypes.has(name) || namespaceTypes.has(name)) entry.names.add(`type ${exported} as ${entityLocal(target, "Record")}`);
@@ -285,7 +285,7 @@ export function handlersView({ document, config }: EmitInput, owner: HandlerOwne
     entityNamespaces: [...namespaceTypes].sort().map((name) => ({
       name,
       members: [
-        ...(namespaceTargets.get(name) ?? []).map((target) => `export type ${typeName(target.name, target.position)} = ${entityLocal(target, "Record")};`),
+        ...(namespaceTargets.get(name) ?? []).map((target) => `export type ${classTypeName(target)} = ${entityLocal(target, "Record")};`),
         ...(eventNamespaces.get(name) ?? []).map((target) => `export type ${className(target)} = ${classLocal(target)};`),
       ].join(" "),
     })),

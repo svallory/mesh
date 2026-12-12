@@ -1,0 +1,21 @@
+import { Note } from "./note.mesh.mx"
+
+entity :TeamMember
+  attributes
+    uuid :id primary-key
+    string :displayName
+    integer :version default=0
+  relationships
+    has-many :notes entity=Note
+  actions auto=[:read]
+    create :join
+      input
+        &displayName
+    update :rename
+      input
+        &displayName
+      do
+        lock &version
+  policies
+    policy :everyone
+      authorize-if=() => true

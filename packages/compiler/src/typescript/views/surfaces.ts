@@ -1,7 +1,8 @@
+import { naming } from "../../model/naming.ts";
 import type { Entity, Exposure, Surface } from "@meshfw/model";
 import type { EmitInput } from "../emit.ts";
 import { emitError } from "../emit-error.ts";
-import { effectiveActions, entityInputs, entityLocal, entityPath, propertyName, takesLoad, typeName } from "./inputs.ts";
+import { effectiveActions, entityInputs, entityLocal, entityPath, propertyName, takesLoad, typeName, classTypeName, entityType } from "./inputs.ts";
 import { methodSignature } from "./actions.ts";
 import { globalsImport, type GlobalsImport } from "./globals.ts";
 import { entityFileComment } from "./types.ts";
@@ -123,7 +124,7 @@ export function surfaceView({ document }: EmitInput, surface: Surface): SurfaceV
   const exposures = surface.expose.map((exposure, index): SurfaceExposureView => {
     const entity = document.entities.find((candidate) => candidate.fqn === exposure.entity);
     if (!entity) throw emitError("mesh_emit_name", `Surface ${surface.name} exposes ${exposure.entity}, which the model does not hold`, exposure.position);
-    const recordName = typeName(entity.name, entity.position);
+    const recordName = classTypeName(entity);
     // Locals are numbered by line, not named after the exposure: short, and stable when a line is renamed.
     const local = `$${index}`;
     const { properties, computed } = exposedProperties(entity, exposure.fields);
@@ -177,7 +178,7 @@ export function surfaceView({ document }: EmitInput, surface: Surface): SurfaceV
       if (loads) readLoads = true;
       // The read's filter and sort take only the properties that leave, and its `load` only the listed computed fields (R14a, OD12).
       const inputType = loads
-        ? `$SurfaceReadInput<$Omit<${input.name}, "load">, ${fieldsType}> & ${recordName}LoadArg<L>`
+        ? `$SurfaceReadInput<$Omit<${input.name}, "load">, ${fieldsType}> & ${entityType(entity, "LoadArg")}<L>`
         : `$SurfaceReadInput<${input.name}, ${fieldsType}>`;
       return {
         key: propertyName(action.name), kindLiteral: JSON.stringify(action.kind),
@@ -190,7 +191,7 @@ export function surfaceView({ document }: EmitInput, surface: Surface): SurfaceV
       };
     });
     // `keyof ... & Fields`, not `Extract<...>`: generated code names no global (`$globals.ts` has no `$Extract`).
-    const loadableTypeLine = readLoads ? `type ${loadableType} = keyof ${rename(`${recordName}Loadable`, [`${recordName}Loadable`])} & ${fieldsType};` : null;
+    const loadableTypeLine = readLoads ? `type ${loadableType} = keyof ${rename(entityType(entity, "Loadable"), [entityType(entity, "Loadable")])} & ${fieldsType};` : null;
     if (actions.length) {
       const path = entityPath(entity);
       entityImports.push({
@@ -222,10 +223,10 @@ export function surfaceView({ document }: EmitInput, surface: Surface): SurfaceV
     surfaceFile: entityFileComment(surface),
     name: surface.name,
     nameLiteral: JSON.stringify(surface.name),
-    specifier: `#mesh/${SURFACES_FOLDER}/${surface.name}`,
+    specifier: `#mesh/${SURFACES_FOLDER}/${naming().folder(surface.name)}`,
     runtimeImports: sorted(runtime),
     // Only the printed code is scanned: the comments hold the author's names.
-    globals: globalsImport(`${SURFACES_FOLDER}/${surface.name}/index`, exposures.map(({ actions, loadableTypeLine }) => ({ actions, loadableTypeLine })),
+    globals: globalsImport(`${SURFACES_FOLDER}/${naming().folder(surface.name)}/index`, exposures.map(({ actions, loadableTypeLine }) => ({ actions, loadableTypeLine })),
       exposures.some((exposure) => exposure.actions.length) ? ["Promise"] : [], true),
     entityImports,
     exposures,

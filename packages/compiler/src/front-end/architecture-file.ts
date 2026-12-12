@@ -11,6 +11,7 @@ import { didYouMean, error, positionAt, type Fixes } from "../model/index.ts";
 import { ARCHITECTURE_RULES, DEFAULT_SETTINGS, PRESETS, type ArchitectureSettings, type RuleSetting } from "../model/architecture-rules.ts";
 import { MESH_EXTENSIONS } from "./extensions.ts";
 import { nearestName } from "./nearest-name.ts";
+import { kebabCase } from "../model/casing.ts";
 import { writtenReference } from "./references.ts";
 import { atomOf, attr, attrOffset, nodeOf, tags, type IrImport, type Tag } from "./tree.ts";
 
@@ -103,7 +104,7 @@ export function readArchitectureFile(
     if (!RULE_NAMES.includes(name)) {
       // A camelCase name (`:serviceTouchesOneEntity`) is too far from its kebab spelling for `nearestName`: try that
       // spelling first, then the nearest rule to it.
-      const kebab = name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+      const kebab = kebabCase(name);
       const near = RULE_NAMES.includes(kebab) ? kebab : nearestName(kebab, RULE_NAMES);
       fail("mesh_architecture_unknown_rule", `\`:${name}\` is not an architecture rule${near ? `. Did you mean \`:${near}\`?` : ""}`,
         attrOffset(nameOption!), `the rules are ${quoted(RULE_NAMES.map((rule) => `:${rule}`))}`,

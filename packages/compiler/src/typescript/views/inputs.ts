@@ -9,7 +9,7 @@ import {
   type ModelDocument,
   type SourcePosition,
 } from "@meshfw/model";
-import { camelNameOf } from "../../model/class-name.ts";
+import { naming } from "../../model/naming.ts";
 import { inputOptional } from "../../model/input-optional.ts";
 import { derivedInputs, type RelateStep } from "../../model/derived-input.ts";
 import { entitiesByFile, keyHolderOf } from "../../model/key-holder.ts";
@@ -151,8 +151,30 @@ export function callerComputed(document: ModelDocument, entity: Entity): CallerF
     return lowered.ok ? { column, kind: "translated", lowered: lowered.lowered } : { column, kind: "plain" };
   });
 }
-export const filterTypeName = (entity: Entity) => `${typeName(entity.name, entity.position)}Filter`;
-export const sortTypeName = (entity: Entity) => `${typeName(entity.name, entity.position)}Sort`;
+/**
+ * The name an entity's own class has wherever generated code names it: its record type, its value export, the name its
+ * barrel exports. The front end converted it already (the `classes` casing target, `model/naming.ts`), so it is printed as
+ * it is.
+ */
+export const classTypeName = (entity: Pick<Entity, "name">): string => entity.name;
+/**
+ * A type Mesh derives from an entity: the PascalCase of its class name, then `suffix`, in the project's `types` casing
+ * (`TaskFilter`, `TaskLoadable`, `TaskTxWith`; `task_filter` under snake_case types). The parts are PascalCase whatever the
+ * `classes` casing, so a derived type reads the same for every class style.
+ */
+export const entityType = (entity: Pick<Entity, "name" | "position">, suffix: string): string =>
+  naming().type(`${typeName(entity.name, entity.position)}${suffix}`);
+export const filterTypeName = (entity: Entity) => entityType(entity, "Filter");
+export const sortTypeName = (entity: Entity) => entityType(entity, "Sort");
+/** The validators of an entity's filter and sort: `taskFilterSchema`, `taskSortSchema` (`schemaName`). */
+export const filterSchemaName = (entity: Entity) => schemaName(`${typeName(entity.name, entity.position)}Filter`);
+export const sortSchemaName = (entity: Entity) => schemaName(`${typeName(entity.name, entity.position)}Sort`);
+/**
+ * A function Mesh generates for an entity: `prefix`, the PascalCase of its class name and `suffix`, in the project's
+ * `functions` casing (`bindTask`, `bindTaskReads`, `loadTaskFields`).
+ */
+export const entityFunction = (entity: Pick<Entity, "name" | "position">, prefix: string, suffix = ""): string =>
+  naming().func(`${prefix}${typeName(entity.name, entity.position)}${suffix}`);
 /**
  * The type parameter of a read's input type and of a read function: `N`, the names its `load` lists. The input type
  * is `<N extends keyof PostLoadable = never>` (a type alias takes no `const`); the function is the same with `const`,
@@ -160,7 +182,7 @@ export const sortTypeName = (entity: Entity) => `${typeName(entity.name, entity.
  * result is the bare record.
  */
 export const loadGenerics = (entity: Entity, forFunction: boolean) => {
-  const loadable = `${typeName(entity.name, entity.position)}Loadable`;
+  const loadable = entityType(entity, "Loadable");
   // A function infers the tuple of names written (`const L`); a type alias takes the union of them.
   return forFunction ? `<const L extends readonly (keyof ${loadable})[] = readonly []>` : `<N extends keyof ${loadable} = never>`;
 };
@@ -172,6 +194,8 @@ export interface PlannedInput {
   name: string;
   /** The value of its validator: `archiveItemInputSchema` (`inputNames`). */
   validator: string;
+  /** The compile-time assertion that the validator and the type agree: `ArchiveItemInputShape` (`inputNames`). */
+  shape: string;
   /** The action it is the input of, as written: what a message about a generated name names. */
   action: string;
   position: SourcePosition;
@@ -179,7 +203,9 @@ export interface PlannedInput {
 }
 /**
  * The name of the validator (a Zod schema) of a generated type: the type's name after any leading underscores with its
- * leading run of capitals lowered (`camelNameOf`, ruling D75), then `Schema` (`CreateUserInput` gives
+ * leading run of capitals lowered, then `Schema` (`naming().schema`; a project's `schemas` casing target applies its style to
+ * the type's words and `schema` instead: `create_user_input_schema`). `type` is the type's name in PascalCase parts, before
+ * the `types` casing (`CreateUserInput` gives
  * `createUserInputSchema`, `UserFilter` gives `userFilterSchema`, `URLFilter` gives `urlFilterSchema`). Every validator is named this way, so it ends in `InputSchema`, `FilterSchema` or `SortSchema`, even
  * where the first letter has no lower case (`_1stItemInput` gives `_1stItemInputSchema`). No other plain name in a
  * generated file ends that way: Mesh's own names end in other words (`Input`, `Filter`, `Sort`, `With`, `LoadNames`,
@@ -188,8 +214,7 @@ export interface PlannedInput {
  * that name and adds to it. So no validator is spelled like another name.
  */
 export function schemaName(type: string): string {
-  const leading = /^_*/.exec(type)![0].length;
-  return `${type.slice(0, leading)}${camelNameOf(type.slice(leading))}Schema`;
+  return naming().schema(type);
 }
 /**
  * The two names an action's input gives the generated files: its type, the action's name in PascalCase, the entity's and
@@ -198,9 +223,9 @@ export function schemaName(type: string): string {
  * `_archiveItemInputSchema`, and `archive_` gives what `archive` gives. The method of the entity value is the action's
  * name as written, so it needs no name here.
  */
-export function inputNames(action: Pick<Action, "name" | "position">, entity: Entity): { name: string; validator: string } {
-  const name = `${typeName(action.name, action.position)}${typeName(entity.name, entity.position)}Input`;
-  return { name, validator: schemaName(name) };
+export function inputNames(action: Pick<Action, "name" | "position">, entity: Entity): { name: string; validator: string; shape: string } {
+  const pascal = `${typeName(action.name, action.position)}${typeName(entity.name, entity.position)}Input`;
+  return { name: naming().type(pascal), validator: schemaName(pascal), shape: naming().type(`${pascal}Shape`) };
 }
 /**
  * Two actions whose inputs would get one generated name are `mesh_emit_name` naming both: PascalCase drops the
@@ -415,9 +440,9 @@ function relatedItems(entity: Entity, document: ModelDocument, step: RelateStep)
     self: target === entity,
   };
 }
-/** The one segment every generated file of an entity, event, command, concept or service is named by (`camelNameOf`, ruling D75). */
+/** The one segment every generated file of an entity, event, command, concept or service is named by (`naming().file`, the `files` casing target). */
 export function entitySegment(entity: Pick<Entity, "name" | "position">): string {
-  return pathSegment({ value: camelNameOf(entity.name), position: entity.position });
+  return pathSegment({ value: naming().file(entity.name), position: entity.position });
 }
 /**
  * The folder under the output directory that holds everything generated from the domain: one folder per module,
@@ -428,14 +453,17 @@ export function entitySegment(entity: Pick<Entity, "name" | "position">): string
 export const DOMAIN_FOLDER = "domain";
 /** The import specifier of the domain root's module; a module's own is this, a `/` and the module path. */
 export const DOMAIN_SPECIFIER = `#mesh/${DOMAIN_FOLDER}`;
-/** A module's folder below the output directory: `domain` for the domain root, `domain/sales/billing` for `sales/billing`. */
+/**
+ * A module's folder below the output directory: `domain` for the domain root, `domain/sales/billing` for `sales/billing`.
+ * Each segment takes the `folders` casing (`naming().folder`), so under kebab-case `webTools` is `domain/web-tools`.
+ */
 export function modulePath(module: string, position: SourcePosition): string {
-  const segments = module === "" ? [] : module.split("/").map((value) => pathSegment({ value, position }));
+  const segments = module === "" ? [] : module.split("/").map((value) => pathSegment({ value: naming().folder(value), position }));
   return [DOMAIN_FOLDER, ...segments].join("/");
 }
-/** What application code imports a module as: `#mesh/domain` for the domain root, `#mesh/domain/sales/billing` for `sales/billing`. */
+/** What application code imports a module as: `#mesh/domain` for the domain root, `#mesh/domain/sales/billing` for `sales/billing`; each segment as `modulePath` spells it. */
 export function moduleSpecifier(module: string): string {
-  return module === "" ? DOMAIN_SPECIFIER : `${DOMAIN_SPECIFIER}/${module}`;
+  return module === "" ? DOMAIN_SPECIFIER : `${DOMAIN_SPECIFIER}/${module.split("/").map((segment) => naming().folder(segment)).join("/")}`;
 }
 /**
  * A folder name as an export name: every character that cannot appear in a JavaScript identifier becomes `_`,

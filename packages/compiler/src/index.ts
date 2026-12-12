@@ -4,6 +4,8 @@ export type { BuildResult, ProjectDescription, EntityFile } from "./model/index.
 export { MESH_DIALECT } from "./front-end/dialect.ts";
 export { MESH_EXTENSIONS, hasMeshExtension } from "./front-end/extensions.ts";
 export { defineConfig, loadConfig, loadProject, type MeshConfig, type ExtensionDescriptor, type ResolvedConfig, type ConfigResult } from "./config.ts";
+export { CASE_STYLES, camelCase, kebabCase, pascalCase, screamingSnakeCase, snakeCase, toCase, words, type CaseStyle } from "./model/casing.ts";
+export { CASING_TARGETS, naming, namingOf, withNaming, type Naming } from "./model/naming.ts";
 export { DEFAULT_TARGET, ES_TARGETS, type EsTarget } from "./project-lib.ts";
 export { projectTsconfig, writeProjectTsconfig } from "./project-tsconfig.ts";
 export { EmitError } from "./typescript/emit-error.ts";
