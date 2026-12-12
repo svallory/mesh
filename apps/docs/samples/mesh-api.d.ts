@@ -27,7 +27,7 @@ declare module "@meshfw/runtime" {
     seams?: Seams;
     events?: EventsConfig;
     /** The ECMAScript edition the project compiles against; the default is tsc's own, ES2025 for TypeScript 7.0. */
-    typescript?: { target?: EsTarget };
+    typescript?: { target?: EsTarget; sourceMaps?: boolean; typecheck?: boolean };
     /** The casing of each kind of generated name; a target left out keeps Mesh's own rule. */
     casing?: CasingConfig;
   };

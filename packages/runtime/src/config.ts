@@ -16,6 +16,14 @@ export interface TypeScriptConfig {
    * tsconfig sets none (ES2025 for TypeScript 7.0). Written in any case (`"es2024"`).
    */
   target?: EsTarget;
+  /**
+   * Write a standard source map (version 3) beside each generated file that holds code written in an entity file
+   * (`<file>.ts.map`, and a last line `//# sourceMappingURL=<file>.ts.map`), for debuggers and other tools that read
+   * source maps. Off by default: the run time's stack traces and `tsc` do not read them, and they add files to `.mesh/`.
+   */
+  sourceMaps?: boolean;
+  /** Make `mesh build` run `mesh check` after it writes, and fail on a type error (`mesh build --typecheck` does it once). Off by default. */
+  typecheck?: boolean;
 }
 
 /**
@@ -83,7 +91,7 @@ export interface MeshConfig {
   seams?: Seams;
   /** Events (M6): `load`, the events module loaded at run time, and `keep`, how long the outbox keeps a row. */
   events?: EventsConfig;
-  /** The project's TypeScript setup: `target`, the ECMAScript edition it compiles against. */
+  /** The project's TypeScript setup: `target`, the ECMAScript edition it compiles against, `sourceMaps` and `typecheck`. */
   typescript?: TypeScriptConfig;
   /** The casing of each kind of generated name; see `CasingConfig`. */
   casing?: CasingConfig;

@@ -28,6 +28,7 @@
     "@meshfw/runtime": "workspace:*"
   },
   "devDependencies": {
+    "@jridgewell/trace-mapping": "0.3.31",
     "@meshfw/runtime": "workspace:*",
     "zod": "4.6.5"
   }

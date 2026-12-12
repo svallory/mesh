@@ -26,6 +26,7 @@ import { compareText, outputPrefix } from "./emitters/order.ts";
 import { formatTypescript } from "./format.ts";
 import { mapFormatted, takeOrigins, withOrigins, type FileOrigins } from "./origins.ts";
 import { renderTemplate, type Template } from "./render.ts";
+import { withSourceMaps } from "./source-map.ts";
 import { loadTemplates, type Templates } from "./templates.ts";
 import type { AdapterBuild } from "./adapter.ts";
 
@@ -171,7 +172,8 @@ export function buildEmitters(adapter?: AdapterBuild | null): readonly (Emitter 
  * and return the whole generated tree as text, sorted by path. Nothing is written:
  * this is what `mesh build --check` and `mesh inspect` compare against the committed
  * files. Two emitters writing one path is a build error, not a last-one-wins merge,
- * whichever of them comes from the adapter. Templates are looked up once per call.
+ * whichever of them comes from the adapter. Templates are looked up once per call. With `sourceMaps` set, each file
+ * that carries origins ends with a `sourceMappingURL` line and its map follows it (`source-map.ts`).
  */
 export async function generateFiles(input: EmitInput, adapter?: AdapterBuild | null): Promise<GeneratedFile[]> {
   const files: GeneratedFile[] = [];
@@ -198,7 +200,9 @@ export async function generateFiles(input: EmitInput, adapter?: AdapterBuild | n
       files.push(file);
     }
   }
-  return files.sort((a, b) => compareText(a.path, b.path));
+  const sorted = files.sort((a, b) => compareText(a.path, b.path));
+  // `typescript.sourceMaps` (bead mesh-nvhy): a `.ts.map` beside each file that prints authored code, made from its origins.
+  return input.config.sourceMaps ? withSourceMaps(sorted).sort((a, b) => compareText(a.path, b.path)) : sorted;
 }
 
 /**
