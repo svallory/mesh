@@ -25,8 +25,8 @@ import type {
 import type { $Omit } from "../../$globals";
 
 /** What every expression of Machine reads; `I` is the input of the action it runs in. */
-export type $execution$Machine$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$execution$Machine$Loaded>;
+export type $execution$Machine$Scope<I = unknown, S = $execution$Machine$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -37,30 +37,28 @@ export type $execution$Machine$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$execution$Machine$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $execution$Machine$StoredScope<I = unknown> = $execution$Machine$Scope<I> & {
-  before: $DeepReadonly<$execution$Machine$Record>;
-};
+export type $execution$Machine$StoredScope<
+  I = unknown,
+  S = $execution$Machine$Loaded,
+> = $execution$Machine$Scope<I, S> & { before: $DeepReadonly<$execution$Machine$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $execution$Machine$CheckScope<I = unknown> = $Omit<
-  $execution$Machine$Scope<I>,
+export type $execution$Machine$CheckScope<I = unknown, S = $execution$Machine$Loaded> = $Omit<
+  $execution$Machine$Scope<I, S>,
   "before"
 >;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $execution$Machine$NewScope<I = unknown> = $Omit<
-  $execution$Machine$CheckScope<I>,
+export type $execution$Machine$NewScope<I = unknown, S = $execution$Machine$Loaded> = $Omit<
+  $execution$Machine$CheckScope<I, S>,
   "self"
-> & {
-  self: $DeepReadonly<
-    $Omit<$execution$Machine$Loaded, "name"> & {
-      [K in "name"]: $execution$Machine$Loaded[K] | null;
-    }
-  >;
-};
+> & { self: $DeepReadonly<$Omit<S, "name"> & { [K in "name" & keyof S]: S[K] | null }> };
 
 export const $expressions = {
   // check :nameFree that, plain (uses-privileged) (src/domain/execution/machine.mesh.mx:19:12)
   "register.check.nameFree.that": (
-    $s: $execution$Machine$NewScope<$execution$Machine$RegisterMachineInput>,
+    $s: $execution$Machine$NewScope<
+      $execution$Machine$RegisterMachineInput,
+      $execution$Machine$Record
+    >,
   ) => {
     const Machine: $execution$Machine$ReadOnly = $execution$Machine$value;
     return (async ({ input }) =>
@@ -73,7 +71,10 @@ export const $expressions = {
   ) => $s.actor?.id,
   // check :nameFree that, plain (uses-privileged) (src/domain/execution/machine.mesh.mx:19:12)
   "report.check.nameFree.that": (
-    $s: $execution$Machine$NewScope<$execution$Machine$ReportMachineInput>,
+    $s: $execution$Machine$NewScope<
+      $execution$Machine$ReportMachineInput,
+      $execution$Machine$Record
+    >,
   ) => {
     const Machine: $execution$Machine$ReadOnly = $execution$Machine$value;
     return (async ({ input }) =>
@@ -106,14 +107,18 @@ export const $expressions = {
         | $execution$Machine$RegisterMachineInput
         | $execution$Machine$UpdateMachineInput
         | $execution$Machine$RetireMachineInput
-      >
+      >,
+      $execution$Machine$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
   },
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/execution/machine.mesh.mx:73:20)
   "policy.ownerOrMember.authorize-if.0": (
-    $s: $execution$Machine$NewScope<$execution$Machine$RegisterMachineInput>,
+    $s: $execution$Machine$NewScope<
+      $execution$Machine$RegisterMachineInput,
+      $execution$Machine$Record
+    >,
   ) => {
     return (async ({ actor, context }) =>
       Mesh.isSystem(context) || (await roleIn(actor.id, ["owner", "member"])))($s);
@@ -121,7 +126,8 @@ export const $expressions = {
   // policy :ownerOnly authorize-if, plain (awaits-helper) (src/domain/execution/machine.mesh.mx:75:20)
   "policy.ownerOnly.authorize-if.0": (
     $s: $execution$Machine$CheckScope<
-      $SharedInput<$execution$Machine$UpdateMachineInput | $execution$Machine$RetireMachineInput>
+      $SharedInput<$execution$Machine$UpdateMachineInput | $execution$Machine$RetireMachineInput>,
+      $execution$Machine$Record
     >,
   ) => {
     return (async ({ actor, context }) =>

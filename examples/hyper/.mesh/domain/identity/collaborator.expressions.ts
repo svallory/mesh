@@ -30,8 +30,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Collaborator reads; `I` is the input of the action it runs in. */
-export type $identity$Collaborator$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$identity$Collaborator$Loaded>;
+export type $identity$Collaborator$Scope<I = unknown, S = $identity$Collaborator$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -42,36 +42,41 @@ export type $identity$Collaborator$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$identity$Collaborator$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $identity$Collaborator$StoredScope<I = unknown> = $identity$Collaborator$Scope<I> & {
-  before: $DeepReadonly<$identity$Collaborator$Record>;
-};
+export type $identity$Collaborator$StoredScope<
+  I = unknown,
+  S = $identity$Collaborator$Loaded,
+> = $identity$Collaborator$Scope<I, S> & { before: $DeepReadonly<$identity$Collaborator$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $identity$Collaborator$CheckScope<I = unknown> = $Omit<
-  $identity$Collaborator$Scope<I>,
-  "before"
->;
+export type $identity$Collaborator$CheckScope<
+  I = unknown,
+  S = $identity$Collaborator$Loaded,
+> = $Omit<$identity$Collaborator$Scope<I, S>, "before">;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $identity$Collaborator$NewScope<I = unknown> = $Omit<
-  $identity$Collaborator$CheckScope<I>,
+export type $identity$Collaborator$NewScope<I = unknown, S = $identity$Collaborator$Loaded> = $Omit<
+  $identity$Collaborator$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
-    $Omit<$identity$Collaborator$Loaded, "kind" | "name"> & {
-      [K in "kind" | "name"]: $identity$Collaborator$Loaded[K] | null;
-    }
+    $Omit<S, "kind" | "name"> & { [K in ("kind" | "name") & keyof S]: S[K] | null }
   >;
 };
 
 export const $expressions = {
   // check :nameUnique that, plain (awaits-helper) (src/domain/identity/collaborator.mesh.mx:31:16)
   "register.check.nameUnique.that": (
-    $s: $identity$Collaborator$NewScope<$identity$Collaborator$RegisterCollaboratorInput>,
+    $s: $identity$Collaborator$NewScope<
+      $identity$Collaborator$RegisterCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ) => {
     return (async ({ input }) => await nameFreeOf(input.name, null))($s);
   },
   // publish, plain (publish-step) (src/domain/identity/collaborator.mesh.mx:36:17)
   "register.step.0.publish": (
-    $s: $identity$Collaborator$Scope<$identity$Collaborator$RegisterCollaboratorInput>,
+    $s: $identity$Collaborator$Scope<
+      $identity$Collaborator$RegisterCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const CollaboratorRegistered: typeof $identity$CollaboratorRegistered$class =
@@ -88,14 +93,20 @@ export const $expressions = {
   ) => $.or($.isNull($s.input?.kind), () => $.eq($s.input?.kind, $s.self.kind)),
   // check :nameStaysUnique that, plain (awaits-helper) (src/domain/identity/collaborator.mesh.mx:49:16)
   "update.check.nameStaysUnique.that": (
-    $s: $identity$Collaborator$CheckScope<$identity$Collaborator$UpdateCollaboratorInput>,
+    $s: $identity$Collaborator$CheckScope<
+      $identity$Collaborator$UpdateCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ) => {
     const $self = $s.self;
     return (async ({ input }) => await nameFreeOf(input.name ?? $self.name, $self.id))($s);
   },
   // publish, plain (publish-step) (src/domain/identity/collaborator.mesh.mx:55:17)
   "update.step.1.publish": (
-    $s: $identity$Collaborator$StoredScope<$identity$Collaborator$UpdateCollaboratorInput>,
+    $s: $identity$Collaborator$StoredScope<
+      $identity$Collaborator$UpdateCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const CollaboratorUpdated: typeof $identity$CollaboratorUpdated$class =
       $identity$CollaboratorUpdated$class;
@@ -108,14 +119,20 @@ export const $expressions = {
   ) => $.eq($s.self.state, "active"),
   // check :lastOwner that, plain (awaits-helper) (src/domain/identity/collaborator.mesh.mx:62:16)
   "retire.check.lastOwner.that": (
-    $s: $identity$Collaborator$CheckScope<$identity$Collaborator$RetireCollaboratorInput>,
+    $s: $identity$Collaborator$CheckScope<
+      $identity$Collaborator$RetireCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ) => {
     const $self = $s.self;
     return (async ({}) => await retireKeepsAnOwnerOf($self.id))($s);
   },
   // publish, plain (publish-step) (src/domain/identity/collaborator.mesh.mx:70:17)
   "retire.step.2.publish": (
-    $s: $identity$Collaborator$StoredScope<$identity$Collaborator$RetireCollaboratorInput>,
+    $s: $identity$Collaborator$StoredScope<
+      $identity$Collaborator$RetireCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const CollaboratorRetired: typeof $identity$CollaboratorRetired$class =
       $identity$CollaboratorRetired$class;
@@ -131,7 +148,8 @@ export const $expressions = {
         | $identity$Collaborator$RegisterCollaboratorInput
         | $identity$Collaborator$UpdateCollaboratorInput
         | $identity$Collaborator$RetireCollaboratorInput
-      >
+      >,
+      $identity$Collaborator$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -142,7 +160,8 @@ export const $expressions = {
       $SharedInput<
         | $identity$Collaborator$RegisterCollaboratorInput
         | $identity$Collaborator$RetireCollaboratorInput
-      >
+      >,
+      $identity$Collaborator$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -150,7 +169,10 @@ export const $expressions = {
   },
   // policy :collaboratorSelfOrOwner authorize-if, plain (awaits-helper) (src/domain/identity/collaborator.mesh.mx:79:20)
   "policy.collaboratorSelfOrOwner.authorize-if.0": (
-    $s: $identity$Collaborator$CheckScope<$identity$Collaborator$UpdateCollaboratorInput>,
+    $s: $identity$Collaborator$CheckScope<
+      $identity$Collaborator$UpdateCollaboratorInput,
+      $identity$Collaborator$Record
+    >,
   ) => {
     return (async ({ self, actor, context }) =>
       Mesh.isSystem(context) || self.id === actor.id || (await roleIn(actor.id, ["owner"])))($s);

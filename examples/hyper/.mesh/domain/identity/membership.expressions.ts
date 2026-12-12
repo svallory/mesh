@@ -30,8 +30,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Membership reads; `I` is the input of the action it runs in. */
-export type $identity$Membership$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$identity$Membership$Loaded>;
+export type $identity$Membership$Scope<I = unknown, S = $identity$Membership$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -42,31 +42,34 @@ export type $identity$Membership$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$identity$Membership$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $identity$Membership$StoredScope<I = unknown> = $identity$Membership$Scope<I> & {
-  before: $DeepReadonly<$identity$Membership$Record>;
-};
+export type $identity$Membership$StoredScope<
+  I = unknown,
+  S = $identity$Membership$Loaded,
+> = $identity$Membership$Scope<I, S> & { before: $DeepReadonly<$identity$Membership$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $identity$Membership$CheckScope<I = unknown> = $Omit<
-  $identity$Membership$Scope<I>,
+export type $identity$Membership$CheckScope<I = unknown, S = $identity$Membership$Loaded> = $Omit<
+  $identity$Membership$Scope<I, S>,
   "before"
 >;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $identity$Membership$NewScope<I = unknown> = $Omit<
-  $identity$Membership$CheckScope<I>,
+export type $identity$Membership$NewScope<I = unknown, S = $identity$Membership$Loaded> = $Omit<
+  $identity$Membership$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
     $Omit<
-      $identity$Membership$Loaded,
+      S,
       "role" | "grantedAt" | "collaboratorId" | "collaborator" | "grantedById" | "grantedBy"
     > & {
-      [K in
+      [K in (
         | "role"
         | "grantedAt"
         | "collaboratorId"
         | "collaborator"
         | "grantedById"
-        | "grantedBy"]: $identity$Membership$Loaded[K] | null;
+        | "grantedBy"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
@@ -74,13 +77,19 @@ export type $identity$Membership$NewScope<I = unknown> = $Omit<
 export const $expressions = {
   // check :collaboratorActive that, plain (awaits-helper) (src/domain/identity/membership.mesh.mx:33:16)
   "grant.check.collaboratorActive.that": (
-    $s: $identity$Membership$NewScope<$identity$Membership$GrantMembershipInput>,
+    $s: $identity$Membership$NewScope<
+      $identity$Membership$GrantMembershipInput,
+      $identity$Membership$Record
+    >,
   ) => {
     return (async ({ input }) => await collaboratorActiveOf(input.collaborator))($s);
   },
   // check :noneActive that, plain (awaits-helper) (src/domain/identity/membership.mesh.mx:38:16)
   "grant.check.noneActive.that": (
-    $s: $identity$Membership$NewScope<$identity$Membership$GrantMembershipInput>,
+    $s: $identity$Membership$NewScope<
+      $identity$Membership$GrantMembershipInput,
+      $identity$Membership$Record
+    >,
   ) => {
     return (async ({ input }) => await noActiveMembershipOf(input.collaborator))($s);
   },
@@ -94,7 +103,10 @@ export const $expressions = {
   ) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/identity/membership.mesh.mx:46:17)
   "grant.step.1.publish": (
-    $s: $identity$Membership$Scope<$identity$Membership$GrantMembershipInput>,
+    $s: $identity$Membership$Scope<
+      $identity$Membership$GrantMembershipInput,
+      $identity$Membership$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const MembershipGranted: typeof $identity$MembershipGranted$class =
@@ -120,7 +132,10 @@ export const $expressions = {
     ),
   // check :lastOwner that, plain (awaits-helper) (src/domain/identity/membership.mesh.mx:58:16)
   "changeRole.check.lastOwner.that": (
-    $s: $identity$Membership$CheckScope<$identity$Membership$ChangeRoleMembershipInput>,
+    $s: $identity$Membership$CheckScope<
+      $identity$Membership$ChangeRoleMembershipInput,
+      $identity$Membership$Record
+    >,
   ) => {
     const $self = $s.self;
     return (async ({ input }) =>
@@ -132,7 +147,10 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/identity/membership.mesh.mx:64:17)
   "changeRole.step.1.publish": (
-    $s: $identity$Membership$StoredScope<$identity$Membership$ChangeRoleMembershipInput>,
+    $s: $identity$Membership$StoredScope<
+      $identity$Membership$ChangeRoleMembershipInput,
+      $identity$Membership$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const MembershipRoleChanged: typeof $identity$MembershipRoleChanged$class =
@@ -150,7 +168,10 @@ export const $expressions = {
   ) => $.eq($s.self.state, "active"),
   // check :ownerRemains that, plain (awaits-helper) (src/domain/identity/membership.mesh.mx:71:16)
   "revoke.check.ownerRemains.that": (
-    $s: $identity$Membership$CheckScope<$identity$Membership$RevokeMembershipInput>,
+    $s: $identity$Membership$CheckScope<
+      $identity$Membership$RevokeMembershipInput,
+      $identity$Membership$Record
+    >,
   ) => {
     const $self = $s.self;
     return (async ({}) => await keepsAnOwnerOf($self.state === "active" && $self.role === "owner"))(
@@ -167,7 +188,10 @@ export const $expressions = {
   ) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/identity/membership.mesh.mx:81:17)
   "revoke.step.2.publish": (
-    $s: $identity$Membership$StoredScope<$identity$Membership$RevokeMembershipInput>,
+    $s: $identity$Membership$StoredScope<
+      $identity$Membership$RevokeMembershipInput,
+      $identity$Membership$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const MembershipRevoked: typeof $identity$MembershipRevoked$class =
       $identity$MembershipRevoked$class;
@@ -188,7 +212,8 @@ export const $expressions = {
         | $identity$Membership$GrantMembershipInput
         | $identity$Membership$ChangeRoleMembershipInput
         | $identity$Membership$RevokeMembershipInput
-      >
+      >,
+      $identity$Membership$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -200,7 +225,8 @@ export const $expressions = {
         | $identity$Membership$GrantMembershipInput
         | $identity$Membership$ChangeRoleMembershipInput
         | $identity$Membership$RevokeMembershipInput
-      >
+      >,
+      $identity$Membership$Record
     >,
   ) => {
     return (async ({ actor, context }) =>

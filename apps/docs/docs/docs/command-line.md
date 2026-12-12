@@ -120,7 +120,7 @@ Runs the TypeScript compiler (`tsc --noEmit -p tsconfig.json`) over the project,
 src/domain/tasks/task.mesh.mx:14:17 error mesh_cli_typecheck TS2322: Type 'number' is not assignable to type 'string'. (in .mesh/domain/tasks/task.expressions.ts:48:13)
 ```
 
-An error in your own TypeScript files, or in generated code that did not come from an entity file, is reported where `tsc` found it. `mesh check` uses the project's `tsconfig.json` (the one `mesh build` writes when there is none) and the `typescript` package the project installs. It refuses a `.mesh/` folder that is out of date with your entity files, since `tsc` reads the files on disk: run `mesh build` first.
+The `self` such a function sees holds the stored fields and only the relationships and computed fields it reads as `&name`, so reading another one, `self.lines` for instance, is reported here at that read: Mesh loads only what a function names, and the field would not be there at run time ([computed](./entities.md#computed)). An error in your own TypeScript files, or in generated code that did not come from an entity file, is reported where `tsc` found it. `mesh check` uses the project's `tsconfig.json` (the one `mesh build` writes when there is none) and the `typescript` package the project installs. It refuses a `.mesh/` folder that is out of date with your entity files, since `tsc` reads the files on disk: run `mesh build` first.
 
 ## inspect
 

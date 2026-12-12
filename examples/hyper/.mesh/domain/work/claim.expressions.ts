@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -46,8 +48,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Partial, $Promise } from "../../$globals";
 
 /** What every expression of Claim reads; `I` is the input of the action it runs in. */
-export type $work$Claim$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Claim$Loaded>;
+export type $work$Claim$Scope<I = unknown, S = $work$Claim$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -58,19 +60,26 @@ export type $work$Claim$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Claim$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Claim$StoredScope<I = unknown> = $work$Claim$Scope<I> & {
-  before: $DeepReadonly<$work$Claim$Record>;
-};
+export type $work$Claim$StoredScope<I = unknown, S = $work$Claim$Loaded> = $work$Claim$Scope<
+  I,
+  S
+> & { before: $DeepReadonly<$work$Claim$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Claim$CheckScope<I = unknown> = $Omit<$work$Claim$Scope<I>, "before">;
+export type $work$Claim$CheckScope<I = unknown, S = $work$Claim$Loaded> = $Omit<
+  $work$Claim$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Claim$NewScope<I = unknown> = $Omit<$work$Claim$CheckScope<I>, "self"> & {
+export type $work$Claim$NewScope<I = unknown, S = $work$Claim$Loaded> = $Omit<
+  $work$Claim$CheckScope<I, S>,
+  "self"
+> & {
   self: $DeepReadonly<
     $Omit<
-      $work$Claim$Loaded,
+      S,
       "fence" | "acquiredAt" | "expiresAt" | "taskId" | "task" | "holderId" | "holder" | "lapsed"
     > & {
-      [K in
+      [K in (
         | "fence"
         | "acquiredAt"
         | "expiresAt"
@@ -78,31 +87,37 @@ export type $work$Claim$NewScope<I = unknown> = $Omit<$work$Claim$CheckScope<I>,
         | "task"
         | "holderId"
         | "holder"
-        | "lapsed"]: $work$Claim$Loaded[K] | null;
+        | "lapsed"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
 /** What a computed field's body reads: a read with no context computes it too, so `actor` may be undefined and every key of `context` is optional. */
-export type $work$Claim$ComputedScope<I = unknown> = $Omit<
-  $work$Claim$Scope<I>,
+export type $work$Claim$ComputedScope<I = unknown, S = $work$Claim$Loaded> = $Omit<
+  $work$Claim$Scope<I, S>,
   "actor" | "context"
-> & { actor: $work$Claim$Scope<I>["actor"] | undefined; context: $Partial<$ActionContext> };
+> & { actor: $work$Claim$Scope<I, S>["actor"] | undefined; context: $Partial<$ActionContext> };
 
 export const $expressions = {
   // computed lapsed, translated (src/domain/work/claim.mesh.mx:26:20)
   "computed.lapsed": ($s: $work$Claim$ComputedScope<unknown>) =>
     $.and($.eq($s.self.state, "active"), () => $.lte($s.self.expiresAt, $.now($s))),
   // check :taskReady that, plain (awaits-helper) (src/domain/work/claim.mesh.mx:62:16)
-  "acquire.check.taskReady.that": ($s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput>) => {
+  "acquire.check.taskReady.that": (
+    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
+  ) => {
     return (async ({ input }) => (await derivedStateOf(input.task)) === "ready")($s);
   },
   // check :taskReady details, plain (awaits-helper) (src/domain/work/claim.mesh.mx:65:19)
-  "acquire.check.taskReady.details": ($s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput>) => {
+  "acquire.check.taskReady.details": (
+    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
+  ) => {
     return (async ({ input }) => await readinessOf(input.task))($s);
   },
   // check :versionMatchesOnAcquire that, plain (awaits-helper) (src/domain/work/claim.mesh.mx:68:16)
   "acquire.check.versionMatchesOnAcquire.that": (
-    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput>,
+    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
   ) => {
     return (async ({ input }) =>
       input.expectedVersion == null || input.expectedVersion === (await taskVersionOf(input.task)))(
@@ -111,7 +126,7 @@ export const $expressions = {
   },
   // check :versionMatchesOnAcquire details, plain (awaits-helper) (src/domain/work/claim.mesh.mx:71:19)
   "acquire.check.versionMatchesOnAcquire.details": (
-    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput>,
+    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
   ) => {
     return (async ({ input }) => ({
       expectedVersion: input.expectedVersion,
@@ -134,7 +149,9 @@ export const $expressions = {
   "acquire.step.0.set.expiresAt": ($s: $work$Claim$Scope<$work$Claim$AcquireClaimInput>) =>
     $.pure(leaseEnd($.now($s), $s.context?.leaseMs), "leaseEnd"),
   // run, plain (run-step) (src/domain/work/claim.mesh.mx:79:28)
-  "acquire.step.1.run": ($s: $work$Claim$Scope<$work$Claim$AcquireClaimInput>) => {
+  "acquire.step.1.run": (
+    $s: $work$Claim$Scope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.taskId }, { ...context, system: true });
@@ -142,7 +159,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:82:17)
   "acquire.step.2.publish": (
-    $s: $work$Claim$Scope<$work$Claim$AcquireClaimInput>,
+    $s: $work$Claim$Scope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimAcquired: typeof $work$ClaimAcquired$class = $work$ClaimAcquired$class;
@@ -156,7 +173,9 @@ export const $expressions = {
       }))($s);
   },
   // run, plain (run-step) (src/domain/work/claim.mesh.mx:85:28)
-  "acquire.step.3.run": ($s: $work$Claim$Scope<$work$Claim$AcquireClaimInput>) => {
+  "acquire.step.3.run": (
+    $s: $work$Claim$Scope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
+  ) => {
     const $now = () => $.now($s);
     const Assignment: $work$Assignment$ReadOnly = $work$Assignment$value;
     const Claim: $work$Claim$ReadOnly = $work$Claim$value;
@@ -190,7 +209,33 @@ export const $expressions = {
       $.eq($s.input?.fence, $s.self.task?.maxFence),
     ),
   // check :currentFence details, plain (unsupported-construct) (src/domain/work/claim.mesh.mx:38:15)
-  "renew.check.currentFence.details": ($s: $work$Claim$CheckScope<$work$Claim$RenewClaimInput>) => {
+  "renew.check.currentFence.details": (
+    $s: $work$Claim$CheckScope<
+      $work$Claim$RenewClaimInput,
+      $work$Claim$Record & {
+        task: $Narrow<
+          $RowOf<$work$Claim$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "derivedState"
+        >;
+      }
+    >,
+  ) => {
     const $self = $s.self;
     return (() => ({ currentFence: $self.task.maxFence, stale: false }))();
   },
@@ -207,7 +252,32 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/claim.mesh.mx:32:15)
   "renew.check.versionMatches.details": (
-    $s: $work$Claim$CheckScope<$work$Claim$RenewClaimInput>,
+    $s: $work$Claim$CheckScope<
+      $work$Claim$RenewClaimInput,
+      $work$Claim$Record & {
+        task: $Narrow<
+          $RowOf<$work$Claim$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -219,7 +289,9 @@ export const $expressions = {
   "renew.step.0.set.expiresAt": ($s: $work$Claim$StoredScope<$work$Claim$RenewClaimInput>) =>
     $.pure(leaseEnd($.now($s), $s.context?.leaseMs), "leaseEnd"),
   // run, plain (run-step) (src/domain/work/claim.mesh.mx:103:28)
-  "renew.step.1.run": ($s: $work$Claim$StoredScope<$work$Claim$RenewClaimInput>) => {
+  "renew.step.1.run": (
+    $s: $work$Claim$StoredScope<$work$Claim$RenewClaimInput, $work$Claim$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.taskId }, { ...context, system: true });
@@ -227,7 +299,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:106:17)
   "renew.step.2.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$RenewClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$RenewClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimRenewed: typeof $work$ClaimRenewed$class = $work$ClaimRenewed$class;
@@ -241,7 +313,31 @@ export const $expressions = {
     ),
   // check :currentFence details, plain (unsupported-construct) (src/domain/work/claim.mesh.mx:38:15)
   "release.check.currentFence.details": (
-    $s: $work$Claim$CheckScope<$work$Claim$ReleaseClaimInput>,
+    $s: $work$Claim$CheckScope<
+      $work$Claim$ReleaseClaimInput,
+      $work$Claim$Record & {
+        task: $Narrow<
+          $RowOf<$work$Claim$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (() => ({ currentFence: $self.task.maxFence, stale: false }))();
@@ -262,7 +358,32 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/claim.mesh.mx:32:15)
   "release.check.versionMatches.details": (
-    $s: $work$Claim$CheckScope<$work$Claim$ReleaseClaimInput>,
+    $s: $work$Claim$CheckScope<
+      $work$Claim$ReleaseClaimInput,
+      $work$Claim$Record & {
+        task: $Narrow<
+          $RowOf<$work$Claim$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -277,7 +398,9 @@ export const $expressions = {
   "release.step.0.set.endReason": ($s: $work$Claim$StoredScope<$work$Claim$ReleaseClaimInput>) =>
     $.coalesce($s.input?.reason, () => "released"),
   // run, plain (run-step) (src/domain/work/claim.mesh.mx:122:28)
-  "release.step.1.run": ($s: $work$Claim$StoredScope<$work$Claim$ReleaseClaimInput>) => {
+  "release.step.1.run": (
+    $s: $work$Claim$StoredScope<$work$Claim$ReleaseClaimInput, $work$Claim$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.taskId }, { ...context, system: true });
@@ -285,7 +408,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:125:17)
   "release.step.2.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$ReleaseClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$ReleaseClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimReleased: typeof $work$ClaimReleased$class = $work$ClaimReleased$class;
@@ -307,7 +430,32 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/claim.mesh.mx:32:15)
   "revoke.check.versionMatches.details": (
-    $s: $work$Claim$CheckScope<$work$Claim$RevokeClaimInput>,
+    $s: $work$Claim$CheckScope<
+      $work$Claim$RevokeClaimInput,
+      $work$Claim$Record & {
+        task: $Narrow<
+          $RowOf<$work$Claim$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -322,7 +470,9 @@ export const $expressions = {
   "revoke.step.0.set.endReason": ($s: $work$Claim$StoredScope<$work$Claim$RevokeClaimInput>) =>
     $s.input?.reason,
   // run, plain (run-step) (src/domain/work/claim.mesh.mx:142:28)
-  "revoke.step.1.run": ($s: $work$Claim$StoredScope<$work$Claim$RevokeClaimInput>) => {
+  "revoke.step.1.run": (
+    $s: $work$Claim$StoredScope<$work$Claim$RevokeClaimInput, $work$Claim$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.taskId }, { ...context, system: true });
@@ -330,7 +480,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:145:17)
   "revoke.step.2.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$RevokeClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$RevokeClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimRevoked: typeof $work$ClaimRevoked$class = $work$ClaimRevoked$class;
@@ -352,7 +502,9 @@ export const $expressions = {
   "expire.step.0.set.endReason": ($s: $work$Claim$StoredScope<$work$Claim$ExpireClaimInput>) =>
     $.coalesce($s.input?.reason, () => "lease expired"),
   // run, plain (run-step) (src/domain/work/claim.mesh.mx:156:28)
-  "expire.step.1.run": ($s: $work$Claim$StoredScope<$work$Claim$ExpireClaimInput>) => {
+  "expire.step.1.run": (
+    $s: $work$Claim$StoredScope<$work$Claim$ExpireClaimInput, $work$Claim$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.taskId }, { ...context, system: true });
@@ -360,7 +512,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:159:17)
   "expire.step.2.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$ExpireClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$ExpireClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimExpired: typeof $work$ClaimExpired$class = $work$ClaimExpired$class;
@@ -383,7 +535,7 @@ export const $expressions = {
     $.eq($s.input?.outcome, "released"),
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:172:19)
   "end.step.1.0.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$EndClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$EndClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimReleased: typeof $work$ClaimReleased$class = $work$ClaimReleased$class;
@@ -395,7 +547,7 @@ export const $expressions = {
     $.eq($s.input?.outcome, "revoked"),
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:174:19)
   "end.step.2.0.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$EndClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$EndClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimRevoked: typeof $work$ClaimRevoked$class = $work$ClaimRevoked$class;
@@ -412,7 +564,7 @@ export const $expressions = {
     $.eq($s.input?.outcome, "expired"),
   // publish, plain (publish-step) (src/domain/work/claim.mesh.mx:176:19)
   "end.step.3.0.publish": (
-    $s: $work$Claim$StoredScope<$work$Claim$EndClaimInput>,
+    $s: $work$Claim$StoredScope<$work$Claim$EndClaimInput, $work$Claim$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ClaimExpired: typeof $work$ClaimExpired$class = $work$ClaimExpired$class;
@@ -430,7 +582,8 @@ export const $expressions = {
         | $work$Claim$RenewClaimInput
         | $work$Claim$ReleaseClaimInput
         | $work$Claim$RevokeClaimInput
-      >
+      >,
+      $work$Claim$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -443,7 +596,8 @@ export const $expressions = {
         | $work$Claim$RenewClaimInput
         | $work$Claim$ReleaseClaimInput
         | $work$Claim$RevokeClaimInput
-      >
+      >,
+      $work$Claim$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -451,7 +605,7 @@ export const $expressions = {
   },
   // policy :claimAssignee authorize-if, plain (awaits-helper) (src/domain/work/claim.mesh.mx:185:20)
   "policy.claimAssignee.authorize-if.0": (
-    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput>,
+    $s: $work$Claim$NewScope<$work$Claim$AcquireClaimInput, $work$Claim$Record>,
   ) => {
     return (async ({ input, actor, context }) =>
       Mesh.isSystem(context) || (await assigneeMayClaimOf(input.task, actor.id)))($s);
@@ -464,7 +618,7 @@ export const $expressions = {
   ) => $.or($.isSystem($s.context), () => $.eq($s.self.holderId, $s.actor?.id)),
   // policy :claimRevoker authorize-if, plain (awaits-helper) (src/domain/work/claim.mesh.mx:189:20)
   "policy.claimRevoker.authorize-if.0": (
-    $s: $work$Claim$CheckScope<$work$Claim$RevokeClaimInput>,
+    $s: $work$Claim$CheckScope<$work$Claim$RevokeClaimInput, $work$Claim$Record>,
   ) => {
     return (async ({ self, actor, context }) =>
       Mesh.isSystem(context) || (await revokesClaimOf(self.taskId, actor.id)))($s);

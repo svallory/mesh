@@ -28,8 +28,8 @@ import type {
 import type { $Omit } from "../../$globals";
 
 /** What every expression of Invocation reads; `I` is the input of the action it runs in. */
-export type $execution$Invocation$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$execution$Invocation$Loaded>;
+export type $execution$Invocation$Scope<I = unknown, S = $execution$Invocation$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -40,32 +40,35 @@ export type $execution$Invocation$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$execution$Invocation$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $execution$Invocation$StoredScope<I = unknown> = $execution$Invocation$Scope<I> & {
-  before: $DeepReadonly<$execution$Invocation$Record>;
-};
+export type $execution$Invocation$StoredScope<
+  I = unknown,
+  S = $execution$Invocation$Loaded,
+> = $execution$Invocation$Scope<I, S> & { before: $DeepReadonly<$execution$Invocation$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $execution$Invocation$CheckScope<I = unknown> = $Omit<
-  $execution$Invocation$Scope<I>,
+export type $execution$Invocation$CheckScope<I = unknown, S = $execution$Invocation$Loaded> = $Omit<
+  $execution$Invocation$Scope<I, S>,
   "before"
 >;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $execution$Invocation$NewScope<I = unknown> = $Omit<
-  $execution$Invocation$CheckScope<I>,
+export type $execution$Invocation$NewScope<I = unknown, S = $execution$Invocation$Loaded> = $Omit<
+  $execution$Invocation$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
     $Omit<
-      $execution$Invocation$Loaded,
+      S,
       "usageSource" | "attemptId" | "attempt" | "taskId" | "task" | "recordedById" | "recordedBy"
     > & {
-      [K in
+      [K in (
         | "usageSource"
         | "attemptId"
         | "attempt"
         | "taskId"
         | "task"
         | "recordedById"
-        | "recordedBy"]: $execution$Invocation$Loaded[K] | null;
+        | "recordedBy"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
@@ -73,7 +76,10 @@ export type $execution$Invocation$NewScope<I = unknown> = $Omit<
 export const $expressions = {
   // check :sessionIsAttempts that, plain (awaits-helper) (src/domain/execution/invocation.mesh.mx:59:16)
   "record.check.sessionIsAttempts.that": (
-    $s: $execution$Invocation$NewScope<$execution$Invocation$RecordInvocationInput>,
+    $s: $execution$Invocation$NewScope<
+      $execution$Invocation$RecordInvocationInput,
+      $execution$Invocation$Record
+    >,
   ) => {
     return (async ({ input }) =>
       input.session == null || input.session === (await attemptSessionOf(input.attempt)))($s);
@@ -96,7 +102,10 @@ export const $expressions = {
   ) => $s.actor?.id,
   // check :notCorrected that, plain (uses-privileged) (src/domain/execution/invocation.mesh.mx:88:16)
   "correct.check.notCorrected.that": (
-    $s: $execution$Invocation$NewScope<$execution$Invocation$CorrectInvocationInput>,
+    $s: $execution$Invocation$NewScope<
+      $execution$Invocation$CorrectInvocationInput,
+      $execution$Invocation$Record
+    >,
   ) => {
     const Invocation: $execution$Invocation$ReadOnly = $execution$Invocation$value;
     return (async ({ input }) =>
@@ -126,7 +135,10 @@ export const $expressions = {
     ),
   // set &attempt, plain (uses-privileged) (src/domain/execution/invocation.mesh.mx:100:20)
   "correct.step.0.set.attempt": (
-    $s: $execution$Invocation$Scope<$execution$Invocation$CorrectInvocationInput>,
+    $s: $execution$Invocation$Scope<
+      $execution$Invocation$CorrectInvocationInput,
+      $execution$Invocation$Record
+    >,
   ) => {
     const Invocation: $execution$Invocation$ReadOnly = $execution$Invocation$value;
     return (async ({ input }) =>
@@ -136,7 +148,10 @@ export const $expressions = {
   },
   // set &task, plain (uses-privileged) (src/domain/execution/invocation.mesh.mx:101:17)
   "correct.step.0.set.task": (
-    $s: $execution$Invocation$Scope<$execution$Invocation$CorrectInvocationInput>,
+    $s: $execution$Invocation$Scope<
+      $execution$Invocation$CorrectInvocationInput,
+      $execution$Invocation$Record
+    >,
   ) => {
     const Invocation: $execution$Invocation$ReadOnly = $execution$Invocation$value;
     return (async ({ input }) =>
@@ -156,7 +171,8 @@ export const $expressions = {
     $s: $execution$Invocation$NewScope<
       $SharedInput<
         $execution$Invocation$RecordInvocationInput | $execution$Invocation$CorrectInvocationInput
-      >
+      >,
+      $execution$Invocation$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -166,7 +182,8 @@ export const $expressions = {
     $s: $execution$Invocation$NewScope<
       $SharedInput<
         $execution$Invocation$RecordInvocationInput | $execution$Invocation$CorrectInvocationInput
-      >
+      >,
+      $execution$Invocation$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -174,14 +191,20 @@ export const $expressions = {
   },
   // policy :attemptPerformer authorize-if, plain (awaits-helper) (src/domain/execution/invocation.mesh.mx:111:20)
   "policy.attemptPerformer.authorize-if.0": (
-    $s: $execution$Invocation$NewScope<$execution$Invocation$RecordInvocationInput>,
+    $s: $execution$Invocation$NewScope<
+      $execution$Invocation$RecordInvocationInput,
+      $execution$Invocation$Record
+    >,
   ) => {
     return (async ({ input, actor, context }) =>
       Mesh.isSystem(context) || (await performsAttemptOf(input.attempt, actor.id)))($s);
   },
   // policy :invocationRecorder authorize-if, plain (awaits-helper) (src/domain/execution/invocation.mesh.mx:113:20)
   "policy.invocationRecorder.authorize-if.0": (
-    $s: $execution$Invocation$NewScope<$execution$Invocation$CorrectInvocationInput>,
+    $s: $execution$Invocation$NewScope<
+      $execution$Invocation$CorrectInvocationInput,
+      $execution$Invocation$Record
+    >,
   ) => {
     return (async ({ input, actor, context }) =>
       Mesh.isSystem(context) || (await correctsInvocationOf(input.corrects, actor.id)))($s);

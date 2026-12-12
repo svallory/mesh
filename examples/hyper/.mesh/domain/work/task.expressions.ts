@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -77,11 +79,11 @@ import type {
   UpdateTaskInput as $work$Task$UpdateTaskInput,
 } from "./task.types";
 import type { DomainEvent as $DomainEvent } from "../../index";
-import type { $Omit, $Partial, $Promise } from "../../$globals";
+import type { $Omit, $Partial, $Pick, $Promise } from "../../$globals";
 
 /** What every expression of Task reads; `I` is the input of the action it runs in. */
-export type $work$Task$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Task$Loaded>;
+export type $work$Task$Scope<I = unknown, S = $work$Task$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -92,24 +94,30 @@ export type $work$Task$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Task$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Task$StoredScope<I = unknown> = $work$Task$Scope<I> & {
+export type $work$Task$StoredScope<I = unknown, S = $work$Task$Loaded> = $work$Task$Scope<I, S> & {
   before: $DeepReadonly<$work$Task$Record>;
 };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Task$CheckScope<I = unknown> = $Omit<$work$Task$Scope<I>, "before">;
+export type $work$Task$CheckScope<I = unknown, S = $work$Task$Loaded> = $Omit<
+  $work$Task$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Task$NewScope<I = unknown> = $Omit<$work$Task$CheckScope<I>, "self"> & {
+export type $work$Task$NewScope<I = unknown, S = $work$Task$Loaded> = $Omit<
+  $work$Task$CheckScope<I, S>,
+  "self"
+> & {
   self: $DeepReadonly<
-    $Omit<$work$Task$Loaded, "title" | "creatorId" | "creator"> & {
-      [K in "title" | "creatorId" | "creator"]: $work$Task$Loaded[K] | null;
+    $Omit<S, "title" | "creatorId" | "creator"> & {
+      [K in ("title" | "creatorId" | "creator") & keyof S]: S[K] | null;
     }
   >;
 };
 /** What a computed field's body reads: a read with no context computes it too, so `actor` may be undefined and every key of `context` is optional. */
-export type $work$Task$ComputedScope<I = unknown> = $Omit<
-  $work$Task$Scope<I>,
+export type $work$Task$ComputedScope<I = unknown, S = $work$Task$Loaded> = $Omit<
+  $work$Task$Scope<I, S>,
   "actor" | "context"
-> & { actor: $work$Task$Scope<I>["actor"] | undefined; context: $Partial<$ActionContext> };
+> & { actor: $work$Task$Scope<I, S>["actor"] | undefined; context: $Partial<$ActionContext> };
 
 export const $expressions = {
   // computed childrenSettled, translated (src/domain/work/task.mesh.mx:40:29)
@@ -162,14 +170,16 @@ export const $expressions = {
         ),
     ),
   // check :parentOpen that, plain (awaits-helper) (src/domain/work/task.mesh.mx:69:16)
-  "create.check.parentOpen.that": ($s: $work$Task$NewScope<$work$Task$CreateTaskInput>) => {
+  "create.check.parentOpen.that": (
+    $s: $work$Task$NewScope<$work$Task$CreateTaskInput, $work$Task$Record>,
+  ) => {
     return (async ({ input }) => await parentOpenOf(input.parent ?? null))($s);
   },
   // set &creator, translated (src/domain/work/task.mesh.mx:75:20)
   "create.step.0.set.creator": ($s: $work$Task$Scope<$work$Task$CreateTaskInput>) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/work/task.mesh.mx:76:17)
   "create.step.1.publish": (
-    $s: $work$Task$Scope<$work$Task$CreateTaskInput>,
+    $s: $work$Task$Scope<$work$Task$CreateTaskInput, $work$Task$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const TaskCreated: typeof $work$TaskCreated$class = $work$TaskCreated$class;
@@ -186,7 +196,9 @@ export const $expressions = {
   "update.check.taskOpen.that": ($s: $work$Task$CheckScope<$work$Task$UpdateTaskInput>) =>
     $.eq($s.self.state, "open"),
   // check :taskChanges that, plain (reads-record-in-helper) (src/domain/work/task.mesh.mx:85:16)
-  "update.check.taskChanges.that": ($s: $work$Task$CheckScope<$work$Task$UpdateTaskInput>) => {
+  "update.check.taskChanges.that": (
+    $s: $work$Task$CheckScope<$work$Task$UpdateTaskInput, $work$Task$Record>,
+  ) => {
     return (({ self, input }) => taskChanges(self, input))($s);
   },
   // check :versionMatches that, translated (src/domain/work/task.mesh.mx:55:12)
@@ -196,7 +208,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "update.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$UpdateTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$UpdateTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -209,7 +221,7 @@ export const $expressions = {
     $.add($s.self.version, 1),
   // publish, plain (publish-step) (src/domain/work/task.mesh.mx:93:17)
   "update.step.1.publish": (
-    $s: $work$Task$StoredScope<$work$Task$UpdateTaskInput>,
+    $s: $work$Task$StoredScope<$work$Task$UpdateTaskInput, $work$Task$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const TaskUpdated: typeof $work$TaskUpdated$class = $work$TaskUpdated$class;
     return (({ before, self }) =>
@@ -227,7 +239,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "setPriority.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$SetPriorityTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$SetPriorityTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -240,7 +252,7 @@ export const $expressions = {
     $.add($s.self.version, 1),
   // publish, plain (publish-step) (src/domain/work/task.mesh.mx:104:17)
   "setPriority.step.1.publish": (
-    $s: $work$Task$StoredScope<$work$Task$SetPriorityTaskInput>,
+    $s: $work$Task$StoredScope<$work$Task$SetPriorityTaskInput, $work$Task$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const TaskPrioritySet: typeof $work$TaskPrioritySet$class = $work$TaskPrioritySet$class;
@@ -251,11 +263,15 @@ export const $expressions = {
   "move.check.taskOpen.that": ($s: $work$Task$CheckScope<$work$Task$MoveTaskInput>) =>
     $.eq($s.self.state, "open"),
   // check :newParentOpen that, plain (awaits-helper) (src/domain/work/task.mesh.mx:112:16)
-  "move.check.newParentOpen.that": ($s: $work$Task$CheckScope<$work$Task$MoveTaskInput>) => {
+  "move.check.newParentOpen.that": (
+    $s: $work$Task$CheckScope<$work$Task$MoveTaskInput, $work$Task$Record>,
+  ) => {
     return (async ({ self, input }) => await parentOpenOf(movedParent(self, input.parent)))($s);
   },
   // check :noCycle that, plain (awaits-helper) (src/domain/work/task.mesh.mx:117:16)
-  "move.check.noCycle.that": ($s: $work$Task$CheckScope<$work$Task$MoveTaskInput>) => {
+  "move.check.noCycle.that": (
+    $s: $work$Task$CheckScope<$work$Task$MoveTaskInput, $work$Task$Record>,
+  ) => {
     const $self = $s.self;
     return (async ({ input }) => await noContainmentCycleOf($self.id, input.parent))($s);
   },
@@ -268,7 +284,9 @@ export const $expressions = {
       $.eq($s.input?.expectedVersion, $s.self.version),
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
-  "move.check.versionMatches.details": ($s: $work$Task$CheckScope<$work$Task$MoveTaskInput>) => {
+  "move.check.versionMatches.details": (
+    $s: $work$Task$CheckScope<$work$Task$MoveTaskInput, $work$Task$Record>,
+  ) => {
     const $self = $s.self;
     return (({ input }) => ({
       expectedVersion: input.expectedVersion,
@@ -280,7 +298,7 @@ export const $expressions = {
     $.add($s.self.version, 1),
   // publish, plain (publish-step) (src/domain/work/task.mesh.mx:130:17)
   "move.step.1.publish": (
-    $s: $work$Task$StoredScope<$work$Task$MoveTaskInput>,
+    $s: $work$Task$StoredScope<$work$Task$MoveTaskInput, $work$Task$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const TaskMoved: typeof $work$TaskMoved$class = $work$TaskMoved$class;
     return (({ self, before }) =>
@@ -296,7 +314,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "reopen.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$ReopenTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$ReopenTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -312,7 +330,7 @@ export const $expressions = {
     $.add($s.self.version, 1),
   // publish, plain (publish-step) (src/domain/work/task.mesh.mx:147:17)
   "reopen.step.1.publish": (
-    $s: $work$Task$StoredScope<$work$Task$ReopenTaskInput>,
+    $s: $work$Task$StoredScope<$work$Task$ReopenTaskInput, $work$Task$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const TaskReopened: typeof $work$TaskReopened$class = $work$TaskReopened$class;
     return (({ before, input }) =>
@@ -334,7 +352,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "cancel.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$CancelTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CancelTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -346,7 +364,9 @@ export const $expressions = {
   "cancel.step.0.set.version": ($s: $work$Task$StoredScope<$work$Task$CancelTaskInput>) =>
     $.add($s.self.version, 1),
   // run, plain (run-step) (src/domain/work/task.mesh.mx:163:28)
-  "cancel.step.1.run": ($s: $work$Task$StoredScope<$work$Task$CancelTaskInput>) => {
+  "cancel.step.1.run": (
+    $s: $work$Task$StoredScope<$work$Task$CancelTaskInput, $work$Task$Record>,
+  ) => {
     const $now = () => $.now($s);
     const Claim: $work$Claim$ReadOnly = $work$Claim$value;
     const Submission: $work$Submission$ReadOnly = $work$Submission$value;
@@ -370,7 +390,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/task.mesh.mx:169:17)
   "cancel.step.2.publish": (
-    $s: $work$Task$StoredScope<$work$Task$CancelTaskInput>,
+    $s: $work$Task$StoredScope<$work$Task$CancelTaskInput, $work$Task$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const TaskCanceled: typeof $work$TaskCanceled$class = $work$TaskCanceled$class;
     return (({ input }) => new TaskCanceled({ reason: input.reason }))($s);
@@ -383,27 +403,77 @@ export const $expressions = {
     $s.self.childrenSettled,
   // check :noOpenChildren details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:182:19)
   "complete.check.noOpenChildren.details": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<
+      $work$Task$CompleteTaskInput,
+      $work$Task$Record & {
+        children: $Narrow<
+          $RowOf<$work$Task$Loaded>["children"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (() => ({ openChildren: openChildren($self.children) }))();
   },
   // check :noOpenChildren message, plain (reads-record-in-helper) (src/domain/work/task.mesh.mx:181:19)
   "complete.check.noOpenChildren.message": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<
+      $work$Task$CompleteTaskInput,
+      $work$Task$Record & {
+        children: $Narrow<
+          $RowOf<$work$Task$Loaded>["children"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (() => childrenSettledReason($self.children))();
   },
   // check :reviewRequired that, plain (awaits-helper) (src/domain/work/task.mesh.mx:185:16)
   "complete.check.reviewRequired.that": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
   ) => {
     return (async ({ self, actor }) => await reviewNotRequiredOf(self, actor.id))($s);
   },
   // check :reviewRequired details, plain (awaits-helper) (src/domain/work/task.mesh.mx:188:19)
   "complete.check.reviewRequired.details": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
   ) => {
     return (async ({ self }) => ({ reviewerId: (await reviewerFor(self)).collaboratorId }))($s);
   },
@@ -417,14 +487,27 @@ export const $expressions = {
       ),
     ),
   // check :currentFence that, plain (reads-record-in-helper) (src/domain/work/task.mesh.mx:196:16)
-  "complete.check.currentFence.that": ($s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>) => {
+  "complete.check.currentFence.that": (
+    $s: $work$Task$CheckScope<
+      $work$Task$CompleteTaskInput,
+      $work$Task$Record & {
+        claims: $Narrow<$RowOf<$work$Task$Loaded>["claims"], "task" | "holder" | "lapsed">;
+      }
+    >,
+  ) => {
     const $self = $s.self;
     const $now = () => $.now($s);
     return (({ input, actor }) => fenceIsCurrent($self.claims, input.fence, actor.id, $now()))($s);
   },
   // check :currentFence details, plain (reads-record-in-helper) (src/domain/work/task.mesh.mx:199:19)
   "complete.check.currentFence.details": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<
+      $work$Task$CompleteTaskInput,
+      $work$Task$Record &
+        $Pick<$work$Task$Loaded, "maxFence"> & {
+          claims: $Narrow<$RowOf<$work$Task$Loaded>["claims"], "task" | "holder" | "lapsed">;
+        }
+    >,
   ) => {
     const $self = $s.self;
     const $now = () => $.now($s);
@@ -433,7 +516,16 @@ export const $expressions = {
   },
   // check :claimNotInvalidated that, plain (reads-record-in-helper) (src/domain/work/task.mesh.mx:202:16)
   "complete.check.claimNotInvalidated.that": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<
+      $work$Task$CompleteTaskInput,
+      $work$Task$Record & {
+        claims: $Narrow<$RowOf<$work$Task$Loaded>["claims"], "task" | "holder" | "lapsed">;
+        completions: $Narrow<
+          $RowOf<$work$Task$Loaded>["completions"],
+          "task" | "submission" | "completedBy"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     const $now = () => $.now($s);
@@ -450,7 +542,16 @@ export const $expressions = {
   },
   // check :claimNotInvalidated details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:205:19)
   "complete.check.claimNotInvalidated.details": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<
+      $work$Task$CompleteTaskInput,
+      $work$Task$Record & {
+        claims: $Narrow<$RowOf<$work$Task$Loaded>["claims"], "task" | "holder" | "lapsed">;
+        completions: $Narrow<
+          $RowOf<$work$Task$Loaded>["completions"],
+          "task" | "submission" | "completedBy"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     const $now = () => $.now($s);
@@ -479,13 +580,13 @@ export const $expressions = {
     ),
   // check :evidenceExists that, plain (awaits-helper) (src/domain/work/task.mesh.mx:213:16)
   "complete.check.evidenceExists.that": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
   ) => {
     return (async ({ input }) => (await missingEvidenceOf(input.evidence ?? [])).length === 0)($s);
   },
   // check :evidenceExists details, plain (awaits-helper) (src/domain/work/task.mesh.mx:216:19)
   "complete.check.evidenceExists.details": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
   ) => {
     return (async ({ input }) => ({ missing: await missingEvidenceOf(input.evidence ?? []) }))($s);
   },
@@ -496,7 +597,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "complete.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -512,7 +613,9 @@ export const $expressions = {
       () => $.add($s.self.version, 1),
     ),
   // run, plain (run-step) (src/domain/work/task.mesh.mx:225:28)
-  "complete.step.1.run": ($s: $work$Task$StoredScope<$work$Task$CompleteTaskInput>) => {
+  "complete.step.1.run": (
+    $s: $work$Task$StoredScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
+  ) => {
     const $now = () => $.now($s);
     const Claim: $work$Claim$ReadOnly = $work$Claim$value;
     const Completion: $work$Completion$ReadOnly = $work$Completion$value;
@@ -568,16 +671,28 @@ export const $expressions = {
   "assign.check.taskOpen.that": ($s: $work$Task$CheckScope<$work$Task$AssignTaskInput>) =>
     $.eq($s.self.state, "open"),
   // check :assigneeActive that, plain (awaits-helper) (src/domain/work/task.mesh.mx:254:16)
-  "assign.check.assigneeActive.that": ($s: $work$Task$CheckScope<$work$Task$AssignTaskInput>) => {
+  "assign.check.assigneeActive.that": (
+    $s: $work$Task$CheckScope<$work$Task$AssignTaskInput, $work$Task$Record>,
+  ) => {
     return (async ({ input }) => await collaboratorActiveOf(input.assignee))($s);
   },
   // check :assigneeRole that, plain (awaits-helper) (src/domain/work/task.mesh.mx:259:16)
-  "assign.check.assigneeRole.that": ($s: $work$Task$CheckScope<$work$Task$AssignTaskInput>) => {
+  "assign.check.assigneeRole.that": (
+    $s: $work$Task$CheckScope<$work$Task$AssignTaskInput, $work$Task$Record>,
+  ) => {
     return (async ({ input }) => await assignableOf(input.assignee))($s);
   },
   // check :assignmentChanges that, plain (reads-record-in-helper) (src/domain/work/task.mesh.mx:264:16)
   "assign.check.assignmentChanges.that": (
-    $s: $work$Task$CheckScope<$work$Task$AssignTaskInput>,
+    $s: $work$Task$CheckScope<
+      $work$Task$AssignTaskInput,
+      $work$Task$Record & {
+        assignments: $Narrow<
+          $RowOf<$work$Task$Loaded>["assignments"],
+          "task" | "assignee" | "delegator"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (({ input }) =>
@@ -590,7 +705,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "assign.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$AssignTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$AssignTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -602,7 +717,9 @@ export const $expressions = {
   "assign.step.0.set.version": ($s: $work$Task$StoredScope<$work$Task$AssignTaskInput>) =>
     $.add($s.self.version, 1),
   // run, plain (run-step) (src/domain/work/task.mesh.mx:272:28)
-  "assign.step.1.run": ($s: $work$Task$StoredScope<$work$Task$AssignTaskInput>) => {
+  "assign.step.1.run": (
+    $s: $work$Task$StoredScope<$work$Task$AssignTaskInput, $work$Task$Record>,
+  ) => {
     const $now = () => $.now($s);
     const Assignment: $work$Assignment$ReadOnly = $work$Assignment$value;
     const Claim: $work$Claim$ReadOnly = $work$Claim$value;
@@ -645,7 +762,7 @@ export const $expressions = {
     ),
   // check :versionMatches details, plain (unsupported-construct) (src/domain/work/task.mesh.mx:58:15)
   "unassign.check.versionMatches.details": (
-    $s: $work$Task$CheckScope<$work$Task$UnassignTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$UnassignTaskInput, $work$Task$Record>,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -657,7 +774,9 @@ export const $expressions = {
   "unassign.step.0.set.version": ($s: $work$Task$StoredScope<$work$Task$UnassignTaskInput>) =>
     $.add($s.self.version, 1),
   // run, plain (run-step) (src/domain/work/task.mesh.mx:296:28)
-  "unassign.step.1.run": ($s: $work$Task$StoredScope<$work$Task$UnassignTaskInput>) => {
+  "unassign.step.1.run": (
+    $s: $work$Task$StoredScope<$work$Task$UnassignTaskInput, $work$Task$Record>,
+  ) => {
     const $now = () => $.now($s);
     const Assignment: $work$Assignment$ReadOnly = $work$Assignment$value;
     const Claim: $work$Claim$ReadOnly = $work$Claim$value;
@@ -699,7 +818,8 @@ export const $expressions = {
         | $work$Task$CompleteTaskInput
         | $work$Task$AssignTaskInput
         | $work$Task$UnassignTaskInput
-      >
+      >,
+      $work$Task$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -717,7 +837,8 @@ export const $expressions = {
         | $work$Task$CompleteTaskInput
         | $work$Task$AssignTaskInput
         | $work$Task$UnassignTaskInput
-      >
+      >,
+      $work$Task$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -726,7 +847,8 @@ export const $expressions = {
   // policy :taskManager authorize-if, plain (awaits-helper) (src/domain/work/task.mesh.mx:311:20)
   "policy.taskManager.authorize-if.0": (
     $s: $work$Task$CheckScope<
-      $SharedInput<$work$Task$ReopenTaskInput | $work$Task$CancelTaskInput>
+      $SharedInput<$work$Task$ReopenTaskInput | $work$Task$CancelTaskInput>,
+      $work$Task$Record
     >,
   ) => {
     return (async ({ self, actor, context }) =>
@@ -734,14 +856,14 @@ export const $expressions = {
   },
   // policy :taskUnassigner authorize-if, plain (awaits-helper) (src/domain/work/task.mesh.mx:313:20)
   "policy.taskUnassigner.authorize-if.0": (
-    $s: $work$Task$CheckScope<$work$Task$UnassignTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$UnassignTaskInput, $work$Task$Record>,
   ) => {
     return (async ({ self, actor, context }) =>
       Mesh.isSystem(context) || (await managesTaskOf(self, actor.id, false)))($s);
   },
   // policy :claimHolder authorize-if, plain (awaits-helper) (src/domain/work/task.mesh.mx:315:20)
   "policy.claimHolder.authorize-if.0": (
-    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput>,
+    $s: $work$Task$CheckScope<$work$Task$CompleteTaskInput, $work$Task$Record>,
   ) => {
     const $now = () => $.now($s);
     return (async ({ self, input, actor, context }) =>

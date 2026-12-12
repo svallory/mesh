@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -40,8 +42,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Submission reads; `I` is the input of the action it runs in. */
-export type $work$Submission$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Submission$Loaded>;
+export type $work$Submission$Scope<I = unknown, S = $work$Submission$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -52,23 +54,24 @@ export type $work$Submission$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Submission$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Submission$StoredScope<I = unknown> = $work$Submission$Scope<I> & {
-  before: $DeepReadonly<$work$Submission$Record>;
-};
+export type $work$Submission$StoredScope<
+  I = unknown,
+  S = $work$Submission$Loaded,
+> = $work$Submission$Scope<I, S> & { before: $DeepReadonly<$work$Submission$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Submission$CheckScope<I = unknown> = $Omit<$work$Submission$Scope<I>, "before">;
+export type $work$Submission$CheckScope<I = unknown, S = $work$Submission$Loaded> = $Omit<
+  $work$Submission$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Submission$NewScope<I = unknown> = $Omit<
-  $work$Submission$CheckScope<I>,
+export type $work$Submission$NewScope<I = unknown, S = $work$Submission$Loaded> = $Omit<
+  $work$Submission$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
-    $Omit<
-      $work$Submission$Loaded,
-      "taskVersion" | "taskId" | "task" | "submitterId" | "submitter"
-    > & {
-      [K in "taskVersion" | "taskId" | "task" | "submitterId" | "submitter"]:
-        | $work$Submission$Loaded[K]
+    $Omit<S, "taskVersion" | "taskId" | "task" | "submitterId" | "submitter"> & {
+      [K in ("taskVersion" | "taskId" | "task" | "submitterId" | "submitter") & keyof S]:
+        | S[K]
         | null;
     }
   >;
@@ -77,13 +80,13 @@ export type $work$Submission$NewScope<I = unknown> = $Omit<
 export const $expressions = {
   // check :taskOpen that, plain (awaits-helper) (src/domain/work/submission.mesh.mx:38:16)
   "submit.check.taskOpen.that": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     return (async ({ input }) => await taskOpenOf(input.task))($s);
   },
   // check :currentFence that, plain (awaits-helper) (src/domain/work/submission.mesh.mx:43:16)
   "submit.check.currentFence.that": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     const $now = () => $.now($s);
     return (async ({ input, actor }) =>
@@ -91,7 +94,7 @@ export const $expressions = {
   },
   // check :currentFence details, plain (awaits-helper) (src/domain/work/submission.mesh.mx:46:19)
   "submit.check.currentFence.details": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     const $now = () => $.now($s);
     return (async ({ input, actor }) =>
@@ -99,13 +102,13 @@ export const $expressions = {
   },
   // check :nonePending that, plain (awaits-helper) (src/domain/work/submission.mesh.mx:49:16)
   "submit.check.nonePending.that": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     return (async ({ input }) => !(await inReviewOf(input.task)))($s);
   },
   // check :evidenceExists that, plain (awaits-helper) (src/domain/work/submission.mesh.mx:54:16)
   "submit.check.evidenceExists.that": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     const $self = $s.self;
     return (async ({ input }) =>
@@ -113,7 +116,7 @@ export const $expressions = {
   },
   // check :evidenceExists details, plain (awaits-helper) (src/domain/work/submission.mesh.mx:57:19)
   "submit.check.evidenceExists.details": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     const $self = $s.self;
     return (async ({ input }) => ({
@@ -122,7 +125,7 @@ export const $expressions = {
   },
   // check :versionMatches that, plain (awaits-helper) (src/domain/work/submission.mesh.mx:60:16)
   "submit.check.versionMatches.that": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     return (async ({ input }) =>
       input.expectedVersion == null || input.expectedVersion === (await taskVersionOf(input.task)))(
@@ -131,7 +134,7 @@ export const $expressions = {
   },
   // check :versionMatches details, plain (awaits-helper) (src/domain/work/submission.mesh.mx:63:19)
   "submit.check.versionMatches.details": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     return (async ({ input }) => ({
       expectedVersion: input.expectedVersion,
@@ -154,7 +157,9 @@ export const $expressions = {
     $s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput>,
   ) => $s.self.task?.version,
   // run, plain (run-step) (src/domain/work/submission.mesh.mx:71:28)
-  "submit.step.1.run": ($s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput>) => {
+  "submit.step.1.run": (
+    $s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.taskId }, { ...context, system: true });
@@ -162,7 +167,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/submission.mesh.mx:74:17)
   "submit.step.2.publish": (
-    $s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const SubmissionSubmitted: typeof $work$SubmissionSubmitted$class =
@@ -179,7 +184,9 @@ export const $expressions = {
       }))($s);
   },
   // run, plain (run-step) (src/domain/work/submission.mesh.mx:75:28)
-  "submit.step.3.run": ($s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput>) => {
+  "submit.step.3.run": (
+    $s: $work$Submission$Scope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
+  ) => {
     const $now = () => $.now($s);
     const Claim: $work$Claim$ReadOnly = $work$Claim$value;
     return (async function ({ self, context }) {
@@ -207,7 +214,32 @@ export const $expressions = {
     ),
   // check :versionMatchesOnWithdraw details, plain (unsupported-construct) (src/domain/work/submission.mesh.mx:89:19)
   "withdraw.check.versionMatchesOnWithdraw.details": (
-    $s: $work$Submission$CheckScope<$work$Submission$WithdrawSubmissionInput>,
+    $s: $work$Submission$CheckScope<
+      $work$Submission$WithdrawSubmissionInput,
+      $work$Submission$Record & {
+        task: $Narrow<
+          $RowOf<$work$Submission$Loaded>["task"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -217,7 +249,10 @@ export const $expressions = {
   },
   // run, plain (run-step) (src/domain/work/submission.mesh.mx:94:28)
   "withdraw.step.1.run": (
-    $s: $work$Submission$StoredScope<$work$Submission$WithdrawSubmissionInput>,
+    $s: $work$Submission$StoredScope<
+      $work$Submission$WithdrawSubmissionInput,
+      $work$Submission$Record
+    >,
   ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
@@ -226,7 +261,10 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/submission.mesh.mx:97:17)
   "withdraw.step.2.publish": (
-    $s: $work$Submission$StoredScope<$work$Submission$WithdrawSubmissionInput>,
+    $s: $work$Submission$StoredScope<
+      $work$Submission$WithdrawSubmissionInput,
+      $work$Submission$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const SubmissionWithdrawn: typeof $work$SubmissionWithdrawn$class =
@@ -248,7 +286,10 @@ export const $expressions = {
   ) => $.eq($s.input?.outcome, "withdrawn"),
   // publish, plain (publish-step) (src/domain/work/submission.mesh.mx:111:19)
   "settle.step.1.0.publish": (
-    $s: $work$Submission$StoredScope<$work$Submission$SettleSubmissionInput>,
+    $s: $work$Submission$StoredScope<
+      $work$Submission$SettleSubmissionInput,
+      $work$Submission$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const SubmissionWithdrawn: typeof $work$SubmissionWithdrawn$class =
@@ -262,7 +303,10 @@ export const $expressions = {
   ) => $s.actor?.id,
   // publish, plain (publish-step) (src/domain/work/submission.mesh.mx:123:17)
   "recordAccepted.step.1.publish": (
-    $s: $work$Submission$Scope<$work$Submission$RecordAcceptedSubmissionInput>,
+    $s: $work$Submission$Scope<
+      $work$Submission$RecordAcceptedSubmissionInput,
+      $work$Submission$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const SubmissionSubmitted: typeof $work$SubmissionSubmitted$class =
@@ -286,7 +330,8 @@ export const $expressions = {
     $s: $work$Submission$NewScope<
       $SharedInput<
         $work$Submission$SubmitSubmissionInput | $work$Submission$WithdrawSubmissionInput
-      >
+      >,
+      $work$Submission$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -296,7 +341,8 @@ export const $expressions = {
     $s: $work$Submission$NewScope<
       $SharedInput<
         $work$Submission$SubmitSubmissionInput | $work$Submission$WithdrawSubmissionInput
-      >
+      >,
+      $work$Submission$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -304,7 +350,7 @@ export const $expressions = {
   },
   // policy :claimHolder authorize-if, plain (awaits-helper) (src/domain/work/submission.mesh.mx:132:20)
   "policy.claimHolder.authorize-if.0": (
-    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput>,
+    $s: $work$Submission$NewScope<$work$Submission$SubmitSubmissionInput, $work$Submission$Record>,
   ) => {
     return (async ({ input, actor, context }) =>
       Mesh.isSystem(context) || (await heldAClaimOf(input.task, actor.id)))($s);

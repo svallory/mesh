@@ -1,0 +1,18 @@
+import { Task } from "./task.mesh.mx"
+
+entity :List
+  attributes
+    uuid :id primary-key
+    string :name
+  relationships
+    has-many :tasks entity=Task
+  computed
+    count :taskCount of=&tasks
+    string :firstList() {
+      const tasks = &tasks
+      return tasks[0]?.list.name ?? ""
+    }
+  actions auto=[:read]
+  policies
+    policy :open
+      authorize-if=() => true

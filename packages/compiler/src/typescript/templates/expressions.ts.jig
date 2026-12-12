@@ -13,6 +13,12 @@ import {
   @end
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  @if(usesNarrow)
+  type Narrow as $Narrow,
+  @end
+  @if(usesRow)
+  type RowOf as $RowOf,
+  @end
   type Scope as $Scope,
   @if(usesSharedInput)
   type SharedInput as $SharedInput,
@@ -40,24 +46,24 @@ declare namespace {{ namespace.name }} { {{ namespace.members }} }
 @end
 
 /** What every expression of {{ recordName }} reads; `I` is the input of the action it runs in. */
-export type {{ scopeName }}<I = unknown> = {{ scopeType }};
+export type {{ scopeName }}<{{ scopeParams }}> = {{ scopeType }};
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type {{ storedScopeName }}<I = unknown> = {{ scopeName }}<I> & { before: $DeepReadonly<{{ recordLocal }}> };
+export type {{ storedScopeName }}<{{ scopeParams }}> = {{ scopeName }}<{{ scopeArgs }}> & { before: $DeepReadonly<{{ recordLocal }}> };
 @if(checkScope)
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type {{ checkScope.name }}<I = unknown> = {{ checkScope.type }};
+export type {{ checkScope.name }}<{{ scopeParams }}> = {{ checkScope.type }};
 @end
 @if(newScope)
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type {{ newScope.name }}<I = unknown> = {{ newScope.type }};
+export type {{ newScope.name }}<{{ scopeParams }}> = {{ newScope.type }};
 @end
 @if(createScope)
 /** What a step that can run on a create reads before the write: the key is null until the data layer writes the row. */
-export type {{ createScope.name }}<I = unknown> = {{ createScope.type }};
+export type {{ createScope.name }}<{{ scopeParams }}> = {{ createScope.type }};
 @end
 @if(computedScope)
 /** What a computed field's body reads: a read with no context computes it too, so `actor` may be undefined and every key of `context` is optional. */
-export type {{ computedScope.name }}<I = unknown> = {{ computedScope.type }};
+export type {{ computedScope.name }}<{{ scopeParams }}> = {{ computedScope.type }};
 @end
 
 export const $expressions = {

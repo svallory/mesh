@@ -25,8 +25,11 @@ import type {
 import type { $Omit } from "../../$globals";
 
 /** What every expression of SessionReference reads; `I` is the input of the action it runs in. */
-export type $execution$SessionReference$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$execution$SessionReference$Loaded>;
+export type $execution$SessionReference$Scope<
+  I = unknown,
+  S = $execution$SessionReference$Loaded,
+> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -37,23 +40,25 @@ export type $execution$SessionReference$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$execution$SessionReference$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $execution$SessionReference$StoredScope<I = unknown> =
-  $execution$SessionReference$Scope<I> & {
-    before: $DeepReadonly<$execution$SessionReference$Record>;
-  };
+export type $execution$SessionReference$StoredScope<
+  I = unknown,
+  S = $execution$SessionReference$Loaded,
+> = $execution$SessionReference$Scope<I, S> & {
+  before: $DeepReadonly<$execution$SessionReference$Record>;
+};
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $execution$SessionReference$CheckScope<I = unknown> = $Omit<
-  $execution$SessionReference$Scope<I>,
-  "before"
->;
+export type $execution$SessionReference$CheckScope<
+  I = unknown,
+  S = $execution$SessionReference$Loaded,
+> = $Omit<$execution$SessionReference$Scope<I, S>, "before">;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $execution$SessionReference$NewScope<I = unknown> = $Omit<
-  $execution$SessionReference$CheckScope<I>,
-  "self"
-> & {
+export type $execution$SessionReference$NewScope<
+  I = unknown,
+  S = $execution$SessionReference$Loaded,
+> = $Omit<$execution$SessionReference$CheckScope<I, S>, "self"> & {
   self: $DeepReadonly<
     $Omit<
-      $execution$SessionReference$Loaded,
+      S,
       | "runtime"
       | "runtimeSessionId"
       | "availability"
@@ -64,7 +69,7 @@ export type $execution$SessionReference$NewScope<I = unknown> = $Omit<
       | "recordedById"
       | "recordedBy"
     > & {
-      [K in
+      [K in (
         | "runtime"
         | "runtimeSessionId"
         | "availability"
@@ -73,7 +78,9 @@ export type $execution$SessionReference$NewScope<I = unknown> = $Omit<
         | "agentProfileId"
         | "agentProfile"
         | "recordedById"
-        | "recordedBy"]: $execution$SessionReference$Loaded[K] | null;
+        | "recordedBy"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
@@ -81,7 +88,10 @@ export type $execution$SessionReference$NewScope<I = unknown> = $Omit<
 export const $expressions = {
   // check :agentProfileExists that, plain (uses-privileged) (src/domain/execution/session-reference.mesh.mx:37:16)
   "record.check.agentProfileExists.that": (
-    $s: $execution$SessionReference$NewScope<$execution$SessionReference$RecordSessionReferenceInput>,
+    $s: $execution$SessionReference$NewScope<
+      $execution$SessionReference$RecordSessionReferenceInput,
+      $execution$SessionReference$Record
+    >,
   ) => {
     const Collaborator: $identity$Collaborator$ReadOnly = $identity$Collaborator$value;
     return (async ({ input }) =>
@@ -94,7 +104,10 @@ export const $expressions = {
   },
   // check :machineRetired that, plain (awaits-helper) (src/domain/execution/session-reference.mesh.mx:42:16)
   "record.check.machineRetired.that": (
-    $s: $execution$SessionReference$NewScope<$execution$SessionReference$RecordSessionReferenceInput>,
+    $s: $execution$SessionReference$NewScope<
+      $execution$SessionReference$RecordSessionReferenceInput,
+      $execution$SessionReference$Record
+    >,
   ) => {
     return (async ({ input }) => await machineActiveOf(input.machine))($s);
   },
@@ -127,21 +140,28 @@ export const $expressions = {
       $SharedInput<
         | $execution$SessionReference$RecordSessionReferenceInput
         | $execution$SessionReference$RedactSessionReferenceInput
-      >
+      >,
+      $execution$SessionReference$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
   },
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/execution/session-reference.mesh.mx:79:20)
   "policy.ownerOrMember.authorize-if.0": (
-    $s: $execution$SessionReference$NewScope<$execution$SessionReference$RecordSessionReferenceInput>,
+    $s: $execution$SessionReference$NewScope<
+      $execution$SessionReference$RecordSessionReferenceInput,
+      $execution$SessionReference$Record
+    >,
   ) => {
     return (async ({ actor, context }) =>
       Mesh.isSystem(context) || (await roleIn(actor.id, ["owner", "member"])))($s);
   },
   // policy :ownerOnly authorize-if, plain (awaits-helper) (src/domain/execution/session-reference.mesh.mx:81:20)
   "policy.ownerOnly.authorize-if.0": (
-    $s: $execution$SessionReference$CheckScope<$execution$SessionReference$RedactSessionReferenceInput>,
+    $s: $execution$SessionReference$CheckScope<
+      $execution$SessionReference$RedactSessionReferenceInput,
+      $execution$SessionReference$Record
+    >,
   ) => {
     return (async ({ actor, context }) =>
       Mesh.isSystem(context) || (await roleIn(actor.id, ["owner"])))($s);

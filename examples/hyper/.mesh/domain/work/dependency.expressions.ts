@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -29,8 +31,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Dependency reads; `I` is the input of the action it runs in. */
-export type $work$Dependency$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Dependency$Loaded>;
+export type $work$Dependency$Scope<I = unknown, S = $work$Dependency$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -41,41 +43,49 @@ export type $work$Dependency$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Dependency$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Dependency$StoredScope<I = unknown> = $work$Dependency$Scope<I> & {
-  before: $DeepReadonly<$work$Dependency$Record>;
-};
+export type $work$Dependency$StoredScope<
+  I = unknown,
+  S = $work$Dependency$Loaded,
+> = $work$Dependency$Scope<I, S> & { before: $DeepReadonly<$work$Dependency$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Dependency$CheckScope<I = unknown> = $Omit<$work$Dependency$Scope<I>, "before">;
+export type $work$Dependency$CheckScope<I = unknown, S = $work$Dependency$Loaded> = $Omit<
+  $work$Dependency$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Dependency$NewScope<I = unknown> = $Omit<
-  $work$Dependency$CheckScope<I>,
+export type $work$Dependency$NewScope<I = unknown, S = $work$Dependency$Loaded> = $Omit<
+  $work$Dependency$CheckScope<I, S>,
   "self"
 > & {
   self: $DeepReadonly<
     $Omit<
-      $work$Dependency$Loaded,
+      S,
       "dependentId" | "dependent" | "prerequisiteId" | "prerequisite" | "createdById" | "createdBy"
     > & {
-      [K in
+      [K in (
         | "dependentId"
         | "dependent"
         | "prerequisiteId"
         | "prerequisite"
         | "createdById"
-        | "createdBy"]: $work$Dependency$Loaded[K] | null;
+        | "createdBy"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
 
 export const $expressions = {
   // check :exists that, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:25:16)
-  "add.check.exists.that": ($s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput>) => {
+  "add.check.exists.that": (
+    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
+  ) => {
     return (async ({ input }) =>
       (await missingTasksOf([input.dependent, input.prerequisite])).length === 0)($s);
   },
   // check :exists details, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:28:19)
   "add.check.exists.details": (
-    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput>,
+    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
   ) => {
     return (async ({ input }) => ({
       missing: await missingTasksOf([input.dependent, input.prerequisite]),
@@ -86,7 +96,7 @@ export const $expressions = {
     $.ne($s.input?.dependent, $s.input?.prerequisite),
   // check :duplicate that, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:36:16)
   "add.check.duplicate.that": (
-    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput>,
+    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
   ) => {
     return (async ({ input }) => !(await dependencyExistsOf(input.dependent, input.prerequisite)))(
       $s,
@@ -94,14 +104,14 @@ export const $expressions = {
   },
   // check :noCycle that, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:41:16)
   "add.check.noCycle.that": (
-    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput>,
+    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
   ) => {
     return (async ({ input }) =>
       !(await prerequisiteReachesOf(input.prerequisite, input.dependent)))($s);
   },
   // check :versionMatches that, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:46:16)
   "add.check.versionMatches.that": (
-    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput>,
+    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
   ) => {
     return (async ({ input }) =>
       input.expectedVersion == null ||
@@ -109,7 +119,7 @@ export const $expressions = {
   },
   // check :versionMatches details, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:49:19)
   "add.check.versionMatches.details": (
-    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput>,
+    $s: $work$Dependency$NewScope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
   ) => {
     return (async ({ input }) => ({
       expectedVersion: input.expectedVersion,
@@ -120,7 +130,9 @@ export const $expressions = {
   "add.step.0.set.createdBy": ($s: $work$Dependency$Scope<$work$Dependency$AddDependencyInput>) =>
     $s.actor?.id,
   // run, plain (run-step) (src/domain/work/dependency.mesh.mx:54:28)
-  "add.step.1.run": ($s: $work$Dependency$Scope<$work$Dependency$AddDependencyInput>) => {
+  "add.step.1.run": (
+    $s: $work$Dependency$Scope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       await Task.touch({ id: self.dependentId }, { ...context, system: true });
@@ -128,7 +140,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/dependency.mesh.mx:57:17)
   "add.step.2.publish": (
-    $s: $work$Dependency$Scope<$work$Dependency$AddDependencyInput>,
+    $s: $work$Dependency$Scope<$work$Dependency$AddDependencyInput, $work$Dependency$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const DependencyAdded: typeof $work$DependencyAdded$class = $work$DependencyAdded$class;
     return (({ self }) =>
@@ -145,7 +157,32 @@ export const $expressions = {
     ),
   // check :versionMatchesOnRemove details, plain (unsupported-construct) (src/domain/work/dependency.mesh.mx:67:19)
   "remove.check.versionMatchesOnRemove.details": (
-    $s: $work$Dependency$CheckScope<$work$Dependency$RemoveDependencyInput>,
+    $s: $work$Dependency$CheckScope<
+      $work$Dependency$RemoveDependencyInput,
+      $work$Dependency$Record & {
+        dependent: $Narrow<
+          $RowOf<$work$Dependency$Loaded>["dependent"],
+          | "parent"
+          | "creator"
+          | "children"
+          | "dependencies"
+          | "dependents"
+          | "prerequisites"
+          | "assignments"
+          | "claims"
+          | "submissions"
+          | "completions"
+          | "childrenSettled"
+          | "claimed"
+          | "lapsedClaim"
+          | "inReview"
+          | "assigned"
+          | "blocked"
+          | "maxFence"
+          | "derivedState"
+        >;
+      }
+    >,
   ) => {
     const $self = $s.self;
     return (({ input }) => ({
@@ -155,7 +192,10 @@ export const $expressions = {
   },
   // run, plain (run-step) (src/domain/work/dependency.mesh.mx:70:28)
   "remove.step.0.run": (
-    $s: $work$Dependency$StoredScope<$work$Dependency$RemoveDependencyInput>,
+    $s: $work$Dependency$StoredScope<
+      $work$Dependency$RemoveDependencyInput,
+      $work$Dependency$Record
+    >,
   ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
@@ -164,7 +204,10 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/dependency.mesh.mx:73:17)
   "remove.step.1.publish": (
-    $s: $work$Dependency$StoredScope<$work$Dependency$RemoveDependencyInput>,
+    $s: $work$Dependency$StoredScope<
+      $work$Dependency$RemoveDependencyInput,
+      $work$Dependency$Record
+    >,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const DependencyRemoved: typeof $work$DependencyRemoved$class = $work$DependencyRemoved$class;
     return (({ self, input }) =>
@@ -180,7 +223,8 @@ export const $expressions = {
   // policy :isMember authorize-if, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:78:20)
   "policy.isMember.authorize-if.0": (
     $s: $work$Dependency$NewScope<
-      $SharedInput<$work$Dependency$AddDependencyInput | $work$Dependency$RemoveDependencyInput>
+      $SharedInput<$work$Dependency$AddDependencyInput | $work$Dependency$RemoveDependencyInput>,
+      $work$Dependency$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -188,7 +232,8 @@ export const $expressions = {
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/work/dependency.mesh.mx:80:20)
   "policy.ownerOrMember.authorize-if.0": (
     $s: $work$Dependency$NewScope<
-      $SharedInput<$work$Dependency$AddDependencyInput | $work$Dependency$RemoveDependencyInput>
+      $SharedInput<$work$Dependency$AddDependencyInput | $work$Dependency$RemoveDependencyInput>,
+      $work$Dependency$Record
     >,
   ) => {
     return (async ({ actor, context }) =>

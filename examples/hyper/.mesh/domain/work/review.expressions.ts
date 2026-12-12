@@ -6,6 +6,8 @@ import {
   Mesh,
   type ActionContext as $ActionContext,
   type DeepReadonly as $DeepReadonly,
+  type Narrow as $Narrow,
+  type RowOf as $RowOf,
   type Scope as $Scope,
   type SharedInput as $SharedInput,
 } from "@meshfw/runtime";
@@ -33,8 +35,8 @@ import type { DomainEvent as $DomainEvent } from "../../index";
 import type { $Omit, $Promise } from "../../$globals";
 
 /** What every expression of Review reads; `I` is the input of the action it runs in. */
-export type $work$Review$Scope<I = unknown> = $Scope<{
-  self: $DeepReadonly<$work$Review$Loaded>;
+export type $work$Review$Scope<I = unknown, S = $work$Review$Loaded> = $Scope<{
+  self: $DeepReadonly<S>;
   input: $DeepReadonly<I>;
   actor: $ActionContext extends infer C
     ? "actor" extends keyof C
@@ -45,39 +47,50 @@ export type $work$Review$Scope<I = unknown> = $Scope<{
   before: $DeepReadonly<$work$Review$Record> | null;
 }>;
 /** What the expressions that only run on a stored record (an update or a destroy) read: `before` is the stored record. */
-export type $work$Review$StoredScope<I = unknown> = $work$Review$Scope<I> & {
-  before: $DeepReadonly<$work$Review$Record>;
-};
+export type $work$Review$StoredScope<I = unknown, S = $work$Review$Loaded> = $work$Review$Scope<
+  I,
+  S
+> & { before: $DeepReadonly<$work$Review$Record> };
 /** What a check reads: `self` is the record before the input is applied, the caller's values are `input`, and there is no `before`. */
-export type $work$Review$CheckScope<I = unknown> = $Omit<$work$Review$Scope<I>, "before">;
+export type $work$Review$CheckScope<I = unknown, S = $work$Review$Loaded> = $Omit<
+  $work$Review$Scope<I, S>,
+  "before"
+>;
 /** What a check that can run on a create reads: `self` may be the new instance, where what the input or a step fills is still null. */
-export type $work$Review$NewScope<I = unknown> = $Omit<$work$Review$CheckScope<I>, "self"> & {
+export type $work$Review$NewScope<I = unknown, S = $work$Review$Loaded> = $Omit<
+  $work$Review$CheckScope<I, S>,
+  "self"
+> & {
   self: $DeepReadonly<
     $Omit<
-      $work$Review$Loaded,
+      S,
       "decision" | "ruleApplied" | "submissionId" | "submission" | "reviewerId" | "reviewer"
     > & {
-      [K in
+      [K in (
         | "decision"
         | "ruleApplied"
         | "submissionId"
         | "submission"
         | "reviewerId"
-        | "reviewer"]: $work$Review$Loaded[K] | null;
+        | "reviewer"
+      ) &
+        keyof S]: S[K] | null;
     }
   >;
 };
 
 export const $expressions = {
   // check :pending that, plain (awaits-helper) (src/domain/work/review.mesh.mx:22:12)
-  "accept.check.pending.that": ($s: $work$Review$NewScope<$work$Review$AcceptReviewInput>) => {
+  "accept.check.pending.that": (
+    $s: $work$Review$NewScope<$work$Review$AcceptReviewInput, $work$Review$Record>,
+  ) => {
     return (async ({ input }) => (await submittedVersionsOf(input.submission)).state === "pending")(
       $s,
     );
   },
   // check :versionMatches that, plain (awaits-helper) (src/domain/work/review.mesh.mx:27:12)
   "accept.check.versionMatches.that": (
-    $s: $work$Review$NewScope<$work$Review$AcceptReviewInput>,
+    $s: $work$Review$NewScope<$work$Review$AcceptReviewInput, $work$Review$Record>,
   ) => {
     return (async ({ input }) =>
       input.expectedVersion == null ||
@@ -85,7 +98,7 @@ export const $expressions = {
   },
   // check :versionMatches details, plain (awaits-helper) (src/domain/work/review.mesh.mx:30:15)
   "accept.check.versionMatches.details": (
-    $s: $work$Review$NewScope<$work$Review$AcceptReviewInput>,
+    $s: $work$Review$NewScope<$work$Review$AcceptReviewInput, $work$Review$Record>,
   ) => {
     return (async ({ input }) => ({
       expectedVersion: input.expectedVersion,
@@ -96,12 +109,21 @@ export const $expressions = {
   "accept.step.0.set.reviewer": ($s: $work$Review$Scope<$work$Review$AcceptReviewInput>) =>
     $s.actor?.id,
   // set &ruleApplied, plain (awaits-helper) (src/domain/work/review.mesh.mx:44:24)
-  "accept.step.0.set.ruleApplied": ($s: $work$Review$Scope<$work$Review$AcceptReviewInput>) => {
+  "accept.step.0.set.ruleApplied": (
+    $s: $work$Review$Scope<
+      $work$Review$AcceptReviewInput,
+      $work$Review$Record & {
+        submission: $Narrow<$RowOf<$work$Review$Loaded>["submission"], "task" | "submitter">;
+      }
+    >,
+  ) => {
     const $self = $s.self;
     return (async ({}) => await reviewerRuleOf($self.submission.taskId))($s);
   },
   // run, plain (run-step) (src/domain/work/review.mesh.mx:45:28)
-  "accept.step.1.run": ($s: $work$Review$Scope<$work$Review$AcceptReviewInput>) => {
+  "accept.step.1.run": (
+    $s: $work$Review$Scope<$work$Review$AcceptReviewInput, $work$Review$Record>,
+  ) => {
     const Submission: $work$Submission$ReadOnly = $work$Submission$value;
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
@@ -114,7 +136,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/review.mesh.mx:49:17)
   "accept.step.2.publish": (
-    $s: $work$Review$Scope<$work$Review$AcceptReviewInput>,
+    $s: $work$Review$Scope<$work$Review$AcceptReviewInput, $work$Review$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ReviewAccepted: typeof $work$ReviewAccepted$class = $work$ReviewAccepted$class;
@@ -127,7 +149,9 @@ export const $expressions = {
       }))($s);
   },
   // run, plain (run-step) (src/domain/work/review.mesh.mx:50:28)
-  "accept.step.3.run": ($s: $work$Review$Scope<$work$Review$AcceptReviewInput>) => {
+  "accept.step.3.run": (
+    $s: $work$Review$Scope<$work$Review$AcceptReviewInput, $work$Review$Record>,
+  ) => {
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
       const taskId = await taskOfSubmission(self.submissionId);
@@ -142,14 +166,16 @@ export const $expressions = {
     })($s);
   },
   // check :pending that, plain (awaits-helper) (src/domain/work/review.mesh.mx:22:12)
-  "return.check.pending.that": ($s: $work$Review$NewScope<$work$Review$ReturnReviewInput>) => {
+  "return.check.pending.that": (
+    $s: $work$Review$NewScope<$work$Review$ReturnReviewInput, $work$Review$Record>,
+  ) => {
     return (async ({ input }) => (await submittedVersionsOf(input.submission)).state === "pending")(
       $s,
     );
   },
   // check :versionMatches that, plain (awaits-helper) (src/domain/work/review.mesh.mx:27:12)
   "return.check.versionMatches.that": (
-    $s: $work$Review$NewScope<$work$Review$ReturnReviewInput>,
+    $s: $work$Review$NewScope<$work$Review$ReturnReviewInput, $work$Review$Record>,
   ) => {
     return (async ({ input }) =>
       input.expectedVersion == null ||
@@ -157,7 +183,7 @@ export const $expressions = {
   },
   // check :versionMatches details, plain (awaits-helper) (src/domain/work/review.mesh.mx:30:15)
   "return.check.versionMatches.details": (
-    $s: $work$Review$NewScope<$work$Review$ReturnReviewInput>,
+    $s: $work$Review$NewScope<$work$Review$ReturnReviewInput, $work$Review$Record>,
   ) => {
     return (async ({ input }) => ({
       expectedVersion: input.expectedVersion,
@@ -171,12 +197,21 @@ export const $expressions = {
   "return.step.0.set.reviewer": ($s: $work$Review$Scope<$work$Review$ReturnReviewInput>) =>
     $s.actor?.id,
   // set &ruleApplied, plain (awaits-helper) (src/domain/work/review.mesh.mx:67:24)
-  "return.step.0.set.ruleApplied": ($s: $work$Review$Scope<$work$Review$ReturnReviewInput>) => {
+  "return.step.0.set.ruleApplied": (
+    $s: $work$Review$Scope<
+      $work$Review$ReturnReviewInput,
+      $work$Review$Record & {
+        submission: $Narrow<$RowOf<$work$Review$Loaded>["submission"], "task" | "submitter">;
+      }
+    >,
+  ) => {
     const $self = $s.self;
     return (async ({}) => await reviewerRuleOf($self.submission.taskId))($s);
   },
   // run, plain (run-step) (src/domain/work/review.mesh.mx:68:28)
-  "return.step.1.run": ($s: $work$Review$Scope<$work$Review$ReturnReviewInput>) => {
+  "return.step.1.run": (
+    $s: $work$Review$Scope<$work$Review$ReturnReviewInput, $work$Review$Record>,
+  ) => {
     const Submission: $work$Submission$ReadOnly = $work$Submission$value;
     const Task: $work$Task$ReadOnly = $work$Task$value;
     return (async function ({ self, context }) {
@@ -189,7 +224,7 @@ export const $expressions = {
   },
   // publish, plain (publish-step) (src/domain/work/review.mesh.mx:72:17)
   "return.step.2.publish": (
-    $s: $work$Review$Scope<$work$Review$ReturnReviewInput>,
+    $s: $work$Review$Scope<$work$Review$ReturnReviewInput, $work$Review$Record>,
   ): $DomainEvent | $Promise<$DomainEvent> => {
     const $self = $s.self;
     const ReviewReturned: typeof $work$ReviewReturned$class = $work$ReviewReturned$class;
@@ -207,7 +242,8 @@ export const $expressions = {
   // policy :isMember authorize-if, plain (awaits-helper) (src/domain/work/review.mesh.mx:77:20)
   "policy.isMember.authorize-if.0": (
     $s: $work$Review$NewScope<
-      $SharedInput<$work$Review$AcceptReviewInput | $work$Review$ReturnReviewInput>
+      $SharedInput<$work$Review$AcceptReviewInput | $work$Review$ReturnReviewInput>,
+      $work$Review$Record
     >,
   ) => {
     return (async ({ actor, context }) => Mesh.isSystem(context) || (await memberOf(actor.id)))($s);
@@ -215,7 +251,8 @@ export const $expressions = {
   // policy :ownerOrMember authorize-if, plain (awaits-helper) (src/domain/work/review.mesh.mx:79:20)
   "policy.ownerOrMember.authorize-if.0": (
     $s: $work$Review$NewScope<
-      $SharedInput<$work$Review$AcceptReviewInput | $work$Review$ReturnReviewInput>
+      $SharedInput<$work$Review$AcceptReviewInput | $work$Review$ReturnReviewInput>,
+      $work$Review$Record
     >,
   ) => {
     return (async ({ actor, context }) =>
@@ -224,7 +261,8 @@ export const $expressions = {
   // policy :reviewReviewer authorize-if, plain (awaits-helper) (src/domain/work/review.mesh.mx:81:20)
   "policy.reviewReviewer.authorize-if.0": (
     $s: $work$Review$NewScope<
-      $SharedInput<$work$Review$AcceptReviewInput | $work$Review$ReturnReviewInput>
+      $SharedInput<$work$Review$AcceptReviewInput | $work$Review$ReturnReviewInput>,
+      $work$Review$Record
     >,
   ) => {
     return (async ({ input, actor, context }) =>
