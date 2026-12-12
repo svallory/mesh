@@ -26,7 +26,7 @@ describeServer("multi-process data-layer conformance, Postgres", () => {
     renewsOutsideTheQueue: true,
   });
   test("the checks of the renewal outside the queue run, the held-row one included", () => {
-    expect(Object.keys(checks).filter((name) => name.startsWith("[renewal outside the queue]")).length).toBe(4);
+    expect(Object.keys(checks).filter((name) => name.startsWith("[renewal outside the queue]")).length).toBe(6);
   });
   test("the row-lock checks run", () => {
     expect(Object.keys(checks).filter((name) => name.startsWith("[two connections]")).length).toBeGreaterThan(0);

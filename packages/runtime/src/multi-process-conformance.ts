@@ -429,6 +429,43 @@ export function multiProcessConformance(makeLayer: () => Promise<DataLayer>, opt
       assert(refused.error instanceof FrameworkError && /inside a transaction/.test(refused.error.message), `a renewal inside a transaction gave ${String(refused.error)}`);
       assert(await renew(layer, RUN_A, 60_000), "the layer renews again once the transaction ended");
     });
+    // mesh-q3l3: transactions of the layer queued back to back, each holding the database for a while. On SQLite each
+    // holds the one write lock and the queue begins the next one as soon as the last committed, before any timer of a
+    // renewal polling for that lock can fire; ordered in the process, the renewal goes between two of them.
+    checks["[renewal outside the queue] renewProcess lands while the layer runs transactions back to back"] = withLayer(async (layer) => {
+      await layer.transaction((tx) => ops(tx).writeProcess({ runId: RUN_A, pid: 1, startedAt: null, keep: "until-delivered", handlers: {}, declared: [] }));
+      const first = gate();
+      let ran = 0;
+      const load = Array.from({ length: 40 }, (_, index) => layer.transaction(async (tx) => {
+        await ops(tx).readProcesses();
+        if (index === 0) first.open();
+        await sleep(25);
+        ran++;
+      }));
+      await first.wait;
+      const started = Date.now();
+      const renewal = await settled(renew(layer, RUN_A, 60_000, started + 400));
+      const took = Date.now() - started;
+      const ranBefore = ran;
+      const results = await Promise.all(load.map(settled));
+      assert(renewal.value === true, `a renewal beside back-to-back transactions of the layer gave ${String(renewal.error ?? renewal.value)} after ${took} ms`);
+      assert(took < 400, `the renewal landed within its deadline (400 ms), after ${took} ms`);
+      assert(ranBefore < 40, "the renewal landed before the layer's queue emptied");
+      for (const result of results) assert(result.error === undefined, `a transaction of the layer beside the renewal failed with ${String(result.error)}`);
+    });
+    checks["[renewal outside the queue] renewProcess issued during a long transaction of the layer lands by its deadline once it ends"] = withLayer(async (layer) => {
+      await layer.transaction((tx) => ops(tx).writeProcess({ runId: RUN_A, pid: 1, startedAt: null, keep: "until-delivered", handlers: {}, declared: [] }));
+      const holding = gate();
+      const long = layer.transaction(async (tx) => { await ops(tx).readProcesses(); holding.open(); await sleep(200); return "long"; });
+      const after = layer.transaction(async (tx) => (await ops(tx).readProcesses()).length);
+      await holding.wait;
+      const started = Date.now();
+      const renewal = await settled(renew(layer, RUN_A, 60_000, started + 1500));
+      const took = Date.now() - started;
+      assert(renewal.value === true, `a renewal beside a long transaction of the layer gave ${String(renewal.error ?? renewal.value)}`);
+      assert(took < 1000, `the renewal landed once the transaction ended (200 ms), after ${took} ms`);
+      assert(await long === "long" && await after === 1, "the layer's transactions beside the renewal commit");
+    });
     checks["[renewal outside the queue] a missing process table is the FrameworkError naming mesh db push"] = async () => {
       if (!options.singleLayer) return;
       const layer = await options.singleLayer();

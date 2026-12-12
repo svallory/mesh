@@ -42,7 +42,7 @@ for (const kind of ["memory", "file"] as const) {
       try { expect(typeof layer.renewProcess).toBe(kind === "file" ? "function" : "undefined"); } finally { await layer.close(); }
     });
     if (kind === "file") test("checks of the renewal outside the queue run", () => {
-      expect(Object.keys(checks).filter((name) => name.startsWith("[renewal outside the queue]")).length).toBe(3);
+      expect(Object.keys(checks).filter((name) => name.startsWith("[renewal outside the queue]")).length).toBe(5);
     });
     for (const [name, check] of Object.entries(checks)) test(name, check, 30_000);
   });
@@ -116,6 +116,26 @@ describe("renewProcess on a file database, beside another connection's write loc
     free();
     await job;
     expect(await queued).toBe("after");
+    await other.close();
+    await layer.close();
+  });
+
+  // mesh-q3l3: a renewal waits for this layer's transaction in the process, but only until its deadline: the row lapses
+  // then whatever this layer holds, so it fails there instead of waiting on, and the transaction still commits.
+  test("a transaction of this layer that outlasts the deadline makes the renewal fail at its deadline", async () => {
+    const { layer, other } = await opened();
+    let holding!: () => void;
+    const held = new Promise<void>((resolve) => { holding = resolve; });
+    const long = layer.transaction(async (tx) => { await (tx as DataOperations & MultiProcessOperations).readProcesses(); holding(); await Bun.sleep(600); return "long"; });
+    await held;
+    const started = Date.now();
+    const error = await layer.renewProcess!(RUN, 60_000, { deadline: started + 200 }).then(() => undefined, (failure: unknown) => failure);
+    const took = Date.now() - started;
+    expect(error).toBeInstanceOf(DatabaseBusyError);
+    expect(took).toBeGreaterThanOrEqual(190);
+    expect(took).toBeLessThan(500);
+    expect(await long).toBe("long");
+    expect(await layer.renewProcess!(RUN, 60_000, { deadline: Date.now() + 1000 })).toBe(true);
     await other.close();
     await layer.close();
   });

@@ -300,7 +300,9 @@ export function sqliteWith(options: SQLiteOptions, tuning: Tuning): SQLiteLayer 
     },
     ...(configured.file === ":memory:" ? {} : {
       renewProcess(runId: string, lapseMs: number, options: { readonly deadline: number }): Promise<boolean> {
-        return renewOutside("renewProcess", (conn) => renewProcessStatement(conn, runId, lapseMs), options.deadline);
+        // Ordered with this layer's transactions like the claim's renewal (mesh-q3l3), since every one of them holds the
+        // write lock it needs, but within its deadline: the row lapses then whatever this layer holds.
+        return claimOrder.renewWithin((turn) => renewOutside("renewProcess", (conn) => renewProcessStatement(conn, runId, lapseMs), options.deadline, turn));
       },
       renewClaim(runId: string, generation: number, options: ClaimRenewalOptions): Promise<boolean> {
         return claimOrder.renew((turn) => renewOutside("renewClaim", (conn) => renewClaimStatement(conn, runId, generation), options.deadline, turn), options.onHeld);

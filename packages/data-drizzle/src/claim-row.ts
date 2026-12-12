@@ -57,7 +57,32 @@ export class ClaimRowOrder {
       onHeld?.(moved);
       return moved;
     };
-    const renewal = run(turn);
+    return this.#track(run(turn));
+  }
+
+  /**
+   * `renew` for a renewal whose deadline must not move: multi mode's process row on SQLite (mesh-q3l3), where every
+   * transaction of the layer holds the one write lock the renewal needs. The row lapses at the deadline whatever this
+   * layer holds, and the renewal statement refuses a lapsed row, so a wait past it gains nothing. `turn` waits for the
+   * layer's transaction that holds the lock only until the deadline and resolves with the deadline unchanged: a renewal
+   * whose turn came under a transaction that outlasts it meets the lock once and fails at its deadline. A transaction
+   * of the layer that takes the lock meanwhile still waits for the whole renewal, so the queue's next `BEGIN IMMEDIATE`
+   * never takes the lock from under it.
+   */
+  renewWithin<T>(run: (turn: (deadline: number) => Promise<number>) => Promise<T>): Promise<T> {
+    const turn = async (deadline: number): Promise<number> => {
+      const held = this.#held;
+      if (!held) return deadline;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const lapsed = new Promise<void>((resolve) => { timer = setTimeout(resolve, Math.max(0, deadline - Date.now())); });
+      try { await Promise.race([held.ended, lapsed]); } finally { clearTimeout(timer); }
+      return deadline;
+    };
+    return this.#track(run(turn));
+  }
+
+  /** Keeps `renewal` in flight, for `take`, until it settled either way. */
+  #track<T>(renewal: Promise<T>): Promise<T> {
     const settled = renewal.then(() => undefined, () => undefined);
     this.#renewals.add(settled);
     void settled.then(() => { this.#renewals.delete(settled); });
